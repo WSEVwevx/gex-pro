@@ -17,8 +17,8 @@ TradingView can't call external APIs, and Pine Seeds is closed to new repositori
 
 ## Everyday use
 
-**Double-click `START.bat`.** It starts the service with free Cboe data (SPX + SPY options for ES, NDX + QQQ
-options for NQ) and opens the website at http://127.0.0.1:8765. See [Daily use](docs/REALTIME_SETUP.md).
+**Double-click `START.bat`.** It starts the service with free data (OCC open interest for SPX + SPY options for ES,
+NDX + QQQ for NQ, with implied vols from the VIX-family closes) and opens the website at http://127.0.0.1:8765. See [Daily use](docs/REALTIME_SETUP.md).
 
 ## Developer quick start (Windows PowerShell; macOS/Linux are the same with `python3`)
 
@@ -167,7 +167,7 @@ your browser, and the first visit follows your system setting.
   economic data, yields, oil and the dollar), with headlines from the biggest days.
 * **Big trader positioning** (Bias page): the CFTC's weekly report for the ES and NQ E-minis, leveraged funds
   and asset managers, each ranked against its own last 3 years. Background only, not part of the bias score.
-* **Data health:** every outside source (Cboe chains, Yahoo prices and candles, ForexFactory, Truth Social,
+* **Data health:** every outside source (OCC open interest, Yahoo prices and candles, ForexFactory, Truth Social,
   slickcharts, the CFTC, plus the briefings, the track record's closing prices and, on the hosted copy, the site
   build itself): when it last worked, and whether its last try failed or it is running late or on a backup. A red
   dot on the menu item means something failed.
@@ -189,7 +189,7 @@ your browser, and the first visit follows your system setting.
   "Market-related" filter shows only those.
 
 **Hosted copy:** the same website can run for free on GitHub Pages, rebuilt about every 3 minutes in cash
-hours and every 6 minutes overnight while futures trade (hourly otherwise) with Cboe delayed data, so you
+hours and every 6 minutes overnight while futures trade (hourly otherwise) with the same free data, so you
 can open it on any device without your PC. On a phone, "Add to Home Screen" installs it as an app
 (`python -m gexpro build-site`, `.github/workflows/website.yml`). A watchdog (`watchdog.yml`) checks every
 15 minutes that it is still rebuilding, restarts it when a run gets stuck, and opens a GitHub issue (which
@@ -223,12 +223,12 @@ puts the payload on your clipboard. See [REALTIME_SETUP](docs/REALTIME_SETUP.md)
 ## Layout
 
 Four independent packages; only the app shell joins them (a test enforces it). How to add a
-feature: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+feature: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every file, page and route: [docs/MAP.md](docs/MAP.md).
 
 ```
 gexpro/            app shell: website server, hosted-site build, `python -m gexpro serve` (START.bat),
                    context (what briefings and the track record read from gex + feeds)
-gexsys/            GEX only: providers/{base,cboe,csvfile,synthetic}, pricing, engine, levels, extras,
+gexsys/            GEX only: providers/{base,common,occ,lse,csvfile,synthetic}, pricing, engine, levels, extras,
                    mapping, marketcal, pipeline, storage, alerts, publish (paste every 30 min), export (Pine
                    payload), bias, indicator (script info), service (market workers), component
                    (its website endpoints), audit, replay, config, __main__ (GEX tools CLI)

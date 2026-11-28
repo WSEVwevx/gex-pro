@@ -3,6 +3,7 @@
 NQ/ES options gamma-exposure system: Python engine (`gexsys`, `feeds`, `trackrecord`, `briefings`, `gexpro`), a website
 (`dashboard/`, local at http://127.0.0.1:8765 via START.bat, hosted at https://wsevwevx.github.io/gex-pro/ by
 `.github/workflows/website.yml`) and a TradingView indicator (`pine/nq_es_gex_levels.pine`). How it works: `docs/`.
+Where things are: `docs/MAP.md` (read it before searching). Private notes and prompts: `notes/` (gitignored).
 
 ## Data
 - Free only: no API keys, no accounts, no paid tiers, no bypassing bot checks or CAPTCHAs.

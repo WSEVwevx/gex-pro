@@ -9,17 +9,16 @@ Double-click **START.bat**. It installs or updates the dependencies, starts the 
 
 | Market | Options used | Source |
 |---|---|---|
-| NQ / MNQ | NDX index options | **Cboe** free delayed-quotes feed |
-| ES / MES | SPX index options | **Cboe** free delayed-quotes feed |
+| NQ / MNQ | NDX + QQQ options | **OCC** open interest + one implied vol per expiry from the VXN / VIX-family closes |
+| ES / MES | SPX + SPY options | **OCC** open interest + one implied vol per expiry from the VIX-family closes |
 
-* This is the best free source found (checked 2026-10-21). It needs no signup and has open
-  interest, IV and Greeks for SPX and NDX in one request.
-* Options quotes are **15 minutes delayed**. Open interest is **end-of-day**.
+* No signup, and it answers from GitHub's servers too (Cboe refused them and was removed in November 2026).
+* Open interest is **end-of-day**, so the levels are an estimate. With an LSE key (`GEX_LSE=1`, this PC only)
+  each strike gets its own vol from the previous session's smile. See [DATA_PROVIDERS.md](DATA_PROVIDERS.md).
 * **Real time:** not available for free. The options for paid or brokerage-account real-time data
   are in [DATA_PROVIDERS.md](DATA_PROVIDERS.md).
-* Cboe's Greeks are rounded to 4 decimals, so gamma is recomputed from Cboe's IV.
-* The feed is unofficial: no API contract, personal use only. If it breaks, the website shows the
-  error and keeps the last good levels.
+* Gamma is computed here from those vols (gexsys/pricing.py). If a source fails, the website shows the
+  error on Data health and keeps the last good levels.
 * **Futures prices on the website** use the measured basis: the median futures / index ratio of the last
   15 minutes both traded (Yahoo NQ=F / ES=F, free), the same rule the indicator uses on your chart. If those
   bars are unavailable, the cost-of-carry model stands in, F = index × e^((rate − dividend) × time to
