@@ -137,7 +137,7 @@ Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, 
 | Workflow | Runs |
 |---|---|
 | `.github/workflows/tests.yml` | the `tests` check on every PR and push |
-| `.github/workflows/website.yml` | the hosted build every 10 min while futures trade, hourly otherwise; `-f lane=<n>` for a fresh lane |
+| `.github/workflows/website.yml` | the hosted build: each run starts the next while futures trade (about every 3-6 min), the cron restarts the chain, hourly otherwise; `-f lane=<n>` for a fresh lane |
 | `.github/workflows/watchdog.yml` | every 15 min: restarts the website build if it stalled (`tools/watchdog.py`) |
 | `.github/workflows/morning.yml` | 09:05-14:35 UTC on weekdays: `gexpro rawsave` |
 | `.github/workflows/probe.yml` | Sundays 23:00 UTC: does every source answer from GitHub (`tools/probe_sources.py`) |
