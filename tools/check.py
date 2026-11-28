@@ -4,11 +4,12 @@
   lint       pyflakes (unused names, undefined names) and vulture (dead code)
   pricing    every pricing formula against finite differences and identities
   math       live levels re-derived from the raw OCC + Yahoo data with independent code
+  smile      the smile path (occ+lse) re-derived with independent code: live OCC + Yahoo, LSE rows from a known smile
   audit      live data, levels and the TradingView paste end to end, NQ and ES
   track      every track-record plan and grade re-derived by hand; the backtest recounted from raw files
   site       the hosted website's data files: present, filled in, and recent
 
---quick skips the live checks (math, audit, track, site). Exits 1 if anything failed.
+--quick skips the live checks (math, smile, audit, track, site). Exits 1 if anything failed.
 --local keeps every part off the hosts this computer never asks (LOCAL_OFF, added to GEX_OFF_HOSTS: feeds/hostswitch.py),
 as START.bat does; the hosted site and GitHub still ask them.
 """
@@ -112,6 +113,7 @@ def main() -> int:
              ("pricing", lambda: run(["tools/pricing_stress.py"], "ALL PRICING CHECKS PASS"))]
     if not quick:
         steps += [("math", lambda: run(["tools/verify_math.py"], "ALL MATCH")),
+                  ("smile", lambda: run(["tools/verify_smile.py", "synthetic"], "ALL MATCH")),
                   ("audit", lambda: run(["-m", "gexsys", "audit"], "0 failed")),
                   ("track", lambda: run(["tools/verify_track.py"], "ALL MATCH")),
                   ("site", site)]

@@ -152,6 +152,7 @@ All append-only: never rewrite them.
 | `tools/check.py` | every check in one run (`--quick`, `--local`) |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
+| `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |
 | `tools/pricing_stress.py` | pricing vs finite differences |
