@@ -1,12 +1,12 @@
 """Properties the engine must keep on any chain (GEX PRO 1.0, decision 005 claim 1). Random small chains with a fixed
 seed, at least 500 draws per property; every tolerance is written next to its check, fixed before the first run
 (one exception, the zero-gamma cell bound, says why at its check). No network."""
+import decimal
 import math
 import random
 import unittest
 from datetime import date, datetime, timedelta, timezone
 
-import mpmath
 
 from gexsys import marketcal, pricing, smile
 from gexsys.engine import POSITIONING_MODELS, UNITS, YEAR_SECONDS, EngineConfig, compute, convert_units, \
@@ -274,9 +274,11 @@ class ZeroGamma(unittest.TestCase):
 
 
 class ExpiryEdge(unittest.TestCase):
-    def test_gamma_near_expiry_is_finite_and_matches_mpmath(self):
+    def test_gamma_near_expiry_is_finite_and_matches_40_digit_arithmetic(self):
         rnd = random.Random(SEED + 10)
-        mpmath.mp.dps = 40
+        D = decimal.Decimal
+        ctx = decimal.Context(prec=40)
+        pi = D("3.141592653589793238462643383279502884197")
         for _ in range(N):
             s = rnd.uniform(50, 30000)
             k, vol = s * rnd.uniform(0.995, 1.005), rnd.uniform(0.05, 1.0)
@@ -285,9 +287,13 @@ class ExpiryEdge(unittest.TestCase):
                 t = secs / YEAR_SECONDS
                 g = pricing.bsm_gamma(s, k, t, r, q, vol)
                 self.assertTrue(math.isfinite(g))
-                tt = mpmath.mpf(max(t, pricing.MIN_T))      # the engine floors time at one minute (pricing.MIN_T)
-                d1 = (mpmath.log(mpmath.mpf(s) / k) + (r - q + mpmath.mpf(vol) ** 2 / 2) * tt) / (vol * mpmath.sqrt(tt))
-                ref = mpmath.e ** (-q * tt) * mpmath.npdf(d1) / (s * vol * mpmath.sqrt(tt))
+                # the same formula in 40-digit decimal arithmetic (no shared code); the engine floors time at one
+                # minute (pricing.MIN_T)
+                with decimal.localcontext(ctx):
+                    tt, ds, dk, dv, dr, dq = (D(x) for x in (max(t, pricing.MIN_T), s, k, vol, r, q))
+                    vs = dv * tt.sqrt()
+                    d1 = ((ds / dk).ln() + (dr - dq + dv * dv / 2) * tt) / vs
+                    ref = (-dq * tt).exp() * (-d1 * d1 / 2).exp() / (2 * pi).sqrt() / (ds * vs)
                 self.assertTrue(close(g, float(ref), 1e-9, 1e-300), (s, k, vol, secs, g, float(ref)))
 
     def test_a_chain_seconds_from_expiry_gives_no_nan(self):
