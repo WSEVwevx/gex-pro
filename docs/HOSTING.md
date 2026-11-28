@@ -6,7 +6,7 @@ This puts the same dashboard (Levels, Bias, News with the Trump feed) on a real 
 **How it works:** GitHub runs a small job on its own computers. While futures trade (Sunday 6 pm ET to Friday
 5 pm ET) each run starts the next one when it finishes: about every 3 minutes in cash hours and every 6 minutes
 overnight. When futures are closed it runs hourly. The job:
-1. Fetches fresh Cboe options data, the ForexFactory calendar and Truth Social posts.
+1. Fetches the free options data (OCC open interest, VIX-family vols, Yahoo prices), the ForexFactory calendar and Truth Social posts.
 2. Runs the same calculations as START.bat.
 3. Publishes the result as plain web pages.
 
@@ -47,7 +47,7 @@ Upload the changed files again the same way (**Add file > Upload files**). Each 
 | | Local (START.bat) | Hosted (GitHub Pages) |
 |---|---|---|
 | Needs your PC on | Yes | No |
-| Options data | Cboe, 15-min delayed | Cboe, 15-min delayed |
+| Options data | OCC open interest (end of day) + VIX-family vols; on this PC also the LSE smile | OCC open interest (end of day) + VIX-family vols |
 | How often it updates | Every minute or so in market hours | About every 3 min in cash hours, 6 min overnight |
 | Windows notifications | Yes | No: check the "Next paste" time on the site |
 | Who can open it | Only you (127.0.0.1) | Anyone who has the link |

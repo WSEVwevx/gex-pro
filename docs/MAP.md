@@ -1,0 +1,182 @@
+# Project map: to change X, open Y
+
+Read this before searching. `tests/test_map.py` keeps it true: every path written here exists, every Python
+module in the five packages is listed, every quoted app.js section marker is present, and every `/api/` route is
+listed. Names, not line numbers: grep the name, then read with an offset.
+
+## Packages (who may import whom: `tests/test_architecture.py`)
+| Package | Owns | Imports |
+|---|---|---|
+| `gexsys/` | options data, the GEX math, levels, mapping, the TradingView paste, Bias replay, heatmap | nothing else here |
+| `feeds/` | news, posts, ticker quotes, Screener, CFTC positioning | nothing else here |
+| `briefings/` | the NY AM / Asia briefs and the weekly recap | nothing else here |
+| `trackrecord/` | plans frozen before 09:30, graded after the close; the expected-move backtest | nothing else here |
+| `gexpro/` | the app shell: local server, hosted build, archive, studies, Data health | the four above |
+
+## Modules
+### gexsys (the GEX engine)
+| File | Owns |
+|---|---|
+| `gexsys/__main__.py` | engine-only command line (`python -m gexsys`); the app is `python -m gexpro` |
+| `gexsys/alerts.py` | service-side alerts Pine cannot see (recalc shifts, regime change, staleness) |
+| `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
+| `gexsys/basis.py` | futures fair value from the cash index (cost of carry) |
+| `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
+| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap`, its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
+| `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
+| `gexsys/engine.py` | the GEX calculation |
+| `gexsys/export.py` | the TradingView payload text |
+| `gexsys/extras.py` | extra levels beyond the core set |
+| `gexsys/heatmap.py` | Heatmap data: candles + GEX history; local folders + the hosted build's columns |
+| `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
+| `gexsys/indicator.py` | the Pine source as shown on the Indicator page |
+| `gexsys/ladder.py` | the Live table: exposure by strike and expiry |
+| `gexsys/levels.py` | level selection from a GexResult |
+| `gexsys/mapping.py` | index price → futures price (frozen at 09:30 for the plan) |
+| `gexsys/marketcal.py` | the only source of sessions, holidays, early closes, DST, rolls, expiry times |
+| `gexsys/models.py` | the typed data model |
+| `gexsys/normalize.py` | chain validation and normalisation |
+| `gexsys/pipeline.py` | one cycle: fetch → normalize → GEX → levels → mapping → payload → store → alerts |
+| `gexsys/pricing.py` | option prices, Greeks, the IV solver |
+| `gexsys/providers/base.py` | provider interface, HTTP retries, rate limits |
+| `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF merge |
+| `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
+| `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
+| `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices |
+| `gexsys/providers/synthetic.py` | deterministic chains for tests and demos |
+| `gexsys/publish.py` | scheduled TradingView payload publishing |
+| `gexsys/replay.py` | historical replay of the calculations |
+| `gexsys/service.py` | market workers: background refresh, keep-last-good, the 30-minute paste |
+| `gexsys/session.py` | session context: what changed today, levels at the open, reactions |
+| `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
+| `gexsys/storage.py` | snapshot storage, one JSON per calculation (`%LOCALAPPDATA%/gexsys/snapshots/{M}-{SOURCE}`) |
+| `gexsys/timeline.py` | the Bias replay: levels minute by minute, no hindsight |
+
+### feeds
+| File | Owns |
+|---|---|
+| `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
+| `feeds/drivers.py` | Screener: the stocks that move NQ and ES |
+| `feeds/forexfactory.py` | the economic calendar |
+| `feeds/hostswitch.py` | `GEX_OFF_HOSTS`: keep this PC off named hosts |
+| `feeds/positioning.py` | CFTC Traders in Financial Futures |
+| `feeds/quotes.py` | ticker quotes (Yahoo) |
+| `feeds/truthsocial.py` | Truth Social posts (refuses GitHub; see Data health) |
+| `feeds/weekinfo.py` | what the weekly recap reads |
+
+### briefings
+| File | Owns |
+|---|---|
+| `briefings/component.py` | route `/api/briefings`; hosted `briefings.json` |
+| `briefings/compose.py` | brief text from a data snapshot |
+| `briefings/morning.py` | the five-block brief (Asia 19:00 ET the evening before, NY AM before the open) |
+| `briefings/schedule.py` | when each brief is due |
+| `briefings/weekly.py` | the weekly recap |
+
+### trackrecord
+| File | Owns |
+|---|---|
+| `trackrecord/component.py` | routes `/api/trackrecord` `/api/pastes`; hosted `trackrecord.json` `pastes.json`; plans and grades on branch `track-record` |
+| `trackrecord/backtest.py` | expected-move backtest from vol indexes |
+| `trackrecord/prices.py` | daily bars and vol closes for grading (Yahoo) |
+| `trackrecord/reactions.py` | first-touch reactions vs random strikes |
+| `trackrecord/score.py` | the plan and its grade |
+| `trackrecord/smile_series.py` | the smile estimate's own record, route `/api/trackrecord-smile`, local only |
+| `trackrecord/weeks.py` | a week of 09:30 pastes as one paste |
+
+### gexpro (the app shell)
+| File | Owns |
+|---|---|
+| `gexpro/__main__.py` | the command line: `serve` (START.bat), `build-site` (hosted site), `archive`, `rawsave` |
+| `gexpro/components.py` | the component contract and the list of components (`default_components`) |
+| `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
+| `gexpro/server.py` | the local website, http://127.0.0.1:8765 |
+| `gexpro/site.py` | the hosted build: every component's files into `data/`, plus `stamp.txt` |
+| `gexpro/health.py` | Data health: route `/api/sources`, hosted `sources.json` |
+| `gexpro/archive.py` | the history archive (branch `archive`), route `/api/archive`, hosted `archive.json` |
+| `gexpro/rawsave.py` | the morning save of raw OCC/Yahoo inputs (branch `raw`) |
+| `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
+| `gexpro/reaction_lab.py` | study level_reaction v2 |
+| `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
+| `gexpro/splits.py` | study splits v1 |
+| `gexpro/uncertainty.py` | intervals for the Backtesting rates |
+
+`__init__.py` files hold only the package docstring.
+
+## Website (`dashboard/`)
+One page, `dashboard/index.html`; all logic in `dashboard/assets/app.js`; styles in `dashboard/assets/terminal.css`
+(tokens at the top); the course text in `dashboard/assets/library.js`; offline cache `dashboard/sw.js`; the v2
+preview in `dashboard/v2/`. Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local) in
+`const API`, `rpUrl`, `hmUrl`, `pineUrl`. Card heights for no layout jump: `DEFAULT_H` in app.js.
+
+| Page | View id | app.js section marker | Data |
+|---|---|---|---|
+| Levels | `levelsView` | `// ---------- Levels page:` | `/api/all` (gexsys) |
+| Live table | `ladderView` | `// ---------- GEX live table:` | `/api/all` |
+| Heatmap | `heatmapView` | `// ---------- GEX heatmap:` | `/api/heatmap` (gexsys/heatmap.py) |
+| Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
+| Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |
+| Track record | `trackView` | `// ---------- Track record:` | `/api/trackrecord` |
+| Briefings | `briefingsView` | `// ---------- Briefings page:` | `/api/briefings` |
+| News | `newsView` | `// ---------- Trump posts` | `/api/news`, `/api/posts` |
+| Indicator | `indicatorView` | `// ---------- Indicator page:` | `/api/indicator`, `/api/pine` |
+| Library | `libraryView` | `// ---------- Library:` | `dashboard/assets/library.js` |
+| Glossary | `glossaryView` | `// ---------- glossary:` | in app.js |
+| Data health | `healthView` | `// ---------- data health:` | `/api/sources` (gexpro/health.py) |
+| Backtesting | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/pastes` |
+
+Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, `// ---------- explain drawer:`,
+`// ---------- command line`, `// ---------- keyboard`, `// ---------- light / dark mode`,
+`// ---------- loading without jumps:`, `// ---------- motion`.
+
+## TradingView
+`pine/nq_es_gex_levels.pine`: the indicator (protected; changes need the owner's word). Payload format:
+`gexsys/export.py`. Setup: `docs/TRADINGVIEW_SETUP.md`.
+
+## GitHub (`.github/`, protected)
+| Workflow | Runs |
+|---|---|
+| `.github/workflows/tests.yml` | the `tests` check on every PR and push |
+| `.github/workflows/website.yml` | the hosted build: each run starts the next while futures trade (about every 3-6 min), the cron restarts the chain, hourly otherwise; `-f lane=<n>` for a fresh lane |
+| `.github/workflows/watchdog.yml` | every 15 min: restarts the website build if it stalled (`tools/watchdog.py`) |
+| `.github/workflows/morning.yml` | 09:05-14:35 UTC on weekdays: `gexpro rawsave` |
+| `.github/workflows/probe.yml` | Sundays 23:00 UTC: does every source answer from GitHub (`tools/probe_sources.py`) |
+| `.github/scripts/tested_commit.py` | the newest commit whose tests passed, the only one the website builds |
+
+Branches besides `main`: `track-record` (plans, grades), `archive` (daily history), `raw` (morning save).
+All append-only: never rewrite them.
+
+## Tools
+| File | Does |
+|---|---|
+| `tools/check.py` | every check in one run (`--quick`, `--local`) |
+| `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
+| `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
+| `tools/verify_track.py` | independent track-record re-check |
+| `tools/parity.py` | engine replay at frozen clocks, network blocked |
+| `tools/pricing_stress.py` | pricing vs finite differences |
+| `tools/probe_sources.py` | does each source answer from here |
+| `tools/backfill_bars.py` | 1-minute bars before the archive began |
+| `tools/watchdog.py` | the watchdog workflow's script |
+| `tools/stress/` | one stress test or study runner per file, each stating its tolerance first (`lookahead_audit.py`, `site_parity.py`, ...) |
+
+## Tests (`tests/`)
+`python -m unittest discover -s tests`. One file per feature, `test_<feature>.py`. Helpers: `tests/util.py`
+(`contract`, `chain`). Fixtures: `tests/fixtures/`, `tests/data/`. Tests never touch the network: hosted fetches
+raise under unittest (`gexsys/hosted.py` `offline_in_tests`).
+
+## Studies (`studies/`)
+One folder per study, with a versioned definition file (`v1.json`, ...) written before any result. The runner is in
+`tools/stress/` or `gexpro/`. Process: the `backtest-study` skill. Inputs to a session must be knowable before its
+09:30 (`tools/stress/lookahead_audit.py`).
+
+## Local only (this PC, never GitHub)
+- LSE data: `GEX_LSE=1` (START.bat); `gexsys/providers/lse.py`, `gexsys/smile.py`, `trackrecord/smile_series.py`.
+- The hosted copy fill: `gexsys/hosted.py`, and `gexsys/heatmap.py` for the Heatmap.
+- `GEX_OFF_HOSTS=api.nasdaq.com`: `feeds/hostswitch.py`.
+
+## Docs
+`docs/ARCHITECTURE.md` (component contract), `docs/METHODOLOGY.md` (the math), `docs/DATA_PROVIDERS.md`,
+`docs/LIMITATIONS.md`, `docs/HOSTING.md`, `docs/REALTIME_SETUP.md`, `docs/TROUBLESHOOTING.md`,
+`docs/STATUS.md`, `docs/style.md` (writing style), `docs/decisions/` (decisions), `JOURNAL.md` (results journal),
+`VISION.md`. Private notes and prompts: `notes/` (gitignored, never committed).

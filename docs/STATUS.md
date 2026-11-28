@@ -1,4 +1,6 @@
-# Feature status (2026-11-10)
+# Feature status
+
+Each row carries the date it was checked; older rows describe sources since removed (see DATA_PROVIDERS.md).
 
 Legend: **Working**: implemented, with automated tests passing in this build. **Partial**:
 implemented, with a known gap. **Unverified**: implemented but never run against the real external
