@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
-from . import heatmap, marketcal, timeline
+from . import heatmap, hosted, marketcal, timeline
 from .config import MarketConfig
 from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
@@ -153,7 +153,8 @@ class GexComponent:
             except Exception as e:                     # no price line; snapshots saved with their mapping still replay
                 log.warning("bias replay candles %s: %s", m, e)
                 got = got or (0.0, [])
-        return 200, timeline.build(w.store.root / w.key, m, w.cfg.method, got[1])
+        tl = timeline.build(w.store.root / w.key, m, w.cfg.method, got[1])
+        return 200, hosted.fuller_bias(tl, hosted.SHARED.json(f"bias-history-{m}.json"))   # local route only
 
     def _heatmap(self, q):
         w = self._worker(q)
@@ -224,6 +225,8 @@ class GexComponent:
                 rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "GEX PRO hosted site", "pages": ["Heatmap"],
                              "last_ok": h.get("ok"), "error": h.get("error"), "fresh_h": 24,
                              "note": None if h else "checked the first time the Heatmap opens"})
+        if not os.environ.get("GITHUB_ACTIONS"):
+            rows.append(hosted.SHARED.health_row())
         rows += self._lse_rows()
         return rows
 

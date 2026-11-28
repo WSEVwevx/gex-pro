@@ -428,7 +428,18 @@ class ArchiveComponent:
         self.state: Optional[Path] = None
 
     def index(self) -> dict:
-        return (load_index(self.state) if self.state else None) or self.LOCAL
+        if self.state:                                   # the hosted build: its own index
+            return load_index(self.state) or self.LOCAL
+        return self._hosted_index() or self.LOCAL
+
+    def _hosted_index(self) -> Optional[dict]:
+        """The local app: the hosted build's index (the archive step runs only on GitHub), marked as such."""
+        import os
+        if os.environ.get("GITHUB_ACTIONS"):            # the hosted build never reads its own published copy
+            return None
+        from gexsys import hosted
+        d = hosted.SHARED.json("archive.json")
+        return dict(d, via="from the hosted build") if d and "markets" in d else None
 
     def routes(self) -> dict:
         return {"/api/archive": lambda q: (200, self.index())}
@@ -446,4 +457,8 @@ class ArchiveComponent:
         return {}
 
     def sources(self) -> list:
-        return [health_row(load_index(self.state))] if self.state else []
+        """The archive's row, from the hosted build's index on this PC too (the same row as the hosted site)."""
+        if self.state:
+            return [health_row(load_index(self.state))]
+        idx = self._hosted_index()
+        return [health_row(idx)] if idx else []
