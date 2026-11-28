@@ -616,3 +616,19 @@ The entry above and its PR text got these wrong. Rechecked the same evening:
   none.
 - Study occ_lse_accuracy v3 (sha256 ed04aea6...dbb3c2) written before any call or comparison: v2's approved test at
   the weekly and monthly expiries, 14 points, at most 14 LSE calls, the same approved pass bar.
+
+## 2026-11-28 study occ_lse_accuracy v3: "better" (n = 13), independent recount ALL MATCH
+
+- v3 (sha256 ed04aea6...dbb3c2), as written before any call: v2's test at the weekly and monthly expiries of the same
+  truth snapshots. 14 points, as the definition expected (6 monthly points dropped: 20 Nov already used as the weekly).
+- 14 LSE calls (the definition's limit). Two ES points truncated at 5000 prints (the window's last minutes), as v2
+  allows. NQ 10 Nov monthly: "no smile" (4 usable rows in 2 bins), counted, never filled in.
+- Verdict "better" on v3's points alone: the smile closer to Cboe than the VIX curve in 12 of 13, the median D below
+  -0.5 vol points and its 95% bootstrap interval entirely below 0. With v2's daily points (description only), the
+  smile is closer at every tenor. Numbers stay local (LSE licence): result_v3.json in the study's local folder.
+- Recount: tools/stress/occ_lse_recount.py, sharing only the flow files and the snapshots. It has its own collapse, the
+  independent fit of tools/verify_smile.py, its own expiry time, moneyness, median and bootstrap. Every smile IV, n,
+  median, interval and the verdict match within 1e-9. A planted bin-width change makes it fail. The verifier subagent
+  was not used (the owner's choice); the VIX arm is v2's code path and was not recounted.
+- The refactor kept v2: rerun, the same D, sha and verdict.
+- Limits: 13 points, 9-18 Nov, ATM only, expiries up to 20 Nov; agreement with Cboe's closing quotes, not a forecast.

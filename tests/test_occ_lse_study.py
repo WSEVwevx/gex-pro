@@ -37,6 +37,19 @@ class Version2(unittest.TestCase):
         self.assertIn("identical to v1", d["pass_bar"])
 
 
+V3 = DEF.parent / "v3.json"
+SHA3 = "ed04aea6df976b3aefa75b9d5162c881551b1902ca45191b66c11ad9f9dbb3c2"   # decision 005, before any call or result
+
+
+class Version3(unittest.TestCase):
+    def test_unchanged_and_the_same_bar(self):
+        self.assertEqual(hashlib.sha256(V3.read_bytes().replace(b"\r\n", b"\n")).hexdigest(), SHA3)
+        d = json.loads(V3.read_text(encoding="utf-8"))
+        self.assertEqual((d["version"], d["seed"]), (3, 20261128))
+        self.assertIn("identical to v1 pass_bar_proposed", d["pass_bar"])
+        self.assertIn("at most 14 calls", d["lse_budget"])
+
+
 class Runner(unittest.TestCase):
     """tools/stress/occ_lse_accuracy.py on synthetic prints shaped like LSE's flow rows (no LSE value here)."""
 
@@ -69,6 +82,22 @@ class Runner(unittest.TestCase):
         self.assertEqual((r["iv"], r["volume_today"], r["greeks_underlying_price"]), (0.20, 7, 100.5))
         rows, _ = self.m.collapse([pr("2026-11-09 20:40:00", 99, "put", 0.25, 2, None)], price_at=lambda ts: 99.5)
         self.assertEqual(rows[0]["greeks_underlying_price"], 99.5)
+
+    def test_v3_points_are_the_later_tenors_each_expiry_once(self):
+        p = lambda d, e, w, m: {"market": "ES", "session": d, "expiry": e, "iv": 0.2, "S": 100.0, "t0": "x", "file": "f",
+                                "tenors": {"weekly": w, "monthly": m}}
+        got, dropped = self.m.points_v3([p("2026-11-09", "2026-11-10", ("2026-11-13", 0.18), ("2026-11-20", 0.17)),
+                                         p("2026-11-16", "2026-11-17", ("2026-11-20", 0.23), ("2026-11-20", 0.23)),
+                                         p("2026-11-19", "2026-11-20", ("2026-11-20", 0.3), (None, None))])
+        self.assertEqual([(g["session"], g["tenor"], g["expiry"], g["iv"]) for g in got],
+                         [("2026-11-09", "weekly", "2026-11-13", 0.18), ("2026-11-09", "monthly", "2026-11-20", 0.17),
+                          ("2026-11-16", "weekly", "2026-11-20", 0.23)])
+        self.assertNotIn("tenors", got[0])
+        self.assertEqual([x.split(": ")[1] for x in dropped],
+                         ["expiry already used", "not after the daily expiry", "missing field"])
+        self.assertEqual(self.m.flow_file(got[0], True).relative_to(self.m.store()).as_posix(),
+                         "flow_v3/ES_2026-11-09_2026-11-13.json")
+        self.assertEqual(self.m.flow_file(got[0], False).name, "ES_2026-11-09.json")      # v2's files unchanged
 
     def test_the_bar(self):
         self.assertEqual(self.m.verdict([-1.0] * 7, (-2, -1)), "can't tell (n too small)")
