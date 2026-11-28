@@ -49,12 +49,16 @@ def default_components(gex_configs) -> list:
                                    notify=publish.notify_desktop, week_data=lambda end: week_data(feeds, end),
                                    record=lambda: track.sessions())      # graded sessions: the brief's history and its grades
     track = TrackRecordComponent(pre_open=lambda d: pre_open(gex, d), is_trading_day=marketcal.is_trading_day,
-                                 session_close=lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY))
+                                 session_close=lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY),
+                                 proof_url=PROOF_URL)   # the local copy mirrors the hosted record: same proof
     arc = ArchiveComponent()
     st = StudiesComponent()
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,
                               session_close=track.session_close)] if smile_series_on() else []
     return [gex, feeds, track, briefings, arc, st, *smile, HealthComponent([gex, feeds, briefings, track, arc, st])]
+
+
+PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens
 
 
 def smile_series_on() -> bool:

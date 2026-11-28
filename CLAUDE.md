@@ -49,8 +49,9 @@ NQ/ES options gamma-exposure system: Python engine (`gexsys`, `feeds`, `trackrec
   (`.github/scripts/tested_commit.py`).
 - After a merge, deploy at once in a fresh lane; never wait for the queue:
   `gh workflow run website.yml --ref main -R WSEVwevx/gex-pro -f lane=<next number>`.
-- Every 10 prompts the hook asks for `/check` (check.py plus the hosted sweep). Fix what fails; report results.
-- Done means: tests pass, `python tools/check.py` passes, the hosted sweep is clean, deployed.
+- No automatic prompts: no hooks, scheduled tasks or reports that start work on their own (owner, 2026-11-28).
+  `/check` runs only when the owner asks.
+- Done means: tests pass, `python tools/check.py` passes, deployed.
 
 ## Files that mix line endings
 Many files mix CRLF and LF. Edit with exact-match tools, not whole-file rewrites; keep each file's existing style.

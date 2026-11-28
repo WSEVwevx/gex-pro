@@ -994,7 +994,7 @@ function rpLive(fromRender){
   s.max = rp.tl && !rp.stale ? Math.max(1, rp.tl.session.now_minute)
     : b.session.live ? Math.max(1, Math.floor((Date.now() - Date.parse(b.session.open)) / 60000)) : 390;
   s.value = s.max; s.setAttribute("aria-valuetext", "Live"); rpFill(); rpMode(true);
-  $("rpRead").textContent = `Drag to replay ${b.session.live ? "today's session" : "the last session"}`;
+  $("rpRead").textContent = `Drag to replay ${b.session.live ? "today's session" : "the last session"}${b.via ? ` (from the ${b.via}: this PC saw less of it)` : ""}`;
   if(fromRender) drawBias(b, rp.col);
   else renderBias(curW());
 }
@@ -1610,7 +1610,7 @@ function renderArchive(A){
   const day = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "-";
   if(A.unavailable){ $("arcSub").textContent = "unavailable"; $("arcKpis").innerHTML = `<div class="expl">${esc(A.unavailable)}</div>`; return; }
   const thru = Object.values(A.markets).map(m => m.through).filter(Boolean).sort().at(-1);
-  $("arcSub").textContent = `data through ${day(thru)} · checked ${new Date(A.checked).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET`;
+  $("arcSub").textContent = `data through ${day(thru)}${A.via ? ` · ${A.via}` : ""} · checked ${new Date(A.checked).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET`;
   $("arcKpis").innerHTML = Object.entries(A.markets).map(([m, v]) => kpi(m, `${v.sessions} session${v.sessions === 1 ? "" : "s"}`, v.from ? `${day(v.from)} to ${day(v.through)}` : `starts ${day(A.first_day)}`)).join("")
     + (A.missing.length ? kpi("Missing", `${A.missing.length} day${A.missing.length === 1 ? "" : "s"}`, esc(A.missing.slice(-3).map(day).join(", ")), "var(--neg)") : "")
     + (A.error ? kpi("Last write", "failed", esc(A.error.slice(0, 80)), "var(--neg)") : "");

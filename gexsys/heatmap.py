@@ -144,6 +144,8 @@ def _thin(cols: list) -> list:
 
 
 def _get_hosted(url: str) -> bytes:
+    from .hosted import offline_in_tests
+    offline_in_tests()
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.read()
