@@ -219,6 +219,11 @@ class GexComponent:
             rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance", "pages": ["Heatmap"],
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
                          "note": None if s else "checked the first time the Heatmap opens"})
+            if not os.environ.get("GITHUB_ACTIONS"):          # the local heatmap's fill for when this PC was off
+                h = self.heat.hosted_status.get(m) or {}
+                rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "GEX PRO hosted site", "pages": ["Heatmap"],
+                             "last_ok": h.get("ok"), "error": h.get("error"), "fresh_h": 24,
+                             "note": None if h else "checked the first time the Heatmap opens"})
         rows += self._lse_rows()
         return rows
 

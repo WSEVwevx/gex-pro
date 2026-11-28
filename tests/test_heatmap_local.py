@@ -95,8 +95,13 @@ class Build(unittest.TestCase):
         cache = H.HeatmapCache(get_hosted=get)
         self.assertEqual(len(cache.hosted("NQ", "5m")[0]), 1)
         cache._hosted[("NQ", "5m")] = (0.0,) + cache._hosted[("NQ", "5m")][1:]      # expired
+        ok_at = cache.hosted_status["NQ"]["ok"]
         cols, err = cache.hosted("NQ", "5m")
         self.assertEqual((len(cols), err), (1, "OSError: offline"))
+        self.assertEqual(cache.hosted_status["NQ"], {"ok": ok_at, "error": "OSError: offline"})     # Data health: red
+        src = (Path(__file__).resolve().parents[1] / "gexsys/component.py").read_text(encoding="utf-8")
+        self.assertIn('"name": f"{m} heatmap history (hosted copy)"', src)
+        self.assertIn('if not os.environ.get("GITHUB_ACTIONS"):', src)
 
     def test_the_hosted_build_is_unchanged(self):
         """build_static calls build() without `hosted`: its own folder only, no src, no counts (as before)."""

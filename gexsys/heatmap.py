@@ -208,6 +208,7 @@ class HeatmapCache:
         self._data: dict = {}
         self._hosted: dict = {}           # (market, tf) -> (fetched at, columns or None, error or None)
         self.get_hosted = get_hosted
+        self.hosted_status: dict = {}     # market -> {"ok", "error"}: the hosted copy's Data health row (local only)
         self.status: dict = {}            # market -> {"ok": last good fetch (ISO), "error": last failure or None}
 
     def note(self, market: str, error: Optional[str] = None) -> None:
@@ -232,6 +233,11 @@ class HeatmapCache:
             cols, err = (h[1] if h and h[1] else None), f"{type(e).__name__}: {e}"[:160]
         with self._lock:
             self._hosted[k] = (time.time(), cols, err)
+        hs = self.hosted_status.setdefault(market, {"ok": None, "error": None})
+        if err:
+            hs["error"] = err
+        else:
+            hs.update(ok=datetime.now(timezone.utc).isoformat(), error=None)
         return cols or [], err
 
     def get(self, worker, tf: str) -> dict:
