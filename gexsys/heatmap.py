@@ -24,6 +24,14 @@ YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={tf}&r
 SYMBOL = {"NQ": "NQ%3DF", "ES": "ES%3DF"}
 RANGE = {"1m": "5d", "5m": "5d", "15m": "10d"}     # 1m: a full 2-session view even on Mondays
 MAX_COLUMNS = 700
+HOSTED = "https://wsevwevx.github.io/gex-pro/data/heatmap-{market}-{tf}.json"   # the public copy (no LSE data)
+HOSTED_TTL_S = 600
+SAME_S = 60            # two sources within a minute: the same moment, the source in use wins
+GAP_S = 600            # a hosted column fills in only where this PC saved nothing within 10 minutes
+# the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
+SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
+                "CBOE": "this PC: full delayed chain"}
+HOSTED_LABEL = "hosted build"
 
 
 def parse_candles(raw: bytes) -> list:
@@ -106,31 +114,100 @@ def columns_from(folder: Path, since: datetime) -> list:
     return cols
 
 
-def build(worker, tf: str = "5m", candles: Optional[list] = None) -> dict:
-    """The page's payload for one worker (one market) and one candle timeframe."""
+def market_columns(root: Path, market: str, key: str, since: datetime) -> list:
+    """The local app's columns: every snapshot folder of the market on this PC ({M} and {M}-*: one per data source,
+    e.g. NQ-CBOE until Nov 19, NQ-OCC, NQ-OCCLSE), merged by time, each with its source ("src"). Where another
+    source saved within SAME_S of a snapshot of the source in use now (`key`), the one in use wins."""
+    folders = [f for f in sorted(root.glob(f"{market}-*")) + [root / market] if f.is_dir()]
+    mine, other = [], []
+    for f in folders:
+        for c in columns_from(f, since):
+            c["src"] = SOURCE_LABEL.get(f.name.split("-", 1)[1] if "-" in f.name else "", "this PC")
+            (mine if f.name == key else other).append(c)
+    ts = sorted(c["t"] for c in mine)
+    cols = mine + [c for c in other if not _near(ts, c["t"], SAME_S)]
+    cols.sort(key=lambda c: c["t"])
+    return _thin(cols)
+
+
+def _near(sorted_ts: list, t: int, within: int) -> bool:
+    import bisect
+    i = bisect.bisect_left(sorted_ts, t - within)
+    return i < len(sorted_ts) and sorted_ts[i] <= t + within
+
+
+def _thin(cols: list) -> list:
+    if len(cols) > MAX_COLUMNS:                        # keep the shape, drop density
+        step = len(cols) / MAX_COLUMNS
+        cols = [cols[int(i * step)] for i in range(MAX_COLUMNS)] + [cols[-1]]
+    return cols
+
+
+def _get_hosted(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read()
+
+
+def hosted_columns(market: str, tf: str, get=_get_hosted) -> list:
+    """The hosted build's columns (its public heatmap file: OCC / Cboe-era snapshots, never LSE data)."""
+    d = json.loads(get(HOSTED.format(market=market, tf=tf)))
+    if d.get("market") != market:
+        raise ValueError(f"the hosted file is for {d.get('market')!r}, not {market}")
+    return [c for c in d.get("columns") or [] if isinstance(c, dict) and {"t", "base", "w", "v"} <= set(c)]
+
+
+def fill_from_hosted(cols: list, hosted: list, since: datetime) -> list:
+    """`cols` plus the hosted columns for the times this PC saved nothing (no local column within GAP_S): the PC
+    was off, the hosted build kept going. Hosted columns are marked src="hosted"."""
+    ts = sorted(c["t"] for c in cols)
+    lo = int(since.timestamp())
+    add = [dict(c, src=HOSTED_LABEL) for c in hosted if c["t"] >= lo and not _near(ts, c["t"], GAP_S)]
+    return _thin(sorted(cols + add, key=lambda c: c["t"]))
+
+
+def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Optional[list] = None,
+          hosted_error: Optional[str] = None) -> dict:
+    """The page's payload for one worker (one market) and one candle timeframe.
+
+    hosted=None: the hosted build itself (its own state folder only, as before). With a list (the local app): every
+    source folder on this PC, plus the hosted columns for the times this PC was off."""
     market = worker.cfg.market
     candles = candles if candles is not None else fetch_candles(market, tf)
     r = worker.result or {}
     m = (r.get("mapped") or {}).get("mapping") or {}
     since = datetime.fromtimestamp(candles[0][0], timezone.utc) - timedelta(hours=1) if candles else datetime.now(timezone.utc) - timedelta(days=5)
-    cols = columns_from(worker.store.root / worker.key, since)
+    local = hosted is not None or hosted_error is not None
+    if local:
+        cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since)
+    else:
+        cols = columns_from(worker.store.root / worker.key, since)
     if cols and candles:
         # candles from before the saved GEX history would sit on an empty background: start an hour before the
         # first snapshot, but always keep at least the last two days of price action
         cut = min(cols[0]["t"] - 3600, candles[-1][0] - 2 * 86400)
         candles = [c for c in candles if c[0] >= cut]
-    return {"market": market, "tf": tf, "factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0,
-            "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "columns": cols,
-            "unit": "$M of dealer gamma per 1% move", "source": "candles: Yahoo Finance (delayed); GEX: saved snapshots (OCC open interest + VIX-family vols, an estimate)"}
+    out = {"market": market, "tf": tf, "factor": m.get("factor") or 1.0, "offset": m.get("offset") or 0.0,
+           "built": datetime.now(timezone.utc).isoformat(), "candles": candles, "columns": cols,
+           "unit": "$M of dealer gamma per 1% move", "source": "candles: Yahoo Finance (delayed); GEX: saved snapshots (OCC open interest + VIX-family vols, an estimate)"}
+    if local:
+        n_h = sum(1 for c in cols if c.get("src") == HOSTED_LABEL)
+        out["counts"] = {"local": len(cols) - n_h, "hosted": n_h, "hosted_error": hosted_error}
+        out["source"] = ("candles: Yahoo Finance (delayed); GEX: snapshots saved on this PC"
+                         + (", and the hosted build's for the times this PC was off" if n_h else "")
+                         + (f" (hosted copy unavailable: {hosted_error})" if hosted_error else ""))
+    return out
 
 
 class HeatmapCache:
     """Cached per (market, timeframe) for the local app: 60 s, the last good copy kept if Yahoo fails."""
 
-    def __init__(self, ttl_s: float = 60.0):
+    def __init__(self, ttl_s: float = 60.0, get_hosted=_get_hosted):
         self.ttl_s = ttl_s
         self._lock = threading.Lock()
         self._data: dict = {}
+        self._hosted: dict = {}           # (market, tf) -> (fetched at, columns or None, error or None)
+        self.get_hosted = get_hosted
         self.status: dict = {}            # market -> {"ok": last good fetch (ISO), "error": last failure or None}
 
     def note(self, market: str, error: Optional[str] = None) -> None:
@@ -140,21 +217,39 @@ class HeatmapCache:
         else:
             s.update(ok=datetime.now(timezone.utc).isoformat(), error=None)
 
+    def hosted(self, market: str, tf: str) -> tuple:
+        """(columns, None) from the hosted copy, cached HOSTED_TTL_S; on a failure the last good copy, else
+        ([], why). Never raises: the local heatmap works without it."""
+        k = (market, tf)
+        with self._lock:
+            h = self._hosted.get(k)
+        if h and time.time() - h[0] < HOSTED_TTL_S:
+            return h[1] or [], h[2]
+        try:
+            cols, err = hosted_columns(market, tf, self.get_hosted), None
+        except Exception as e:
+            log.info("hosted heatmap %s %s: %s", market, tf, e)
+            cols, err = (h[1] if h and h[1] else None), f"{type(e).__name__}: {e}"[:160]
+        with self._lock:
+            self._hosted[k] = (time.time(), cols, err)
+        return cols or [], err
+
     def get(self, worker, tf: str) -> dict:
         key = (worker.key, tf)
         with self._lock:
             got = self._data.get(key)
             if got and time.time() - got[0] < self.ttl_s:
                 return got[1]
+        hc, herr = self.hosted(worker.cfg.market, tf)
         try:
-            out = build(worker, tf)
+            out = build(worker, tf, hosted=hc, hosted_error=herr)
             self.note(worker.cfg.market)
         except Exception as e:
             log.warning("heatmap %s %s failed: %s", worker.key, tf, e)
             self.note(worker.cfg.market, f"{type(e).__name__}: {e}")
             if got:
                 return got[1]
-            out = build(worker, tf, candles=[])
+            out = build(worker, tf, candles=[], hosted=hc, hosted_error=herr)
         with self._lock:
             self._data[key] = (time.time(), out)
         return out

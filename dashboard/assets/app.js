@@ -2089,7 +2089,8 @@ const hmFmt = {
 // the card's "as of": the newest GEX snapshot and the newest candle in the file, not the time it was loaded
 function hmAsOf(h, tf){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
-  return `${n} GEX snapshot${n === 1 ? "" : "s"}${s ? `, latest ${hmFmt.full.format(new Date(s.t * 1000))} ET` : ""}`
+  const k = h.counts, split = k && k.hosted ? ` (${k.local} from this PC, ${k.hosted} from the hosted build)` : "";
+  return `${n} GEX snapshot${n === 1 ? "" : "s"}${split}${s ? `, latest ${hmFmt.full.format(new Date(s.t * 1000))} ET` : ""}`
     + ` · candles ${tf}, delayed${c ? `, last ${etTime(c[0] * 1000)} ET` : ""}`;
 }
 function hmTimeOpts(){
@@ -2410,7 +2411,8 @@ function hmHover(p){
     tipAt(tip, Math.min(p.point.x + 16, $("hmChart").clientWidth - 260), Math.max(8, p.point.y - 60)); return; }
   const j = Math.round(((price - hm.offset) / hm.factor - col.base) / col.w), v = col.v[j];
   const when = new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"});
-  tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
+  const from = col.src ? ` · ${esc(col.src)}` : "";        // the local heatmap names each column's source
+  tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
     + `<br><span class="c-ink3">ZG ${num(col.zg * hm.factor + hm.offset, 0)} · CW ${num(col.cw * hm.factor + hm.offset, 0)} · PW ${num(col.pw * hm.factor + hm.offset, 0)}</span>`;
   tipAt(tip, Math.min(p.point.x + 16, $("hmChart").clientWidth - 260), Math.max(8, p.point.y - 60));
 }
