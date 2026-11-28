@@ -1,0 +1,30 @@
+{
+ "study": "occ_lse_accuracy",
+ "version": 3,
+ "written": "2026-11-28, before any comparison was computed and before any LSE call for it",
+ "why": "GEX PRO 1.0 (decision 005) wanted the smile's levels checked against a full chain. That is impossible with the data that exists: the Cboe-era snapshots on this PC keep results only (levels, |GEX| by strike, per-expiry totals), not per-contract open interest or IV, and OCC keeps no history (v1 B_levels_on_cboe_days). What the snapshots do keep is Cboe's own ATM IV at three expiries: the next session (v2's truth), the week's last expiry and the monthly expiry. v3 runs v2's comparison at the two further expiries, so the smile's term structure is checked, not just one day.",
+ "changes_from_v2": [
+  "tenors: the weekly and the monthly expiry of each truth snapshot (extras.expected_move weekly_iv / weekly_expiry, monthly_iv / monthly_expiry: the same atm_iv construction as daily_iv, gexsys/extras.py expected_moves)",
+  "a tenor is used only when its expiry is later than the pair's daily expiry and not already used for that pair (sessions 16-18 Nov have weekly = monthly = 20 Nov: counted once)",
+  "the daily tenor is v2's result and is not recomputed or counted again here"
+ ],
+ "pass_bar": "identical to v1 pass_bar_proposed, approved by the owner on 2026-11-28 (approval.json), applied to the v3 points (market, session, expiry) that have both arms",
+ "privacy": "as v1: LSE prints and per-point results stay in %LOCALAPPDATA%/gexsys/studies/occ_lse_accuracy/ (flow_v3/, result_v3.json)",
+ "seed": 20261128,
+ "points": {
+  "truth_snapshot": "v2's: per (market, session d), the first snapshot in {NQ,ES}-CBOE after rth_close(d) + 15 min and before the next session's open",
+  "tenors": "weekly, monthly as above; expected per market: 11-09 and 11-10 two each (13 Nov, 20 Nov), 11-16, 11-17, 11-18 one each (20 Nov): 7 per market, 14 in all",
+  "truth": "IV_cboe = that tenor's iv field; expiry E = its expiry field; S = anchor; t0 = variance_from (all from the same snapshot)",
+  "dropped": "a point with a missing field, E not after the daily expiry, or E already used, is dropped and listed"
+ },
+ "arms": {
+  "vix_same": "v2's: the OCC provider's curve of vol date d at T = (E's expiry time by marketcal - t0) / 365 days (x VXN/VIX for NDX)",
+  "smile_same": "v2's, with expiry=E: GET /v3/options/flow underlying=NDXP (NQ) or SPXW (ES), expiry=E, strike_min=floor(0.96 S), strike_max=ceil(1.04 S), from=rth_close(d) - 60 min, to=rth_close(d), order=desc, limit=5000; one call per point; rows, the fit (gexsys/smile.py rules v1, sigma_ref = vix_same) and the price Surface({E: fit}, r, q).iv(E, S, S, t0) exactly as v2; a fit that fails the last-hour test is 'no smile', counted, never filled in"
+ },
+ "metric": "as v2: error = arm IV - IV_cboe in vol points; D = |err smile| - |err vix| per point; median D, its 95% bootstrap interval (10,000 resamples of points, numpy default_rng(seed)), points where the smile is closer",
+ "also_reported": "v2's 10 daily points and v3's points together, by tenor, as description only (the verdict is v3's points alone)",
+ "lse_budget": "at most 14 calls (one per point); the owner allowed up to 600 for 1.0 (decision 005)",
+ "verifier": "the verifier subagent recomputes every point from the flow files and the snapshots with its own code before the verdict is reported",
+ "not_tested": "levels (walls, zero gamma, ranks) against a full chain: no per-contract truth exists; skew away from the money: Cboe's snapshots keep ATM IVs only; 0DTE; any session after 19 Nov; the next session's realised move (this is agreement with Cboe's closing quotes, not a forecast)",
+ "roll_weeks": "none in 9-19 Nov 2026 (the December roll is 10 Dec)"
+}

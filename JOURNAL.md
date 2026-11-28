@@ -603,3 +603,16 @@ The entry above and its PR text got these wrong. Rechecked the same evening:
 - So: gexpro/rawsave.py and .github/workflows/morning.yml (the workflow approved by the owner as an exact file) save the
   13 free OCC/Yahoo inputs before each open. No LSE data on GitHub (the LSE licence is unchanged).
 - Not checked: Yahoo's terms for automated access (GEX PRO already uses Yahoo for prices and vols).
+
+## 2026-11-28 decision 005: GEX PRO 1.0 (the owner: "Yes, start it")
+
+- docs/decisions/005-gex-pro-1.0.md:
+  - the six claims 1.0 must prove;
+  - the owner's answers (GitHub as the database, up to 600 LSE calls, coverage as a dev tool, error ranges behind
+    the "?", v2 retired);
+  - the smile verifier's tolerances, fixed before its first run.
+- Found before any result: no levels check against a full chain is possible. The Cboe-era snapshots keep results,
+  not per-contract OI or IV, and OCC keeps no history. Per-level error bands cannot be checked either, so 1.0 shows
+  none.
+- Study occ_lse_accuracy v3 (sha256 ed04aea6...dbb3c2) written before any call or comparison: v2's approved test at
+  the weekly and monthly expiries, 14 points, at most 14 LSE calls, the same approved pass bar.
