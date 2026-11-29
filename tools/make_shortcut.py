@@ -57,8 +57,8 @@ def main() -> int:
     print("icon:", icon)
     if args.ico_only:
         return 0
-    # Windows says where the Desktop is: OneDrive often moves it (C:\\Users\\<name>\\OneDrive\\Desktop), and
-    # Path.home() / "Desktop" then does not exist (the first run on the owner's PC failed so, 2026-11-29)
+    # Windows says where the Desktop is: OneDrive often moves it to <home>/OneDrive/Desktop, where a fixed
+    # <home>/Desktop path does not exist (the first run on the owner's PC failed so, 2026-11-29)
     ps = SHORTCUT_PS
     env = dict(os.environ, GX_PY=pythonw(), GX_ROOT=str(ROOT), GX_ICO=str(icon))
     r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True)

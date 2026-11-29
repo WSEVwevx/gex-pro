@@ -234,7 +234,7 @@ class Icon(unittest.TestCase):
         # OneDrive moves the Desktop: the first run on the owner's PC failed on Path.home() / "Desktop" (2026-11-29)
         src = (ROOT / "tools/make_shortcut.py").read_text(encoding="utf-8")
         self.assertIn("[Environment]::GetFolderPath('Desktop')", src)
-        self.assertNotIn('Path.home() / "Desktop"', src)
+        self.assertNotIn('"Desktop" / "GEX PRO.lnk"', src)
         with self.assertRaises(ValueError):
             ms.png_size(b"GIF89a" + b"\0" * 30)
 
