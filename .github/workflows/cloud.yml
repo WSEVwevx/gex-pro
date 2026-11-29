@@ -1,0 +1,129 @@
+# GitHub as the database once the public site is off (GEX PRO 1.0, A4). Free, runs on GitHub's computers, not yours.
+# No Pages, no every-few-minutes chain: a few builds a trading day, each one only when marketcal says its slot is due:
+#   open     09:00-09:30 ET   the pre-open snapshot (archive "open") and the plan's inputs
+#   freeze   10:00-10:45 ET   the public plan frozen and committed to track-record (FREEZE_AFTER), long before the close
+#   midday   11:45-12:15 ET   the snapshot nearest 12:00 (archive "midday", within 30 minutes)
+#   close    close+5 to +45   the after-close snapshot (archive "close"); early closes come from marketcal
+#   grade    17:15-18:30 ET   grading and the archive day (gexpro/archive.py waits for 17:15)
+# GitHub's schedule skips runs, so every window gets two or three tries (every 15 minutes); a build is idempotent.
+name: Cloud
+
+on:
+  schedule:
+    - cron: "*/15 12-23 * * 1-5"   # 08:00-19:45 ET in EST, 07:00-18:45 in EDT; the gate below picks the due slots
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build now even if no slot is due (1 = yes)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write                   # only the track-record and archive branches
+  checks: read                      # the gate reads each commit's "tests" result
+
+concurrency:
+  group: cloud
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      # Is a slot due? Times only from marketcal and the modules that own them (archive.MIDDAY, FREEZE_AFTER).
+      - name: Which slot is due
+        id: due
+        run: |
+          slot=$(python3 - "${{ inputs.force || 0 }}" <<'PY'
+          import sys
+          from datetime import datetime, timedelta
+          from gexsys import marketcal as mc
+          from gexpro import archive
+          from trackrecord.component import FREEZE_AFTER
+          now = datetime.now(mc.NY); d = now.date()
+          if sys.argv[1] == "1":
+              print("forced"); raise SystemExit
+          if not mc.is_trading_day(d):
+              print(""); raise SystemExit
+          o, c = mc.rth_open_dt(d), mc.rth_close_dt(d)
+          noon = datetime.combine(d, archive.MIDDAY, mc.NY)
+          grade = datetime.combine(d, archive.WRITE_AFTER, mc.NY)           # 17:15 ET
+          m = timedelta(minutes=1)
+          slots = [("open", o - 30 * m, o), ("freeze", o + FREEZE_AFTER, o + FREEZE_AFTER + 45 * m),
+                   ("midday", noon - 15 * m, noon + 15 * m), ("close", c + 5 * m, c + 45 * m),
+                   ("grade", grade, grade + 75 * m)]
+          print(next((k for k, a, b in slots if a <= now < b), ""))
+          PY
+          )
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          echo "slot due: ${slot:-none}"
+      - name: Use the newest commit whose tests passed
+        if: steps.due.outputs.slot != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(python3 .github/scripts/tested_commit.py "${{ github.repository }}")
+          if [ "$sha" != "$(git rev-parse HEAD)" ]; then git checkout -q --detach "$sha"; fi
+          echo "building $(git rev-parse --short HEAD)"
+      # .state: during the overlap this restores the website's newest state; afterwards its own
+      - uses: actions/cache/restore@v4
+        if: steps.due.outputs.slot != ''
+        with:
+          path: .state
+          key: cloud-state-${{ github.run_id }}
+          restore-keys: |
+            cloud-state-
+            gex-state-
+      - name: Restore state from the seed branch if needed
+        if: steps.due.outputs.slot != ''
+        run: |
+          if [ ! -f .state/.seeded ] && git ls-remote --exit-code --heads origin state-seed > /dev/null; then
+            git fetch -q origin state-seed
+            mkdir -p .state && git archive FETCH_HEAD | tar -x -k -C .state 2>/dev/null || true
+            touch .state/.seeded && echo "state refilled from state-seed"
+          fi
+      - name: Load the track record
+        if: steps.due.outputs.slot != ''
+        run: |
+          git fetch origin track-record
+          git worktree add .track FETCH_HEAD
+          git -C .track switch -c track-record
+      # OVERLAP (2 trading days beside website.yml): repository variable CLOUD_WRITES unset, so nothing is pushed;
+      # the run's summary lists what it would have written, to compare with the website's. Set CLOUD_WRITES=1 at
+      # the cut-over, in the same change that removes website.yml.
+      - name: Add the due days to the history archive
+        if: steps.due.outputs.slot == 'grade' && vars.CLOUD_WRITES == '1'
+        run: python -m gexpro --log-level WARNING archive --state .state || echo "archive step failed (see Data health)"
+      - run: python -m gexpro --log-level WARNING build-site --out _site --state .state      # _site is thrown away
+        if: steps.due.outputs.slot != ''
+        env:
+          GEXPRO_TRACK_DIR: .track
+      - name: Save the track record
+        if: steps.due.outputs.slot != ''
+        run: |
+          cd .track
+          git add -A
+          if git diff --cached --quiet; then echo "track record unchanged"; exit 0; fi
+          git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${{ vars.CLOUD_WRITES }}" != "1" ]; then echo "overlap: not pushed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Track record $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q origin track-record
+      - uses: actions/cache/save@v4
+        if: always() && steps.due.outputs.slot != ''
+        with:
+          path: .state
+          key: cloud-state-${{ github.run_id }}
+      - name: Delete older state copies
+        if: always() && steps.due.outputs.slot != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list -R "${{ github.repository }}" -L 100 --key cloud-state- --sort created_at --order desc --json id -q '.[].id' | tail -n +4 | xargs -r -n1 gh cache delete -R "${{ github.repository }}" || true
