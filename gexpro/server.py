@@ -30,6 +30,21 @@ def collect_routes(components) -> dict:
     return routes
 
 
+ACTION_HEADER = "X-GEX-Action"
+
+
+def collect_actions(components) -> dict:
+    """POST routes that change something (gexpro/mathcheck.py). They need the X-GEX-Action: 1 header: another site's
+    page cannot send it without a CORS preflight, which this server never answers."""
+    acts: dict = {}
+    for c in components:
+        for path, fn in (c.actions() if hasattr(c, "actions") else {}).items():
+            if path in acts:
+                raise ValueError(f"two components claim {path}")
+            acts[path] = fn
+    return acts
+
+
 class Beats:
     """The window's heartbeat (/api/heartbeat, every 15 s from the page). With --window, the server stops when no
     window has beaten for IDLE_EXIT seconds, and never while a component is busy (a refresh or a rebuild writing)."""
@@ -53,6 +68,7 @@ def busy(components) -> bool:
 
 def make_handler(components, beats: "Beats | None" = None):
     routes = collect_routes(components)
+    actions = collect_actions(components)
     beats = beats or Beats()
 
     class Handler(BaseHTTPRequestHandler):
@@ -110,6 +126,20 @@ def make_handler(components, beats: "Beats | None" = None):
                 code, body = 500, {"error": f"{type(e).__name__}: {e}"}
             if isinstance(body, str):
                 return self._send(code, body.encode(), "text/plain; charset=utf-8")
+            return self._send(code, json.dumps(body, default=str).encode(), "application/json")
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            fn = actions.get(u.path)
+            if fn is None:
+                return self._send(404, b'{"error": "not found"}', "application/json")
+            if self.headers.get(ACTION_HEADER) != "1":
+                return self._send(403, b'{"error": "only the GEX PRO page can start this"}', "application/json")
+            try:
+                code, body = fn(parse_qs(u.query))
+            except Exception as e:
+                log.exception("action %s failed", u.path)
+                code, body = 500, {"error": f"{type(e).__name__}: {e}"}
             return self._send(code, json.dumps(body, default=str).encode(), "application/json")
 
     return Handler
