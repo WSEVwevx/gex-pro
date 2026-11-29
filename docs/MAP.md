@@ -109,8 +109,8 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 
 ## Website (`dashboard/`)
 One page, `dashboard/index.html`; all logic in `dashboard/assets/app.js`; styles in `dashboard/assets/terminal.css`
-(tokens at the top); the course text in `dashboard/assets/library.js`; offline cache `dashboard/sw.js`; the v2
-preview in `dashboard/v2/`. Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local) in
+(tokens at the top); the course text in `dashboard/assets/library.js`; offline cache `dashboard/sw.js`.
+Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local) in
 `const API`, `rpUrl`, `hmUrl`, `pineUrl`. Card heights for no layout jump: `DEFAULT_H` in app.js.
 
 | Page | View id | app.js section marker | Data |

@@ -1266,7 +1266,7 @@ function oldDay(iso, nowMs = Date.now()){
   const first = (cal.past_sessions || [])[0];         // older than the calendar reaches: its own New York day
   return first && t < Date.parse(first.open) ? new Date(t).toLocaleDateString("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}) : null;
 }
-// "YYYY-MM-DD HH:MM" in New York time, the format of the engine's next_publish_et (dashboard/v2/core.js etStamp)
+// "YYYY-MM-DD HH:MM" in New York time, the format of the engine's next_publish_et
 const etStampNow = () => { const p = {}; for(const x of new Intl.DateTimeFormat("en-US", {...ET, year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).formatToParts(Date.now())) p[x.type] = x.value; return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`; };
 function sessionLabel(d){
