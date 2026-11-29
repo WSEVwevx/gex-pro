@@ -174,6 +174,8 @@ class Launcher(unittest.TestCase):
         self.assertIn("port 8765", msg.call_args[0][0])
 
     def test_main_starts_waits_and_opens(self):
+        # no real port is asked: ours() is mocked for the wait too (on 2026-11-29 the wait's default bound the real
+        # one, so this passed only on a PC with GEX PRO running and timed out on GitHub's runner)
         proc = mock.Mock()
         proc.poll.return_value = None
         answers = iter([False, False, True])
@@ -181,7 +183,8 @@ class Launcher(unittest.TestCase):
                 mock.patch.object(window, "port_busy", return_value=False), \
                 mock.patch.object(window, "start_service", return_value=proc), \
                 mock.patch.object(window.time, "sleep"), \
-                mock.patch.object(window, "open_window") as ow:
+                mock.patch.object(window, "open_window") as ow, \
+                mock.patch.object(window.urllib.request, "urlopen", side_effect=AssertionError("network")):
             self.assertEqual(window.main(), 0)
         ow.assert_called_once()
 

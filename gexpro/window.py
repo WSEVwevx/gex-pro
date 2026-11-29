@@ -102,7 +102,8 @@ def message(text: str) -> None:
         print(text, file=sys.stderr)
 
 
-def wait_for(proc, timeout: float = WAIT, every: float = 0.5, check=ours) -> bool:
+def wait_for(proc, timeout: float = WAIT, every: float = 0.5, check=None) -> bool:
+    check = check or ours                    # looked up when called (a default would bind it once, at import)
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if check():
