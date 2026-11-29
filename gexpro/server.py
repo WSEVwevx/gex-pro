@@ -5,6 +5,8 @@ import json
 import logging
 import re
 import socket
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -28,8 +30,30 @@ def collect_routes(components) -> dict:
     return routes
 
 
-def make_handler(components):
+class Beats:
+    """The window's heartbeat (/api/heartbeat, every 15 s from the page). With --window, the server stops when no
+    window has beaten for IDLE_EXIT seconds, and never while a component is busy (a refresh or a rebuild writing)."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.last = clock, None
+
+    def beat(self) -> None:
+        self.last = self.clock()
+
+    def idle(self, after: float) -> bool:
+        return self.last is not None and self.clock() - self.last > after
+
+
+IDLE_EXIT = 180.0       # a minimised window's timers may run only once a minute (browser throttling)
+
+
+def busy(components) -> bool:
+    return any(c.busy() for c in components if hasattr(c, "busy"))
+
+
+def make_handler(components, beats: "Beats | None" = None):
     routes = collect_routes(components)
+    beats = beats or Beats()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -73,6 +97,9 @@ def make_handler(components):
                 if ASSET_NAME.match(name) and f.suffix in ASSET_TYPES and f.is_file():
                     return self._send(200, f.read_bytes(), ASSET_TYPES[f.suffix])
                 return self._send(404, b'{"error": "not found"}', "application/json")
+            if u.path == "/api/heartbeat":           # the app window is open (gexpro/window.py)
+                beats.beat()
+                return self._send(200, b'{"ok": true}', "application/json")
             fn = routes.get(u.path)
             if fn is None:
                 return self._send(404, b'{"error": "not found"}', "application/json")
@@ -99,9 +126,27 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
         super().server_bind()
 
 
-def serve(components, host: str = "127.0.0.1", port: int = 8765) -> None:
+def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every: float = 5.0) -> threading.Thread:
+    """Stops the server once the last window has gone (no heartbeat for `after` s) and nothing is mid-write.
+    The clock starts now, so a window that never opens also ends the service."""
+    beats.beat()
+
+    def loop():
+        while True:
+            time.sleep(every)
+            if beats.idle(after) and not busy(components):
+                log.info("no window for %.0f s: stopping", after)
+                httpd.shutdown()
+                return
+    t = threading.Thread(target=loop, daemon=True, name="idle-exit")
+    t.start()
+    return t
+
+
+def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = False) -> None:
+    beats = Beats()
     try:
-        httpd = ExclusiveHTTPServer((host, port), make_handler(components))   # bind first: fail fast if port busy
+        httpd = ExclusiveHTTPServer((host, port), make_handler(components, beats))   # bind first: fail fast if port busy
     except OSError:
         print(f"\nGEX PRO is ALREADY RUNNING in another window, so this copy will not start.\n"
               f"Use that window, or close it and run START.bat again to pick up updates.\n"
@@ -111,6 +156,8 @@ def serve(components, host: str = "127.0.0.1", port: int = 8765) -> None:
         c.start()
     log.info("serving on http://%s:%d (components: %s)", host, port, ", ".join(c.name for c in components))
     print(f"GEX PRO running - open http://{host}:{port}  (Ctrl+C to stop)", flush=True)
+    if window:
+        watch_idle(httpd, components, beats)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

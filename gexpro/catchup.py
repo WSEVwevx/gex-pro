@@ -226,6 +226,9 @@ class CatchUpComponent:
     def routes(self) -> dict:
         return {}
 
+    def busy(self) -> bool:
+        return self._lock.locked()                  # a rebuild is mid-write: the window's idle stop waits
+
     def start(self) -> None:
         self.started = True
         try:

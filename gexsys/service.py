@@ -250,6 +250,13 @@ class MarketWorker(threading.Thread):
             self.send_webhook(url, publish.webhook_body(pc.webhook_format, self.key, self.result["pine"], info))
 
     def step(self, now: Optional[datetime] = None) -> None:
+        self.stepping = True                      # the window's idle stop waits for a refresh mid-write (gexpro/server.py)
+        try:
+            self._step(now)
+        finally:
+            self.stepping = False
+
+    def _step(self, now: Optional[datetime] = None) -> None:
         now = now or datetime.now(timezone.utc)
         try:
             r = run_once(self.cfg, self.provider, self.store, self.alerts)
