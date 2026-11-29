@@ -33,6 +33,7 @@ def main(argv=None) -> int:
     sv.add_argument("--auto", action="store_true", help="the free configs for NQ and ES")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--window", action="store_true", help="stop once no app window has been open for 3 minutes (gexpro/window.py)")
     bs = sub.add_parser("build-site", help="write the website + fresh data as static files (for free hosting)")
     bs.add_argument("--config", action="append", help="default: the free configs")
     bs.add_argument("--out", default="_site")
@@ -51,7 +52,7 @@ def main(argv=None) -> int:
         if not paths:
             print("serve needs --config (one or more) or --auto", file=sys.stderr)
             return 2
-        serve(default_components([cfgmod.load(p) for p in paths]), a.host, a.port)
+        serve(default_components([cfgmod.load(p) for p in paths]), a.host, a.port, window=a.window)
         return 0
     if a.cmd == "build-site":
         from .site import build

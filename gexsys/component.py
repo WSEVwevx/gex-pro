@@ -120,6 +120,10 @@ class GexComponent:
         return c
 
     # ---------------------------------------------------------------- lifecycle
+    def busy(self) -> bool:
+        """A refresh is running (it may be writing a snapshot): the window's idle stop waits for it."""
+        return any(getattr(w, "stepping", False) for w in self.workers.values())
+
     def start(self) -> None:
         if not self.workers:
             for c in self.configs:
