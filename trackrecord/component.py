@@ -345,7 +345,7 @@ class TrackRecordComponent:
             except Exception as e:
                 log.warning("1-minute bars for %s failed: %s", key, e)
                 continue
-            if rec and len(rec["bars"]) >= 0.75 * rec["close_min"]:   # a full session (early closes included), not a partial download
+            if rec and len(rec.get("bars") or []) >= 0.75 * rec.get("close_min", 390):   # a full session (early closes included); records saved before close_min existed are full 390-minute days
                 self._put(path, json.dumps(rec, separators=(",", ":")))
                 done.append(f"{d}_{s['market']} minutes")
         return done
