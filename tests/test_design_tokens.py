@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
 TOKEN_BLOCKS = re.compile(r':root(\[data-theme="light"\])?\{[^}]*\}')
 RULES = TOKEN_BLOCKS.sub("", CSS)                     # everything but the two token blocks
+RAW_SPACING_LEFT = 261                                # off-grid px spacing still in RULES: may only go down
 
 
 def colour(v):
@@ -44,6 +45,15 @@ class DesignTokens(unittest.TestCase):
         self.assertTrue(all(int(v) % 4 == 0 for v in got.values()), got)
         self.assertEqual([int(got[str(i)]) for i in range(1, 9)], sorted(int(v) for v in got.values()))
 
+    def test_spacing_comes_from_the_scale(self):
+        # on-grid values are tokens (2026-11-29: 187 swapped, same computed values). The off-grid rest (10px, 6px...)
+        # is pinned and may only shrink: snapping it changes the layout, so it waits for a sweep with the owner.
+        props = r"(?:margin|padding|gap|row-gap|column-gap|(?:margin|padding)-(?:top|bottom|left|right|inline|block))"
+        vals = [m.group(1) for m in re.finditer(r"(?<![-\w])" + props + r"\s*:\s*([^;}]+)", RULES)]
+        px = [int(v) for x in vals for v in re.findall(r"(?<![\w.(-])(\d+)px", x)]
+        self.assertEqual([v for v in px if v in (4, 8, 12, 16, 20, 24, 32, 40)], [], "use var(--sp-N)")
+        self.assertLessEqual(len(px), RAW_SPACING_LEFT)
+
     def test_three_radii_and_nothing_else(self):
         self.assertEqual(sorted(set(re.findall(r"--r-(\d):", CSS))), ["1", "2", "3"])
         for decl in re.findall(r"border-radius:([^;}]+)", RULES):
@@ -74,6 +84,12 @@ class DesignTokens(unittest.TestCase):
                     self.assertEqual(tok[ink][3], 1.0, ink)           # text is opaque: translucency would hide a failure
                     self.assertGreaterEqual(ratio(tok[ink], tok[surface]), 4.5, (ink, surface, block[:30]))
             self.assertGreaterEqual(ratio(tok["--backup-ink"], tok["--backup-bg"]), 4.5, block[:30])
+            # the level colours (call wall, put wall, zero gamma) are drawn as text too. On 2026-11-29 they met AA (4.5)
+            # on the page and panel but only the large-text bar (3:1) on panel2 and raise (worst 3.82): a palette
+            # change for the owner. Pinned here so they cannot get worse.
+            for ink in ("--pos", "--neg", "--zg"):
+                for surface in ("--page", "--panel", "--panel2", "--raise"):
+                    self.assertGreaterEqual(ratio(tok[ink], tok[surface]), 3.8, (ink, surface, block[:30]))
 
     def test_the_oklch_reader_matches_known_colours(self):
         # white, black, and the published OKLCH of pure red and pure blue (CSS Color 4), each within 1/255 per channel

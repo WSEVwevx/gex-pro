@@ -570,6 +570,7 @@ function render(){
   document.documentElement.classList.remove("booting");                  // drawn in this same task: no frame with old heights
   const ws = data.workers, markets = [...new Set(ws.map(w => w.market))];
   if(!markets.includes(market)) market = markets[0];
+  document.title = `GEX PRO · ${market}`;                                  // the window and tab say which market is shown
   $("tabs").innerHTML = markets.map(m => `<button role="tab" aria-selected="${m===market}" data-m="${m}">${m}</button>`).join("");
   [...$("tabs").children].forEach(b => b.onclick = () => setMarket(b.dataset.m));
   const anyPub = ws.some(w => w.published);
@@ -585,7 +586,7 @@ function render(){
   const open = sessionLabel(new Date())[0] !== "Futures closed";          // builds every 3-6 min while open, hourly otherwise
   const lag = STATIC && built > (open ? 20 : 90);
   const svc = h.status === "ok" && !lag ? "ok" : h.status === "starting" ? "" : "warn";
-  const used = (s && s.provider) || w.provider, rt = s && s.ref_quality === "RT", bk = s && s.backup;
+  const used = provName((s && s.provider) || w.provider), rt = s && s.ref_quality === "RT", bk = s && s.backup;
   const opts = s ? esc(s.options_source || w.source) + (s.etf ? "+" + esc(s.etf) : "") : esc(w.source);
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
     <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real time" : "15-min delayed"}</b></span>
@@ -593,6 +594,7 @@ function render(){
     <span class="chip"${bk ? ' title="No new TradingView paste while the levels are an estimate"' : ""}>Next paste <b>${bk ? "on hold" : h.next_publish_et && h.next_publish_et > etStampNow() ? esc(h.next_publish_et.slice(11)) + " ET" : "-"}</b></span>
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
   $("banner").innerHTML = !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`
+    : s && s.backup && s.chain === "occ+lse" ? `<div class="banner backup"><b>OCC open interest + the ${esc(smileDay(s))} session's smile.</b> Each strike's vol from that session's smile (an estimate); the TradingView paste keeps its last published levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma; 0DTE is left out. Details are on the Data health page.</span></div>`
     : s && s.backup ? `<div class="banner backup"><b>OCC open interest + VIX-family vols.</b> One implied vol per expiry (no skew); the TradingView paste keeps its last published levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma when price is near a crossing; it has no 0DTE flip and no first-expiry Ab1 or lower ranks. Details are on the Data health page.</span></div>`
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
     : h.last_error && !h.holds_latest ? `<div class="banner" title="${esc(h.last_error)}">The options data source failed on its last try. Showing the last good numbers; retrying by itself. Details are on the Data health page.</div>`
@@ -609,7 +611,7 @@ function render(){
   renderPlan(w);
   renderLevelMap(w, L, X, ref);
   loadLevelHistory();
-  renderLadder(L, X, ref, !!s.backup);
+  renderLadder(L, X, ref, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");
   renderChart(w, s, L, ref);
   renderMaxPain(X);
   renderStats(w, s, L, X);
@@ -619,7 +621,7 @@ function render(){
   if(page === "ladder") renderLiveTable();
   if(page === "screener") renderScreener();
   if(page === "heatmap" && hmMarket !== market + hmTf){ hmReset = true; loadHeatmap(); }
-  $("foot").innerHTML = `Model estimates from ${esc(s.provider || w.provider)} ${opts} options (${s.chain === "occ+lse" ? `each strike's implied vol from the previous session's smile${s.smile && s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.backup ? "VIX-family volatility, no option quotes" : s.ref_quality === "RT" ? "real-time quotes" : "15-minute-delayed quotes"}) and end-of-day open interest, assuming dealers are long calls and short puts.
+  $("foot").innerHTML = `Model estimates from ${esc(provName(s.provider || w.provider))} ${opts} options (${s.chain === "occ+lse" ? `each strike's implied vol from the previous session's smile${s.smile && s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.backup ? "VIX-family volatility, no option quotes" : s.ref_quality === "RT" ? "real-time quotes" : "15-minute-delayed quotes"}) and end-of-day open interest, assuming dealers are long calls and short puts.
     ${w.result.mapped ? "Futures prices use " + esc(w.result.mapped.mapping.futures_ref_mode) + "; TradingView re-maps with your live chart." : esc(s.mapping_note || "")}
     These are proxy levels from index and ETF options, not NQ/ES futures options, and not trading advice.`;
 }
@@ -629,6 +631,19 @@ const slotTxt = slot => slot.slice(0, 10) === new Date().toLocaleDateString("en-
   : `${new Date(slot.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"})}, ${slot.slice(11)} ET`;
 // the time of the price every level is measured from (after the close it is the 16:00 print, not a live quote)
 const refAt = t => t ? ` · ${new Date(t).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})} ET` : "";
+// which math made the numbers: one badge, the same everywhere (banner, key number), from the summary itself
+// the data source as a trader reads it, never the engine's internal name (OCCLSE)
+const provName = p => ({OCCLSE: "OCC", OCC: "OCC"})[p] || p;
+const smileDay = s => s.smile && s.smile.session ? new Date(s.smile.session + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "previous session";
+function srcText(s, short){
+  if(!s) return "";
+  const rb = s.rebuilt && s.rebuilt.built_at ? `Rebuilt ${new Date(s.rebuilt.built_at).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET` : "";
+  const what = s.chain === "occ+lse" ? (short ? `Estimate · OCC + smile ${smileDay(s)}` : `Estimate · OCC OI (end of day) + LSE smile (${smileDay(s)})`)
+    : s.backup ? (short ? "Estimate · OCC + VIX vols" : "Estimate · OCC OI (end of day) + VIX-family vols") : "";
+  return [what, rb].filter(Boolean).join(" · ");
+}
+// the full words on a wide screen, the short ones in a phone's narrow price column (one line instead of four)
+const srcBadge = s => { const t = srcText(s); return t ? `<div class="src-badge" title="${esc(t)}"><span class="sb-long">${esc(t)}</span><span class="sb-short">${esc(srcText(s, true))}</span></div>` : ""; };
 // The sentence under the price (redesign Phase 4): fixed templates only, never AI. Every number in it is on the page
 // in the same units (the key levels' "pts above · σ"), measured from the price above it, with that price's time.
 // It describes the market; it never says buy, sell, should, target or will (tests/test_sentence.py).
@@ -667,7 +682,7 @@ function renderHero(w, s, L, X, ref){
   const says = {POSITIVE: "hedging leans against moves", NEGATIVE: "moves can extend", INDETERMINATE: "no clear tilt either way"}[s.regime] || "no usable estimate";
   const mp = w.result.mapped && w.result.mapped.mapping;     // the headline is the index converted with the frozen basis
   const pOld = oldDay(s.ref_time), rOld = oldDay(s.asof);
-  $("lvHead").innerHTML = `<div class="lvh-px"><div class="eyebrow">${esc(market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}${refAt(s.ref_time)}${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}</div><div class="lvh-big">${num(ref)}</div>${mp ? `<div class="lvh-sub">${esc(w.source)} ${num(mp.source_ref, 2)} × basis ${num(mp.factor, 5)}, not the live futures price</div>` : ""}</div>
+  $("lvHead").innerHTML = `<div class="lvh-px"><div class="eyebrow">${esc(market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}${refAt(s.ref_time)}${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}</div><div class="lvh-big">${num(ref)}</div>${mp ? `<div class="lvh-sub">${esc(w.source)} ${num(mp.source_ref, 2)} × basis ${num(mp.factor, 5)}, not the live futures price</div>` : ""}${srcBadge(s)}</div>
     <div class="lvh-rg"><div class="eyebrow"><span class="wide-only">Gamma </span>regime (model)</div><div class="lvh-regime ${rc}">${R[0]}</div>
       <div class="lvh-sub">${sig == null ? "" : `${num(Math.abs(sig), 1)}σ ${sig >= 0 ? "above" : "below"} zero gamma · `}${says}</div></div>
     <div class="lvh-net"><div class="eyebrow">Net gamma, all expiries</div><div class="lvh-mid ${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</div><div class="lvh-sub">per 1% move</div></div>
@@ -741,7 +756,7 @@ function renderLadder(L, X, ref, backup){
   if(!placed) html += nowRow(ref);
   const missing = view === "all" || view === "key" ? KEY_NAMES.filter(n => !all.some(x => x[2] === n)) : [];
   $("ladder").innerHTML = (rows.length ? html : `<div class="expl">No levels in this group right now.</div>`)
-    + (missing.length ? `<div class="expl">Not available right now: ${missing.map(esc).join(", ")}. ${KEY_WHY}${backup && missing.includes("Largest -GEX strike") ? " One vol per expiry leaves out the largest -GEX strike: in a test against a full per-strike chain it was too far off." : ""}</div>` : "");
+    + (missing.length ? `<div class="expl">Not available right now: ${missing.map(esc).join(", ")}. ${KEY_WHY}${backup === "curve" && missing.includes("Largest -GEX strike") ? " One vol per expiry leaves out the largest -GEX strike: in a test against a full per-strike chain it was too far off." : ""}</div>` : "");
 }
 const KEY_NAMES = ["Zero gamma (est.)", "Call wall", "Put wall", "Largest +GEX strike", "Largest -GEX strike", "Absolute gamma strike"];
 const KEY_WHY = "Zero gamma is shown only when the model finds a crossing near price; a wall is missing when no strike on that side has exposure.";
@@ -1445,6 +1460,17 @@ function setTheme(t){
   document.documentElement.dataset.theme = t; store.set("gex.theme", t);
   $("themeBtn").title = `Switch to ${t === "light" ? "dark" : "light"} mode (T)`;
   if(window.__hmTheme) window.__hmTheme();          // the heatmap chart takes its colours from the theme
+  // the window's title bar takes the page's own background (the app window and phones colour it from this)
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if(tc) tc.content = hexOf(getComputedStyle(document.body).backgroundColor);
+}
+// any CSS colour (the tokens are oklch) as #rrggbb, which every title bar reads
+function hexOf(css){
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 1;
+    const x = c.getContext("2d"); x.fillStyle = css; x.fillRect(0, 0, 1, 1);
+    return "#" + [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, "0")).join("");
+  } catch(e) { return css; }
 }
 $("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");

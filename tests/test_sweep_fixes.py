@@ -69,11 +69,11 @@ class Sweep20261122(unittest.TestCase):
 
     def test_the_backup_is_not_called_delayed_quotes_and_says_why_a_level_is_gone(self):
         self.assertIn('s.backup ? "VIX-family volatility, no option quotes" : s.ref_quality === "RT"', JS)
-        self.assertIn('backup && missing.includes("Largest -GEX strike")', JS)
-        self.assertIn("renderLadder(L, X, ref, !!s.backup);", JS)
+        self.assertIn('backup === "curve" && missing.includes("Largest -GEX strike")', JS)   # the smile has its own reasons
+        self.assertIn('renderLadder(L, X, ref, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");', JS)
 
     def test_nothing_is_cut_or_covered(self):
-        self.assertIn("#planCard .head{padding-right:24px}", CSS)
+        self.assertIn("#planCard .head{padding-right:var(--sp-6)}", CSS)
         self.assertIn(".ld-list span{overflow-wrap:anywhere}", CSS)
 
 
