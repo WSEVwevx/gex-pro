@@ -38,7 +38,7 @@ Where things are: `docs/MAP.md` (read it before searching). Private notes and pr
   on the chart itself. Restore the chart's state afterwards.
 
 ## Quality bar (website)
-- NQ and ES; desktop 1366px and phone 375px; dark and light; no horizontal scroll; no layout jump while loading
+- NQ and ES; desktop 1920px, 1366px and a narrow 900px window; dark and light; no horizontal scroll; no layout jump while loading
   (add new cards to `DEFAULT_H` in `dashboard/assets/app.js`).
 - The key number first; explanations behind the "?" help. If a trader wouldn't miss it, leave it out: no clutter.
 
