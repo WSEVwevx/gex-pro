@@ -1,0 +1,3 @@
+# Check files out byte for byte, whatever core.autocrlf says: many files mix CRLF and LF on purpose, and
+# studies and backfills are pinned by SHA-256 (a clean clone with autocrlf=true failed three tests, 2026-11-29).
+* -text
