@@ -1,4 +1,7 @@
-# v2 Levels: definitions table
+# v2 Levels: definitions table (retired)
+
+Retired 29 Nov 2026 (decision 005: one look, not two). The preview's code and tests were removed;
+this table stays as the record of what it defined.
 
 Direction: racing form / Swiss print (owner pick, 23 Nov 2026; decision 001). Implemented by
 `dashboard/v2/core.js` (`levelsModel`), tested by `tests/test_v2.py`.

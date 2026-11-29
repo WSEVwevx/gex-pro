@@ -376,7 +376,7 @@ class TestNeverPastedNorGraded(unittest.TestCase):
         self.assertIn(': s.backup ? "OCC open interest, one vol per expiry" : "15-min delayed"}', js)     # after the occ+lse case
         self.assertIn('Next paste <b>${bk ? "on hold"', js)                       # no paste is published from an estimate
         self.assertIn('Math.abs(x) < 0.5 * 10 ** -d ? ""', js)                 # no "-0.00 pts"
-        for f in ("dashboard/assets/app.js", "dashboard/assets/library.js", "dashboard/v2/core.js", "dashboard/v2/levels.js"):
+        for f in ("dashboard/assets/app.js", "dashboard/assets/library.js"):
             self.assertNotIn("cboe", (ROOT / f).read_text(encoding="utf-8").lower(), f)
 
 
