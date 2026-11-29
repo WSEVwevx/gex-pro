@@ -12,8 +12,8 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // Static mode: the hosted copy (python -m gexsys build-site) reads files that a scheduled job rewrites,
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
-const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json"}
-                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies"};
+const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json"}
+                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "screenerView", "
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803],briefingsView:[448,292,0,0],newsView:[651,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834],briefingsView:[1029,303,0,0],newsView:[787,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803],briefingsView:[448,292,0,0],newsView:[651,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834],briefingsView:[1029,303,0,0],newsView:[787,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -219,7 +219,7 @@ function setPage(p){
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
   if(p === "track") loadTrack();
-  if(p === "health"){ loadSources(); loadMathCheck(); }
+  if(p === "health"){ loadSources(); loadMathCheck(); loadAbout(); }
   if(p === "screener") loadScreener();
   if(p === "heatmap" && window.__hmOpen) window.__hmOpen();
   if(!NO_MARKET_PAGES.includes(p) && data) render();
@@ -534,6 +534,27 @@ function renderSources(){
   }).join("");
 }
 
+// ---------- about (gexpro/about.py): the version, this PC's data folder, and the disclaimer
+var about = null;                                   // var: render() may read it before this line has run
+async function loadAbout(){
+  try { about = await (await fetchFresh(API.about)).json(); } catch(e) { about = about || {error: offline()}; }
+  renderAbout();
+  if(data) document.title = `GEX PRO${about.label ? " " + about.label : ""} · ${market}`;
+}
+function renderAbout(){
+  if(!about) return;
+  $("abSub").textContent = about.error || `Version ${about.label || about.version}${about.commit ? " · " + about.commit : ""}`;
+  const rows = [["Version", `${about.version || "unknown"}${about.commit ? " (commit " + about.commit + ")" : ""}`,
+    about.behind == null ? (STATIC ? "the hosted copy" : "not compared with GitHub yet") : about.behind ? `${about.behind} newer commit${about.behind === 1 ? "" : "s"} on GitHub: git pull, then start it again` : "up to date with GitHub"]];
+  if(!STATIC && about.data_dir) rows.push(["Data on this PC", about.data_dir, `backed up with: python -m gexpro backup · logs in ${about.logs}`]);
+  $("abList").innerHTML = rows.map(([k, v, note], i) => `<div class="hl-row"><i class="dot ${i === 0 && about.behind ? "warn" : "ok"}"></i><div><b>${esc(k)}</b><span>${esc(v)}</span></div>
+    <div>${i === 1 ? '<button class="btn ghost sm" type="button" id="abOpen">Open the folder</button>' : ""}</div><div class="hl-msg">${esc(note)}</div></div>`).join("");
+  $("abNote").textContent = about.disclaimer || "Not investment advice. Levels are estimates.";
+  const o = $("abOpen");
+  if(o) o.onclick = () => fetch("/api/about/open-folder", {method: "POST", headers: {"X-GEX-Action": "1"}}).catch(() => {});
+}
+loadAbout();
+
 // ---------- math check (local only): gexpro/mathcheck.py
 let mc = null, mcOpen = {};
 $("mcCard").hidden = STATIC;                                   // shown from the first paint: its height is reserved (DEFAULT_H)
@@ -570,7 +591,7 @@ function render(){
   document.documentElement.classList.remove("booting");                  // drawn in this same task: no frame with old heights
   const ws = data.workers, markets = [...new Set(ws.map(w => w.market))];
   if(!markets.includes(market)) market = markets[0];
-  document.title = `GEX PRO · ${market}`;                                  // the window and tab say which market is shown
+  document.title = `GEX PRO${about && about.label ? " " + about.label : ""} · ${market}`;   // the version and the market shown
   $("tabs").innerHTML = markets.map(m => `<button role="tab" aria-selected="${m===market}" data-m="${m}">${m}</button>`).join("");
   [...$("tabs").children].forEach(b => b.onclick = () => setMarket(b.dataset.m));
   const anyPub = ws.some(w => w.published);
@@ -1367,6 +1388,9 @@ const HELP = {
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
     body: `<p>Six chapters: options basics, dealers and the Greeks, gamma exposure, volatility, the GEX PRO levels (C / P / Ab, first expiry, gamma zones) and using GEX PRO day to day. Start with <b>What an option is</b> and follow them in order, or search for a topic. Each lesson ends with a quick check; answer it correctly and the lesson is marked as read. Your progress is saved in this browser.</p><p>Every Explain panel links to the matching lesson, so you can jump from a number on the screen straight to the idea behind it.</p>`},
+  about: {title: "About", tldr: "Which version this is, where its data lives on this PC, and how to update.",
+    body: `<p>GEX PRO never updates itself. When the About card says GitHub has newer commits, run <b>git pull</b> in the folder and start it again. Everything it keeps is in one folder on this PC (snapshots, both track records, studies, logs); <b>python -m gexpro backup</b> zips the parts worth keeping, and <b>python -m gexpro restore</b> puts them back without overwriting anything.</p><p>Not investment advice. Levels are estimates.</p>`,
+    watch: ["A newer version on GitHub = git pull, then start it again"]},
   mathcheck: {title: "Math check", tldr: "Re-derives today's levels with code that shares nothing with the engine, and says whether every number matches.",
     body: `<p>Two checks run on this computer, one after the other, in about a minute: <b>Levels</b> re-derives the OCC + VIX-curve levels from the raw OCC and Yahoo answers (tools/verify_math.py), and <b>Smile path</b> re-derives the smile estimate with rows drawn from a known smile (tools/verify_smile.py synthetic; no LSE call). Both read the same raw answers as the engine, fetched once, at one frozen time.</p><p>"All match" means every number agreed within its tolerance, fixed before the first run. A difference is a bug to look at, not a market signal. Only on this computer: the hosted site never runs it.</p>`,
     watch: ["All match = every number agreed", "A difference names the number and both values (show the output)"]},

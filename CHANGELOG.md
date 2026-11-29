@@ -1,0 +1,59 @@
+# Changelog
+
+User-visible changes, newest first ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)). Each line names its
+pull request on GitHub (WSEVwevx/gex-pro).
+
+## [1.0.0rc1] - 2026-11-29
+
+The release candidate. 1.0.0 ships after three live sessions on this version with no open defect above "polish"
+(docs/decisions/005-gex-pro-1.0.md).
+
+### Added
+- A desktop app window: `pythonw -m gexpro.window` opens GEX PRO in its own window, reuses a running copy, and stops
+  the service 3 minutes after the last window closes, never mid-write. `python tools/make_shortcut.py` makes the
+  desktop shortcut. START.bat still works as before. (#116)
+- The morning catch-up: a morning this PC slept through is rebuilt from GitHub's save made before the open, labelled
+  "rebuilt", and graded apart from live mornings. (#115)
+- Math check on Data health (this PC only): one button re-derives today's levels and the smile path with code that
+  shares nothing with the engine, and says "all match" or names each difference. (#117)
+- About on Data health: the version and its commit, whether GitHub has a newer one, where the data lives on this PC
+  (with a button to open the folder), and "Not investment advice. Levels are estimates."
+- `python -m gexpro backup` and `restore`: the snapshots, both track records and the studies in one dated zip.
+  A restore never overwrites a file. The local log rotates at 10 MB x 5.
+- One source badge under the key price: "Estimate · OCC OI (end of day) + VIX-family vols", or "+ LSE smile (Nov 27)",
+  and "Rebuilt 2:02 PM ET" on a rebuilt morning. (#118)
+- On this PC only: each strike's implied vol from the previous session's smile (LSE), with its own track record.
+  Study occ_lse_accuracy v3 found it closer to Cboe's closing IVs than the VIX curve (n = 13). (#99, #105, #113)
+- The morning save: the OCC estimate's raw inputs are kept on GitHub before every open. (#106)
+- Studies with versioned definitions and independent recounts, shown on Backtesting. (#6-#11, #76, #100-#113)
+- The command bar (Ctrl+K or /), density modes, the measuring tape and the gamma field on Levels. (#49-#55)
+- The history archive: daily snapshots and 1-minute bars, append-only. (#4, #5, #95)
+
+### Changed
+- The chain is OCC open interest with Yahoo's VIX-family closes (Cboe removed). Levels from it are labelled an
+  estimate, and the TradingView paste stays on hold while they are. (#31, #91, #104)
+- The banner names the smile when the smile made the numbers; it used to say "no skew" either way. (#118)
+- The window title shows the version and the market: "GEX PRO 1.0 rc1 · NQ".
+- The Meridian design: OKLCH colour tokens, 8 font sizes, a 4 px spacing scale, borderless cards, and a phone layout
+  with a bottom bar and 44 px touch targets. (#32, #38-#41, #48, #60, #66, #118)
+- An earlier session's reading names its day and is never shown as current. (#92, #94, #98)
+- The TradingView paste every 30 minutes, plus 09:45 ET. (#23)
+
+### Removed
+- Cboe as a source (it refused automated requests from GitHub). (#91)
+
+### Fixed
+- A plan could be built from the previous morning's snapshot when this PC was off on the morning itself (the 30-hour
+  window reached back a day). No published plan was affected. (#115)
+- The status chip said "Data OCCLSE", an internal name. (#118)
+- A newline inside a JavaScript string could blank every page; a test now checks that every script parses. (#117)
+- The heatmap's blank chart, layout jumps on first load, and dozens of wording and contrast fixes from the site
+  sweeps. (#12, #43-#45, #56, #59, #63, #67-#69, #73)
+
+### Known issues
+- The level colours (call wall, put wall, zero gamma), used as text, reach 3.8 to 4.4:1 contrast on raised surfaces:
+  below WCAG AA's 4.5:1 for small text. They meet it on the page and cards.
+- About 260 spacing values are still off the 4 px grid. A test stops the number from growing.
+- The smile needs LSE's Greeks for the previous session. Without them the levels fall back to the VIX curve, and Data
+  health says why.
+- No real per-strike quotes: every level is an estimate from end-of-day open interest (docs/LIMITATIONS.md).

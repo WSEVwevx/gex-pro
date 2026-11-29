@@ -1,6 +1,6 @@
 [project]
 name = "gexpro"
-version = "0.1.0"
+version = "1.0.0rc1"
 description = "GEX PRO: NQ/ES options gamma-exposure levels, market news feeds, website and TradingView bridge"
 requires-python = ">=3.11"
 dependencies = ["tzdata==2025.2"]

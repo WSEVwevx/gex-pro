@@ -15,7 +15,40 @@ TradingView can't call external APIs, and Pine Seeds is closed to new repositori
 * the **Pine v6 indicator** draws the levels from a text **payload** you paste in. It maps them to
   the futures chart live and shows how fresh the data is.
 
-## Everyday use
+## User guide (one screen)
+
+**Open it.** Double-click the **GEX PRO** desktop shortcut (make it once with `python tools/make_shortcut.py`), or
+`START.bat`. It opens in its own window. Closing the last window stops it about 3 minutes later. The hosted copy is at
+https://wsevwevx.github.io/gex-pro/.
+
+**Read the levels** (Levels page, NQ or ES at the top):
+* the big number is the price the levels are measured from, with its time;
+* the **regime**: positive gamma = hedging leans against moves; negative = moves can extend;
+* **zero gamma** is the flip between the two; the **call wall** and **put wall** are the largest call and put
+  positions above and below; **±1σ** is the day's expected move;
+* the sentence under the price says the same in words. Every "?" opens the explanation.
+
+**What the badge under the price means:**
+* `Estimate · OCC OI (end of day) + VIX-family vols`: open interest from the last close, one implied vol per expiry;
+* `… + LSE smile (Nov 27)`: each strike's vol from that session's smile (this PC only, with an LSE key);
+* `Rebuilt 2:02 PM ET`: this PC was off that morning, so the levels were rebuilt later from GitHub's save made before
+  the open, using only data from before the open.
+
+**Copy the paste.** "Copy for TradingView" puts the levels on the clipboard for the Pine indicator
+([setup](docs/TRADINGVIEW_SETUP.md)). While the levels are an estimate, the paste stays on hold with its last
+published levels, and the button says when they are from.
+
+**When something looks old,** open **Data health**: every source, when it last worked, and why it failed. **Math check**
+there re-derives today's numbers independently. **About** shows the version, and whether GitHub has a newer one (then
+`git pull` and start it again; it never updates itself).
+
+**Your data** lives in `%LOCALAPPDATA%\gexsys`. `python -m gexpro backup` zips what is worth keeping;
+`python -m gexpro restore <zip>` puts it back without overwriting anything.
+
+Not investment advice. Levels are estimates. What it cannot do: [docs/LIMITATIONS.md](docs/LIMITATIONS.md). Changes:
+[CHANGELOG.md](CHANGELOG.md).
+
+## Everyday use (details)
 
 **Double-click `START.bat`.** It starts the service with free data (OCC open interest for SPX + SPY options for ES,
 NDX + QQQ for NQ, with implied vols from the VIX-family closes) and opens the website at http://127.0.0.1:8765. See [Daily use](docs/REALTIME_SETUP.md).

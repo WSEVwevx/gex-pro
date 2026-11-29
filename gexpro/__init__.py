@@ -8,3 +8,5 @@ The shell owns no market logic. Each feature package provides a component (see c
   feeds   -> FeedsComponent  ForexFactory calendar, Truth Social posts
   briefings -> BriefingsComponent  NY AM and Asia session briefings (reads a snapshot from gexpro/context.py)
 """
+
+__version__ = "1.0.0rc1"   # the one version (pyproject.toml matches it: tests/test_about.py)
