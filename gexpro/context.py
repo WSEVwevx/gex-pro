@@ -7,7 +7,7 @@ Shape: see briefings/compose.py.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from feeds import hostswitch, weekinfo
 from gexsys import bias, export, marketcal, session
@@ -27,7 +27,7 @@ def prev_close(w, now: datetime, factor: float, offset: float) -> dict | None:
         if marketcal.is_trading_day(d):
             close = datetime.combine(d, marketcal.rth_close(d), marketcal.NY)
             if close <= now:
-                s = session._session_snapshot(w.store.root / w.key, datetime.combine(d, time(9, 30), marketcal.NY), close + timedelta(minutes=20))
+                s = session._session_snapshot(w.store.root / w.key, marketcal.rth_open_dt(d), close + timedelta(minutes=20))
                 if not s:
                     return None
                 tick = FUTURES[w.cfg.market].tick_size
@@ -142,7 +142,7 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
     build, and for a session that has already started. The bias is recomputed for that open.
     chain="occ+lse": only the smile estimate's snapshots (this PC's separate series, trackrecord/smile_series.py),
     labelled with their chain and without a paste (the paste stays on hold). Otherwise estimates are never used."""
-    open_ = datetime.combine(d, time(9, 30), marketcal.NY)
+    open_ = marketcal.rth_open_dt(d)
     # the evening before or later: never the previous MORNING, whose data is a day old (30 h alone reached it)
     lo = max(open_ - PRE_OPEN_WINDOW, marketcal.rth_close_dt(marketcal.previous_trading_day(d)))
     out: dict = {}

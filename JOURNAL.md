@@ -661,3 +661,17 @@ The entry above and its PR text got these wrong. Rechecked the same evening:
   error is the service worker failing to register in the desktop app's browser pane, on both 127.0.0.1 and
   localhost. It registers on the hosted https site and in headless Edge, so it is a quirk of the pane.
 - Not verified: the full 400-site mutation run (only the fixed sample); the verifier subagent (the owner's choice).
+
+## 2026-11-29 the catch-up (1.0 claim 4), and a bug in the plan's pre-open window
+- gexpro/catchup.py rebuilds a morning this PC slept through, from GitHub's save on the `raw` branch made before
+  the open. It runs the same engine on the saved bytes, at the save's own time. The snapshot is labelled
+  `rebuilt`; the smile series grades it but keeps its statistics apart (`stats_rebuilt`).
+- The bug the weekend test found: since 2026-10-23 (79a674d), `pre_open` accepted any snapshot in the 30 hours
+  before the open. That window reaches the previous MORNING. With the PC off one morning, the next day's plan
+  would have been built from day-old data. Fix: the window now starts at the previous session's close (here and
+  in the catch-up's `has_morning`).
+- Plans it touched: none. All 46 plans with data on the track-record branch were snapshotted after the previous
+  close; the local smile series has no plans yet. Checked against `data_asof` with marketcal.
+- Also in this change: the two hard-coded 09:30s in gexpro/context.py now come from marketcal (the same value).
+  trackrecord/component.py and trackrecord/reactions.py keep their own 09:30: trackrecord may not import gexsys
+  (tests/test_architecture.py). Joining them through gexpro is a later change.
