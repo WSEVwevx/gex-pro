@@ -632,3 +632,32 @@ The entry above and its PR text got these wrong. Rechecked the same evening:
   was not used (the owner's choice); the VIX arm is v2's code path and was not recounted.
 - The refactor kept v2: rerun, the same D, sha and verdict.
 - Limits: 13 points, 9-18 Nov, ATM only, expiries up to 20 Nov; agreement with Cboe's closing quotes, not a forecast.
+
+## 2026-11-29 the fault matrix (1.0 claim 3): mutation score, LSE faults, hard days
+- Mutation test (tools/stress/mutants.py, stdlib ast; engine, smile, pricing; 40 sites per file, seed 20261129):
+  first run 89 of 120 killed, 1 timeout (counted as caught). The 30 survivors became tests
+  (tests/test_engine_mutants.py, tests/test_smile_pricing_mutants.py) or were judged equivalent. Each kill was
+  re-run against the mutant. After: 110 killed, 1 timeout, 9 equivalent, 0 surviving (111 of 111 non-equivalent).
+- Equivalent mutants and why:
+  - engine 272 `tq > 0` → `>=` and engine 276 `iv > 0` → `>=`: the zero case is refused further on.
+  - engine 425 find_crossings `<` → `<=`: a crossing exactly at zero is deduplicated.
+  - pricing 112 `0 < p` → `0 <= p`: p = 0 needs e^((r-q)dt) = d exactly.
+  - smile 77 RULES 1 → 2: a version label with no behaviour.
+  - smile 137 `k < f` → `<=`: a strike exactly at the forward, which never happens in floating point.
+  - smile 223/224 Fit defaults: always passed.
+  - smile 336 `e > now` → `>=`: an expiry at now adds zero total variance, so the interpolated IV is unchanged.
+- Bugs the new tests found: none in the math. Tests that were missing: the call branches (charm with a dividend,
+  the CRR call), the last CRR step (600 steps hid it: exercise at step n-1 covers it; a one-step tree by hand
+  kills it), the at-the-money price at expiry, the IV solver's messages (maximum, no time value, vol floor), and
+  the surface's k = 0 and s0 = 0 guards.
+- LSE fault matrix (tests/test_lse_faults.py, 16 cases, the real client against a fake server): refusals (401, 403,
+  429, 500), truncated JSON, an empty session, Greeks changing while paging, Greeks not landed for 1 or 2 sessions
+  (including Thanksgiving), bad IVs, no calls, the minute limit, and 5 minutes of clock skew. Each one falls back
+  to a named outcome (curve, filtered, same, previous or close) with its reason in Data health. None crashed.
+- Hard days (tools/stress/hard_days.py; synthetic, seeded): roll week, Sunday open, the daily halt, quad witching,
+  the Christmas Eve early close, New Year's Eve, the first session of 2027, and the DST Monday. Two runs are
+  byte-identical, and each run's vol date matches marketcal.
+- Browser sweep of the local app (26 pages, NQ and ES): no page error and no failed /api request. The one console
+  error is the service worker failing to register in the desktop app's browser pane, on both 127.0.0.1 and
+  localhost. It registers on the hosted https site and in headless Edge, so it is a quirk of the pane.
+- Not verified: the full 400-site mutation run (only the fixed sample); the verifier subagent (the owner's choice).
