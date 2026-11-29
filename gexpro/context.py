@@ -7,7 +7,7 @@ Shape: see briefings/compose.py.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from feeds import hostswitch, weekinfo
 from gexsys import bias, export, marketcal, session
@@ -27,7 +27,7 @@ def prev_close(w, now: datetime, factor: float, offset: float) -> dict | None:
         if marketcal.is_trading_day(d):
             close = datetime.combine(d, marketcal.rth_close(d), marketcal.NY)
             if close <= now:
-                s = session._session_snapshot(w.store.root / w.key, datetime.combine(d, time(9, 30), marketcal.NY), close + timedelta(minutes=20))
+                s = session._session_snapshot(w.store.root / w.key, marketcal.rth_open_dt(d), close + timedelta(minutes=20))
                 if not s:
                     return None
                 tick = FUTURES[w.cfg.market].tick_size
@@ -120,7 +120,7 @@ def plan_input(market: str, s: dict, bias: dict | None) -> dict:
     return {"market": market, "underlying": s.get("underlying"), "asof": s.get("asof"), "ref": s.get("ref_price"),
             "em": em.get("daily_points"), "em_iv": em.get("daily_iv"), "regime": s.get("regime"), "net": s.get("net"),
             "zg": _p(s.get("zero_gamma")), "cw": _p(s.get("call_wall")), "pw": _p(s.get("put_wall")),
-            "ag": _p(s.get("abs_gamma")), "bias": bias}
+            "ag": _p(s.get("abs_gamma")), "bias": bias, **({"rebuilt": s["rebuilt"]} if s.get("rebuilt") else {})}
 
 
 def open_paste(w, s: dict, d: date, open_: datetime) -> str | None:
@@ -142,8 +142,9 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
     build, and for a session that has already started. The bias is recomputed for that open.
     chain="occ+lse": only the smile estimate's snapshots (this PC's separate series, trackrecord/smile_series.py),
     labelled with their chain and without a paste (the paste stays on hold). Otherwise estimates are never used."""
-    open_ = datetime.combine(d, time(9, 30), marketcal.NY)
-    lo = open_ - PRE_OPEN_WINDOW
+    open_ = marketcal.rth_open_dt(d)
+    # the evening before or later: never the previous MORNING, whose data is a day old (30 h alone reached it)
+    lo = max(open_ - PRE_OPEN_WINDOW, marketcal.rth_close_dt(marketcal.previous_trading_day(d)))
     out: dict = {}
     for w in gex.workers.values():
         m = w.cfg.market

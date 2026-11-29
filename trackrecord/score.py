@@ -46,6 +46,7 @@ def make_plan(inp: dict, session: str, frozen_at: str) -> Optional[dict]:
         "bias": b.get("bias"), "confidence": b.get("confidence"), "day_type": b.get("day_type"),
         "side": b.get("side"), "target": _r(b.get("target")),
         **({"chain": inp["chain"]} if inp.get("chain") else {}),     # the smile series' plans say which estimate
+        **({"rebuilt": inp["rebuilt"]} if inp.get("rebuilt") else {}),   # rebuilt from GitHub's morning save (catch-up)
     }
 
 

@@ -26,6 +26,7 @@ from trackrecord.component import TrackRecordComponent
 from trackrecord.smile_series import SmileTrackRecord
 
 from .archive import ArchiveComponent
+from .catchup import CatchUpComponent
 from .context import pre_open, snapshot, week_data
 from .health import HealthComponent
 from .studies import StudiesComponent
@@ -55,7 +56,10 @@ def default_components(gex_configs) -> list:
     st = StudiesComponent()
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,
                               session_close=track.session_close)] if smile_series_on() else []
-    return [gex, feeds, track, briefings, arc, st, *smile, HealthComponent([gex, feeds, briefings, track, arc, st])]
+    # the catch-up starts before the track record, so a morning it rebuilds is there when the record first looks
+    catch = CatchUpComponent(workers=lambda: gex.workers)
+    return [gex, feeds, catch, track, briefings, arc, st, *smile,
+            HealthComponent([gex, feeds, briefings, track, arc, st, catch])]
 
 
 PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens

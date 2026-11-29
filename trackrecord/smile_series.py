@@ -54,8 +54,14 @@ class SmileTrackRecord(TrackRecordComponent):
     def payload(self) -> dict:
         ss = self.sessions()
         graded = [s for s in ss if s.get("status") == "graded"]
-        stats = {m: summarize([s for s in graded if s["market"] == m]) for m in sorted({s["market"] for s in ss})}
-        stats["ALL"] = summarize(graded)
+        # days rebuilt from GitHub's morning save (gexpro/catchup.py) are kept apart: never one hit rate with live days
+        rebuilt = lambda s: bool((s.get("plan") or {}).get("rebuilt"))
+
+        def by_market(rows):
+            out = {m: summarize([s for s in rows if s["market"] == m]) for m in sorted({s["market"] for s in ss})}
+            out["ALL"] = summarize(rows)
+            return out
         return {"now": self.clock().isoformat(), "started": self._started(), "series": "occ+lse", "credit": CREDIT,
                 "label": f"estimate: OCC open interest + the previous session's smile ({CREDIT})",
-                "stats": stats, "sessions": ss}
+                "stats": by_market([s for s in graded if not rebuilt(s)]),
+                "stats_rebuilt": by_market([s for s in graded if rebuilt(s)]), "sessions": ss}
