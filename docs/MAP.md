@@ -95,6 +95,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/health.py` | Data health: route `/api/sources`, hosted `sources.json` |
 | `gexpro/archive.py` | the history archive (branch `archive`), route `/api/archive`, hosted `archive.json` |
 | `gexpro/rawsave.py` | the morning save of raw OCC/Yahoo inputs (branch `raw`) |
+| `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
 | `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
