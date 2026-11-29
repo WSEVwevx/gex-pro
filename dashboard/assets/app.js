@@ -125,11 +125,11 @@ function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("sho
 // clipboard, else the old copy command, else a box with the text selected (long code never goes through prompt())
 async function copyText(text, done){
   try { await navigator.clipboard.writeText(text); toast(done); return; } catch(e) {}
-  const ta = $("copyText"); ta.value = text; $("copyBox").hidden = false; ta.focus(); ta.select(); ta.scrollTop = 0;
-  try { if(document.execCommand("copy")){ $("copyBox").hidden = true; toast(done); } } catch(e) {}
+  const ta = $("copyText"); ta.value = text; dlgShow("copyBox", true); ta.focus(); ta.select(); ta.scrollTop = 0;
+  try { if(document.execCommand("copy")){ dlgShow("copyBox", false); toast(done); } } catch(e) {}
 }
-$("copyClose").onclick = () => { $("copyBox").hidden = true; };
-$("copyBox").onclick = e => { if(e.target === $("copyBox")) $("copyBox").hidden = true; };
+$("copyClose").onclick = () => dlgShow("copyBox", false);
+$("copyBox").onclick = e => { if(e.target === $("copyBox")) dlgShow("copyBox", false); };
 // ---------- 9:30 pastes (Backtesting page): each past session's paste as it stood at the open, for backtesting
 let pastes = null, pasteWeeks = [];
 async function loadPastes(){
@@ -1570,7 +1570,14 @@ $("cmd").addEventListener("keydown", e => {
 // ---------- keyboard
 const KEYS = [["/  or  Ctrl+K", "Search pages, levels, terms and commands"], ["1 - 9, 0", "Pages (Levels, Live table, Heatmap, Screener, Bias, Track record, Briefings, News, Indicator, Library); GLOS opens the Glossary"],
   ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["?", "This list"], ["Esc", "Close panels"]];
-function showKeys(on){ $("keys").hidden = !on; if(on) $("keysGrid").innerHTML = KEYS.map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join(""); }
+// a dialog takes the focus when it opens (its close button) and gives it back to what opened it when it closes
+var dlgFrom = null;
+function dlgShow(id, on){
+  const el = $(id);
+  if(on){ if(el.hidden) dlgFrom = document.activeElement; el.hidden = false; const c = el.querySelector(".ex-close"); if(c && !el.contains(document.activeElement)) c.focus(); }
+  else if(!el.hidden){ el.hidden = true; if(dlgFrom && dlgFrom.isConnected && dlgFrom.focus) dlgFrom.focus(); dlgFrom = null; }
+}
+function showKeys(on){ dlgShow("keys", on); if(on) $("keysGrid").innerHTML = KEYS.map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join(""); }
 $("keysBtn").onclick = () => showKeys(true);
 // one-line notes under the numbers: off by default for a clean screen; the Explain panel has the full text
 function setNotes(on){ document.body.classList.toggle("notes", on); $("notesBtn").setAttribute("aria-pressed", String(on)); store.set("gex.notes", on ? "1" : "0"); }
@@ -1585,7 +1592,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keydown", e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "");
   if((e.key === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)){ e.preventDefault(); $("cmd").focus(); return; }
-  if(e.key === "Escape"){ showKeys(false); closeExplain(); $("copyBox").hidden = true; closeStockChart(); return; }
+  if(e.key === "Escape"){ showKeys(false); closeExplain(); dlgShow("copyBox", false); closeStockChart(); return; }
   if(typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const n = e.key === "0" ? 10 : Number(e.key);
   if(n >= 1 && n <= PAGES.length) setPage(PAGES[n - 1][0]);
@@ -2592,7 +2599,7 @@ function chartTimeET(t){
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) / 1000;
 }
 async function openStockChart(sym){
-  scSym = sym; $("scChart").hidden = false; $("scMsg").hidden = false; $("scMsg").textContent = "…";
+  scSym = sym; dlgShow("scChart", true); $("scMsg").hidden = false; $("scMsg").textContent = "…";
   let c = null;
   try {
     if(STATIC){ scCharts = scCharts || await (await fetchFresh("data/screener-charts.json")).json(); c = scCharts[sym]; }
@@ -2643,7 +2650,7 @@ function renderStockChart(c){
   $("scFoot").textContent = scRange === "intraday" ? "5-minute candles in ET, Yahoo Finance (delayed). Grey candles: pre-market and after-hours. Dashed line: yesterday's close."
     : "Daily candles for the last 3 months, Yahoo Finance.";
 }
-function closeStockChart(){ $("scChart").hidden = true; }
+function closeStockChart(){ dlgShow("scChart", false); }
 $("scClose").onclick = closeStockChart;
 $("scChart").onclick = e => { if(e.target === $("scChart")) closeStockChart(); };
 
