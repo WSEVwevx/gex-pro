@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from typing import Callable, Optional
@@ -22,6 +24,14 @@ from typing import Callable, Optional
 log = logging.getLogger("gexsys.hosted")
 ROOT = "https://wsevwevx.github.io/gex-pro/data/"
 TTL_S = 600
+
+
+def host_off(url: str) -> Optional[str]:
+    """GEX_OFF_HOSTS, the same contract as feeds/hostswitch.py (packages never import each other; a test checks the two
+    agree): the reason this computer may not ask url's host, or None. The site-off test sets wsevwevx.github.io."""
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    off = {h.strip().lower() for h in os.environ.get("GEX_OFF_HOSTS", "").split(",") if h.strip()}
+    return f"{host} is switched off on this computer (GEX_OFF_HOSTS)" if host and host in off else None
 
 
 def offline_in_tests() -> None:
@@ -32,6 +42,9 @@ def offline_in_tests() -> None:
 
 def _get(url: str) -> bytes:
     offline_in_tests()
+    why = host_off(url)
+    if why:
+        raise OSError(why)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
     with urllib.request.urlopen(req, timeout=8) as r:          # a page request waits on this
         return r.read()

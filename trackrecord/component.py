@@ -35,6 +35,7 @@ import json
 import logging
 import os
 import threading
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -53,6 +54,15 @@ LOOKBACK_DAYS = 10
 MINUTES_KEPT_BY_SOURCE = timedelta(days=28)    # Yahoo serves 1-minute bars for about 30 days
 BACKTEST_MAX_AGE = timedelta(hours=20)
 MIRROR_URL = "https://wsevwevx.github.io/gex-pro/data/trackrecord.json"      # the public record ($GEXPRO_TRACK_MIRROR)
+
+
+def host_off(url: str) -> Optional[str]:
+    """GEX_OFF_HOSTS, the same contract as feeds/hostswitch.py (a test checks they agree)."""
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    off = {h.strip().lower() for h in os.environ.get("GEX_OFF_HOSTS", "").split(",") if h.strip()}
+    return f"{host} is switched off on this computer (GEX_OFF_HOSTS)" if host and host in off else None
+
+
 SAME_EVENING_SETTLE = timedelta(minutes=60)
 PRE_FIX_SOURCE = "Cboe 1-minute"     # graded on the 15:59 minute bar (until 2026-11-17): its close missed the closing print
 HISTORY_COLUMNS = ["session", "market", "status", "data_asof", "frozen_at", "ref", "em", "regime", "zero_gamma", "call_wall",
@@ -203,6 +213,9 @@ class TrackRecordComponent:
         if not url or url == "off":
             return []
         def get(u):
+            why = host_off(u)
+            if why:
+                raise OSError(why)
             req = urllib.request.Request(u, headers={"User-Agent": "GEX PRO track record"})
             with urllib.request.urlopen(req, timeout=25) as r:
                 return r.read()
