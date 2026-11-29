@@ -14,6 +14,7 @@ import argparse
 import json
 import logging
 import sys
+from pathlib import Path
 
 from gexsys import config as cfgmod
 from gexsys.__main__ import auto_configs
@@ -41,13 +42,27 @@ def main(argv=None) -> int:
     ar = sub.add_parser("archive", help="add the due trading days to the history archive branch (gexpro/archive.py)")
     ar.add_argument("--state", default=".state")
     sub.add_parser("rawsave", help="save the OCC estimate's raw inputs before the open to the raw branch (gexpro/rawsave.py)")
+    bk = sub.add_parser("backup", help="zip the snapshots, track records and studies to a dated file (gexpro/about.py)")
+    bk.add_argument("--out", help="folder for the zip (default: the data folder's backups)")
+    rs = sub.add_parser("restore", help="put a backup back; never overwrites an existing file")
+    rs.add_argument("zip")
     a = ap.parse_args(argv)
     logging.basicConfig(level=getattr(logging, a.log_level.upper(), logging.INFO),
                         format='{"t":"%(asctime)s","lvl":"%(levelname)s","log":"%(name)s","msg":"%(message)s"}')
     cfgmod.load_dotenv(a.env_file)
 
+    if a.cmd == "backup":
+        from .about import backup
+        print(backup(Path(a.out) if a.out else None))
+        return 0
+    if a.cmd == "restore":
+        from .about import restore
+        print(restore(Path(a.zip)))
+        return 0
     if a.cmd == "serve":
+        from .about import setup_logs
         from .server import serve
+        setup_logs()                                    # %LOCALAPPDATA%/gexsys/logs/gexpro.log, 10 MB x 5
         paths = auto_configs() if a.auto else (a.config or [])
         if not paths:
             print("serve needs --config (one or more) or --auto", file=sys.stderr)

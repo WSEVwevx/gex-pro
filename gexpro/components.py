@@ -25,6 +25,7 @@ from gexsys.component import GexComponent
 from trackrecord.component import TrackRecordComponent
 from trackrecord.smile_series import SmileTrackRecord
 
+from .about import AboutComponent
 from .archive import ArchiveComponent
 from .catchup import CatchUpComponent
 from .context import pre_open, snapshot, week_data
@@ -59,7 +60,7 @@ def default_components(gex_configs) -> list:
                               session_close=track.session_close)] if smile_series_on() else []
     # the catch-up starts before the track record, so a morning it rebuilds is there when the record first looks
     catch = CatchUpComponent(workers=lambda: gex.workers)
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, MathCheckComponent(),
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, MathCheckComponent(), AboutComponent(),
             HealthComponent([gex, feeds, briefings, track, arc, st, catch])]
 
 
