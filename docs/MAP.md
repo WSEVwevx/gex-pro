@@ -91,6 +91,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/components.py` | the component contract and the list of components (`default_components`) |
 | `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
 | `gexpro/server.py` | the local website, http://127.0.0.1:8765; `/api/heartbeat` (the page, every 15 s) and the idle stop for the app window |
+| `gexpro/mathcheck.py` | the Math check card on Data health (local only): `/api/mathcheck`, and `POST /api/mathcheck/run` (needs the `X-GEX-Action: 1` header) runs `tools/verify_math.py` and `tools/verify_smile.py synthetic` in a subprocess |
 | `gexpro/window.py` | the desktop app: `pythonw -m gexpro.window` starts the service hidden (or reuses it) and opens an Edge app window; the service stops 3 minutes after the last window closes, never mid-write. The shortcut: `python tools/make_shortcut.py` |
 | `gexpro/site.py` | the hosted build: every component's files into `data/`, plus `stamp.txt` |
 | `gexpro/health.py` | Data health: route `/api/sources`, hosted `sources.json` |

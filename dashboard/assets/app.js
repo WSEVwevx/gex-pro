@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "screenerView", "
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803],briefingsView:[448,292,0,0],newsView:[651,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834],briefingsView:[1029,303,0,0],newsView:[787,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803],briefingsView:[448,292,0,0],newsView:[651,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834],briefingsView:[1029,303,0,0],newsView:[787,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -219,7 +219,7 @@ function setPage(p){
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
   if(p === "track") loadTrack();
-  if(p === "health") loadSources();
+  if(p === "health"){ loadSources(); loadMathCheck(); }
   if(p === "screener") loadScreener();
   if(p === "heatmap" && window.__hmOpen) window.__hmOpen();
   if(!NO_MARKET_PAGES.includes(p) && data) render();
@@ -533,6 +533,36 @@ function renderSources(){
       <div class="hl-msg">${esc(msg)}${(r.pages || []).length ? `<span>Used by: ${esc(r.pages.join(", "))}</span>` : ""}</div></div>`;
   }).join("");
 }
+
+// ---------- math check (local only): gexpro/mathcheck.py
+let mc = null, mcOpen = {};
+$("mcCard").hidden = STATIC;                                   // shown from the first paint: its height is reserved (DEFAULT_H)
+async function loadMathCheck(){
+  if(STATIC) return;
+  try { mc = await (await fetch("/api/mathcheck", {cache: "no-store"})).json(); } catch(e) { mc = {error: offline()}; }
+  renderMathCheck();
+  if(mc && mc.running) setTimeout(() => { if(page === "health") loadMathCheck(); }, 3000);
+}
+function renderMathCheck(){
+  $("mcCard").hidden = STATIC;
+  if(STATIC || !mc) return;
+  const checks = mc.checks || [], bad = checks.filter(c => c.verdict !== "all match").length;
+  $("mcRun").disabled = !!mc.running; $("mcRun").textContent = mc.running ? "Running..." : "Run";
+  $("mcSub").textContent = mc.error || (mc.running ? `running since ${ago(mc.started)}`
+    : !checks.length ? "not run yet" : `${bad ? bad + " of " + checks.length + " need a look" : "All match"} · ${ago(mc.finished)} · ${mc.seconds} s`);
+  $("mcList").innerHTML = checks.map((c, i) => {
+    const ok = c.verdict === "all match";
+    return `<div class="hl-row"><i class="dot ${ok ? "ok" : "bad"}"></i><div><b>${esc(c.name)}</b><span>${esc(c.command)}</span></div>
+      <div><b>${esc(c.verdict)}</b><span>${esc(c.summary || "exit " + c.exit)}</span></div>
+      <div class="hl-msg"><button class="btn ghost sm" type="button" data-mc="${i}">${mcOpen[i] ? "Hide" : "Show"} the output</button>${mcOpen[i] ? `<pre class="mono-sm mc-out">${esc((c.tail || []).join("\n"))}</pre>` : ""}</div></div>`;
+  }).join("");
+  $("mcList").querySelectorAll("[data-mc]").forEach(b => b.onclick = () => { mcOpen[b.dataset.mc] = !mcOpen[b.dataset.mc]; renderMathCheck(); });
+}
+$("mcRun").onclick = async () => {
+  $("mcRun").disabled = true;
+  try { await fetch("/api/mathcheck/run", {method: "POST", headers: {"X-GEX-Action": "1"}}); } catch(e) {}
+  loadMathCheck();
+};
 
 function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : `${Math.floor(r/60)} h ${r%60} min ago`; }
 
@@ -1322,6 +1352,9 @@ const HELP = {
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
     body: `<p>Six chapters: options basics, dealers and the Greeks, gamma exposure, volatility, the GEX PRO levels (C / P / Ab, first expiry, gamma zones) and using GEX PRO day to day. Start with <b>What an option is</b> and follow them in order, or search for a topic. Each lesson ends with a quick check; answer it correctly and the lesson is marked as read. Your progress is saved in this browser.</p><p>Every Explain panel links to the matching lesson, so you can jump from a number on the screen straight to the idea behind it.</p>`},
+  mathcheck: {title: "Math check", tldr: "Re-derives today's levels with code that shares nothing with the engine, and says whether every number matches.",
+    body: `<p>Two checks run on this computer, one after the other, in about a minute: <b>Levels</b> re-derives the OCC + VIX-curve levels from the raw OCC and Yahoo answers (tools/verify_math.py), and <b>Smile path</b> re-derives the smile estimate with rows drawn from a known smile (tools/verify_smile.py synthetic; no LSE call). Both read the same raw answers as the engine, fetched once, at one frozen time.</p><p>"All match" means every number agreed within its tolerance, fixed before the first run. A difference is a bug to look at, not a market signal. Only on this computer: the hosted site never runs it.</p>`,
+    watch: ["All match = every number agreed", "A difference names the number and both values (show the output)"]},
   health: {title: "Data health", tldr: "Every outside source, when it last worked and whether its last try failed.",
     body: `<p>GEX PRO uses only free sources: OCC open interest for the options chains, Yahoo Finance for prices, candles and the VIX family, ForexFactory for the calendar, Truth Social for posts, slickcharts for index weights and the CFTC for positioning. When one fails, its page keeps the <b>last good copy</b> instead of going blank, so a failure is easy to miss. This page shows each one.</p><p><b>Green</b> = working. <b>Amber</b> = late (no new data for longer than usual) or working only partly, e.g. on a backup source. <b>Red</b> = the last try failed. A red dot on <b>Data health</b> in the menu means something failed.</p>`,
     watch: ["Red options chain = levels and the TradingView paste are not updating", "The weekly CFTC report is normally up to 10 days old: that is still green"]},
