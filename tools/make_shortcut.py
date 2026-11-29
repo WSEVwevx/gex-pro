@@ -40,6 +40,12 @@ def pythonw() -> str:
     return str(w if w.exists() else p)
 
 
+SHORTCUT_PS = ("$lnk=Join-Path ([Environment]::GetFolderPath('Desktop')) 'GEX PRO.lnk';"
+               "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk);"
+               "$s.TargetPath=$env:GX_PY;$s.Arguments='-m gexpro.window';$s.WorkingDirectory=$env:GX_ROOT;"
+               "$s.IconLocation=$env:GX_ICO;$s.Description='GEX PRO';$s.Save();$lnk")
+
+
 def main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("--ico-only", action="store_true")
@@ -51,13 +57,15 @@ def main() -> int:
     print("icon:", icon)
     if args.ico_only:
         return 0
-    lnk = Path.home() / "Desktop" / "GEX PRO.lnk"
-    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:GX_LNK);"
-          "$s.TargetPath=$env:GX_PY;$s.Arguments='-m gexpro.window';$s.WorkingDirectory=$env:GX_ROOT;"
-          "$s.IconLocation=$env:GX_ICO;$s.Description='GEX PRO';$s.Save()")
-    env = dict(os.environ, GX_LNK=str(lnk), GX_PY=pythonw(), GX_ROOT=str(ROOT), GX_ICO=str(icon))
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, env=env)
-    print("shortcut:", lnk)
+    # Windows says where the Desktop is: OneDrive often moves it to <home>/OneDrive/Desktop, where a fixed
+    # <home>/Desktop path does not exist (the first run on the owner's PC failed so, 2026-11-29)
+    ps = SHORTCUT_PS
+    env = dict(os.environ, GX_PY=pythonw(), GX_ROOT=str(ROOT), GX_ICO=str(icon))
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True)
+    if r.returncode:
+        print(r.stderr.strip(), file=sys.stderr)
+        return 1
+    print("shortcut:", r.stdout.strip())
     return 0
 
 
