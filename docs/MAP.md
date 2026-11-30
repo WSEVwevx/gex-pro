@@ -82,6 +82,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `trackrecord/reactions.py` | first-touch reactions vs random strikes |
 | `trackrecord/score.py` | the plan and its grade |
 | `trackrecord/smile_series.py` | the smile estimate's own record, route `/api/trackrecord-smile`, local only |
+| `trackrecord/occ_series.py` | the OCC estimate's own record (since 19 Nov), route `/api/trackrecord-occ`, local only; late freezes are rebuilt |
 | `trackrecord/weeks.py` | a week of 09:30 pastes as one paste |
 
 ### gexpro (the app shell)
