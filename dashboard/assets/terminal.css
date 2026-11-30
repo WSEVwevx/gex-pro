@@ -107,7 +107,9 @@ a{color:var(--ink2)}
 .side .side-help span{display:none}
 .side .side-help svg{display:block}
 .side-label{display:none}
-.side-label~.side-label{display:block;align-self:center;width:1px;height:16px;background:var(--line2);margin:0 var(--sp-2);font-size:0}   /* a hairline between the groups */
+.side-label~.side-label{display:block;align-self:center;width:1px;height:16px;background:var(--line2);margin:0 var(--sp-2);font-size:0}
+/* a narrow desktop window (900-1180 px): every page tab fits without scrolling the bar (live sweep 2026-11-30: Data health was off-screen at 900) */
+@media(min-width:821px) and (max-width:1180px){.side{padding:0 var(--sp-2);gap:0}.side button{padding:0 var(--sp-1);font-size:var(--fs-base)}.side-label~.side-label{margin:0 var(--sp-1)}}   /* a hairline between the groups */
 .ticker{display:none}                     /* the market strip repeated the key levels; the market switch is beside the page title */
 
 /* main area */
