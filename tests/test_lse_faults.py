@@ -184,8 +184,12 @@ class Faults(unittest.TestCase):
         self.assert_curve(s, "no expiry of Nov 27 had enough traded strikes")
 
     def test_the_greeks_change_day_while_paging(self):
-        s = self.snap(self.serve(self.rows), paged_change=True, page=50)
-        self.assert_curve(s, "changed day while the chain was paged")
+        # greeks_as_of describes each page's rows (live check 2026-11-30), so pages may differ; a later page newer than
+        # the probed session means LSE moved on mid-fetch: the chain is not landed for that session, and the curve is used
+        s = self.snap(self.serve(self.rows), paged_change=True, page=400)
+        smile = next(w for w in s.warnings if w.startswith("smile: Data:"))
+        self.assertIn("SPXW not landed", smile)                    # 2,280 rows: paged, and its day changed mid-fetch
+        self.assertIn("SPX 1 of 1 expiries fitted", smile)         # 118 rows: one page, its own session
 
     # ------------------------------------------------------------------ not landed
     def test_not_landed_for_one_session_uses_the_previous_one_and_says_so(self):

@@ -82,6 +82,18 @@ def default_cache_dir() -> Path:
     return Path(base) / "gexsys" / "lse"
 
 
+def probe_filters(filters: dict) -> dict:
+    """The 1-row probe asks at the money. LSE's greeks_as_of describes the rows returned, and the band's first row is
+    its lowest strike: deep in the money, never traded, so no Greeks and greeks_as_of None. The app then read "LSE
+    serves None" and never fetched the chain (live check 2026-11-30: SPXW 5,600 call None; 7,280 call 27 Nov 18:14 UTC).
+    The band is s0 x (1 -/+ b), so its middle is the spot; the probe keeps 0.5% around it."""
+    lo, hi = filters.get("strike_min"), filters.get("strike_max")
+    if lo is None or hi is None:
+        return filters
+    mid = (lo + hi) / 2
+    return dict(filters, strike_min=int(mid * 0.995), strike_max=int(mid * 1.005) + 1)
+
+
 def session_of(stamp: Optional[str]) -> Optional[date]:
     """The New York session date of an LSE time ('2026-11-25 20:58:19.448381162', UTC)."""
     if not stamp:
@@ -246,8 +258,10 @@ class LseClient:
                 raise
             if not head:
                 head = {k: d.get(k) for k in ("underlying", "underlying_price", "underlying_at", "contracts", "greeks_as_of")}
-            elif d.get("greeks_as_of") != head["greeks_as_of"]:
-                raise self._fail(ProviderUnavailable("unavailable: the LSE Greeks changed day while the chain was paged"))
+            # greeks_as_of describes the rows of that page (None on a page of untraded contracts), so pages differ:
+            # the head keeps the newest; _fetch_landed checks each row's own greeks_at (live check 2026-11-30)
+            elif d.get("greeks_as_of") and (not head["greeks_as_of"] or d["greeks_as_of"] > head["greeks_as_of"]):
+                head["greeks_as_of"] = d["greeks_as_of"]
             page = d.get("rows") or []
             rows += page
             offset += len(page)
@@ -290,7 +304,7 @@ class LseClient:
             return None                     # LSE already serves a later session's Greeks: this one never lands here
         if have and self.clock() - have.get("fetched_at", 0) < REFETCH_S:
             return None
-        gs = session_of(self.get("/v3/options/chain", underlying=root, limit=1, **filters).get("greeks_as_of"))
+        gs = session_of(self.get("/v3/options/chain", underlying=root, limit=1, **probe_filters(filters)).get("greeks_as_of"))
         if gs and gs > session:
             self._store(root, session, {"root": root, "session": session.isoformat(), "fetched_at": self.clock(),
                                         "landed": False, "gone": True, "rows": [], "note": f"the Greeks already moved on to {gs}"})
@@ -329,6 +343,9 @@ class LseClient:
             part.unlink(missing_ok=True)
         if session_of(got.get("greeks_as_of")) != session:
             return None                     # moved on between the probe and the pages: asked again later
+        # each row's Greeks come from its own last trade: a row last traded on an earlier day carries that day's IV, so
+        # only the session's own rows (and untraded ones, which have no IV) are kept
+        got["rows"] = [r for r in got.get("rows") or [] if not r.get("greeks_at") or session_of(r["greeks_at"]) == session]
         rec = dict(got, root=root, session=session.isoformat(), fetched_at=self.clock(), landed=True, filters=filters)
         self._store(root, session, rec)
         self._log_landing(root, session, got.get("greeks_as_of"))
