@@ -196,6 +196,8 @@ let impactF = store.get("gex.impact", "med");       // high | med | all
 let curF = store.get("gex.cur", "USD");             // USD | all
 let news = null;
 const VIEW_IDS = ["levels", "ladder", "heatmap", "screener", "bias", "track", "backtest", "briefings", "news", "indicator", "library", "glossary", "health"];
+// the backup chain is OCC open interest only: no traded volume, so the volume figures say why they are missing
+const NO_VOLUME = "unavailable: OCC open interest has no volume";
 function setPage(p){
   if(!VIEW_IDS.includes(p)) p = "levels";
   if(p !== page){ const ar = document.querySelector(".area"); if(ar) ar.scrollTop = 0; window.scrollTo(0, 0); }   // a new page opens at its top
@@ -596,7 +598,11 @@ function render(){
   [...$("tabs").children].forEach(b => b.onclick = () => setMarket(b.dataset.m));
   const anyPub = ws.some(w => w.published);
   $("copyAll").disabled = !anyPub;
-  $("copyAll").textContent = anyPub ? `Copy for TradingView · ${slotTxt(ws.find(w=>w.published).published.slot_et)}` : "Copy for TradingView";
+  // while the levels are an estimate the paste is on hold (service._maybe_publish): the button offers the last one,
+  // so it says "last paste" and why, never reads as today's levels (live sweep 2026-11-30: it showed Nov 16 as if current)
+  const onHold = ws.some(w => w.result && w.result.summary && w.result.summary.backup);
+  $("copyAll").textContent = anyPub ? `${onHold ? "Last paste" : "Copy for TradingView"} · ${slotTxt(ws.find(w=>w.published).published.slot_et)}` : "Copy for TradingView";
+  $("copyAll").title = anyPub && onHold ? "New pastes are on hold while the levels are an estimate; this copies the last one, from the time shown" : "";
   $("bbCopy").disabled = !anyPub; $("bbCopyT").textContent = anyPub ? slotTxt(ws.find(w=>w.published).published.slot_et).replace(/^[A-Z][a-z]{2}, /, "") : "not available yet";
 
   const w = ws.find(x => x.market === market && x.result) || ws.find(x => x.market === market);
@@ -2100,8 +2106,8 @@ function renderLiveTable(){
   const act = rows.reduce((b, x) => x.v[4] + x.v[5] > b.v[4] + b.v[5] ? x : b, rows[0]);
   $("ldActivity").innerHTML = `<div class="metrics">
     <div class="metric"><div class="eyebrow">Put/call OI</div><div class="v">${pcOI == null ? "-" : num(pcOI, 2)}</div><div class="s">${pcOI == null ? "" : pcOI > 1 ? "more puts open" : "more calls open"}</div></div>
-    <div class="metric"><div class="eyebrow">Put/call volume</div><div class="v">${s.backup || pcV == null ? "-" : num(pcV, 2)}</div><div class="s">${s.backup ? "unavailable" : pcV == null ? "" : pcV > 1 ? "puts trading more today" : "calls trading more today"}</div></div>
-    <div class="metric"><div class="eyebrow">Most traded strike</div><div class="v">${s.backup ? "-" : num(act.f, 0)}</div><div class="s">${s.backup ? "unavailable" : num(act.v[4] + act.v[5], 0) + " contracts today"}</div></div>
+    <div class="metric"><div class="eyebrow">Put/call volume</div><div class="v">${s.backup || pcV == null ? "-" : num(pcV, 2)}</div><div class="s">${s.backup ? NO_VOLUME : pcV == null ? "" : pcV > 1 ? "puts trading more today" : "calls trading more today"}</div></div>
+    <div class="metric"><div class="eyebrow">Most traded strike</div><div class="v">${s.backup ? "-" : num(act.f, 0)}</div><div class="s">${s.backup ? NO_VOLUME : num(act.v[4] + act.v[5], 0) + " contracts today"}</div></div>
     <div class="metric"><div class="eyebrow">Biggest GEX strike</div><div class="v">${num(rows.reduce((b, x) => Math.abs(x.v[0]) > Math.abs(b.v[0]) ? x : b, rows[0]).f, 0)}</div><div class="s">in the rows shown</div></div></div>
     <div class="expl">${s.backup ? "Open interest from OCC as of the last close; no volume (OCC has none)." : "Open interest is as of yesterday's close; volume is today's, 15-min delayed."}</div>`;
 }

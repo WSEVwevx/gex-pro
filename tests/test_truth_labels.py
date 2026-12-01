@@ -29,7 +29,9 @@ class Paste(unittest.TestCase):
         self.assertEqual(out, ["Thu, Nov 19, 16:30 ET", "09:45 ET"])
 
     def test_the_button_and_the_indicator_page_use_it(self):
-        self.assertIn("`Copy for TradingView · ${slotTxt(ws.find(w=>w.published).published.slot_et)}`", JS)
+        self.assertIn('`${onHold ? "Last paste" : "Copy for TradingView"} · ${slotTxt(ws.find(w=>w.published).published.slot_et)}`', JS)
+        self.assertIn("const onHold = ws.some(w => w.result && w.result.summary && w.result.summary.backup);", JS)
+        self.assertIn("New pastes are on hold while the levels are an estimate", JS)
         self.assertIn("`${slotTxt(pub.published.slot_et)} paste`", JS)
         self.assertNotRegex(JS, r"slot_et\.slice\(11\)\} ET")
 
