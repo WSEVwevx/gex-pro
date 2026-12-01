@@ -26,9 +26,11 @@ Rules (rework workstream 3, CLAUDE.md "LSE data local only"):
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -114,11 +116,26 @@ def session_of(stamp: Optional[str]) -> Optional[date]:
     return t.astimezone(marketcal.NY).date()
 
 
-def _atomic_write(path: Path, data: dict) -> None:
+_COUNT_LOCK = threading.Lock()                  # one read-add-write of the day count at a time in this process
+
+
+def _atomic_write(path: Path, data: dict, tries: int = 5) -> None:
+    """Write via a temporary file of this process and thread only, then replace. Windows refuses a replace while
+    another thread or a reader (antivirus, OneDrive) holds the target for a moment: retry briefly. Found 1 Dec: the
+    NQ and ES builds shared one ".tmp" name, and the second write failed the whole ES chain."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-    os.replace(tmp, path)
+    for i in range(tries):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                with contextlib.suppress(OSError):
+                    tmp.unlink()
+                raise
+            time.sleep(0.05 * (i + 1))
 
 
 class Limiter:
@@ -131,7 +148,11 @@ class Limiter:
         self.folder, self.clock = folder, clock
         self.recent: deque = deque()
         self.used = 0
-        self._mem_day = 0                       # the day count without a folder (tests)
+        self._mem_day = 0                       # the day count in memory (without a folder, the only one)
+        self._mem_date: Optional[date] = None
+
+    def _date(self) -> date:
+        return datetime.fromtimestamp(self.clock(), timezone.utc).date()
 
     def _day_file(self) -> Optional[Path]:
         d = datetime.fromtimestamp(self.clock(), timezone.utc).date()
@@ -139,8 +160,10 @@ class Limiter:
 
     def today(self) -> int:
         f = self._day_file()
+        if not f:
+            return self._mem_day if self._mem_date == self._date() else 0
         try:
-            return int(json.loads(f.read_text(encoding="utf-8"))["calls"]) if f else self._mem_day
+            return int(json.loads(f.read_text(encoding="utf-8"))["calls"])
         except (OSError, ValueError, KeyError, TypeError):
             return 0
 
@@ -153,16 +176,19 @@ class Limiter:
         if len(self.recent) >= self.per_minute:
             raise RateLimitError(f"unavailable: {self.per_minute} LSE calls in the last minute (the limit)",
                                  retry_after=60 - (now - self.recent[0]))
-        n = self.today()
-        if n >= self.per_day:
-            raise RateLimitError(f"unavailable: {self.per_day} LSE calls today (the daily limit)")
-        self.recent.append(now)
-        self.used += 1
-        f = self._day_file()
-        if f:
-            _atomic_write(f, {"calls": n + 1})
-        else:
-            self._mem_day = n + 1
+        with _COUNT_LOCK:
+            n = max(self.today(), self._mem_day if self._mem_date == self._date() else 0)
+            if n >= self.per_day:
+                raise RateLimitError(f"unavailable: {self.per_day} LSE calls today (the daily limit)")
+            self.recent.append(now)
+            self.used += 1
+            self._mem_day, self._mem_date = n + 1, self._date()
+            f = self._day_file()
+            if f:
+                try:
+                    _atomic_write(f, {"calls": n + 1})
+                except OSError as e:            # the count is kept in memory; a bookkeeping file never fails a build
+                    log.warning("LSE call count not saved to %s: %s", f.name, e)
 
 
 class LseClient:
