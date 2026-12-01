@@ -187,6 +187,8 @@ def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = 
         raise SystemExit(3)
     for c in components:
         c.start()
+    from . import awake
+    awake.start()                                   # no idle sleep from 05:00 ET to close+30 (gexpro/awake.py)
     log.info("serving on http://%s:%d (components: %s)", host, port, ", ".join(c.name for c in components))
     print(f"GEX PRO running - open http://{host}:{port}  (Ctrl+C to stop)", flush=True)
     if window:

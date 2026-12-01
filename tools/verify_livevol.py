@@ -15,12 +15,13 @@ not covered here; tests/test_livevol.py covers it.
 
   python tools/verify_livevol.py <YYYY-MM-DD> [--at HH:MM[:SS]] the saved minutes of that day (ET), as of --at
                                                               (default: the last saved minute)
+  python tools/verify_livevol.py <YYYY-MM-DD> --every N        every Nth saved minute of the day, and the last;
+                                                              OCC and Yahoo fetched once for all of them
 
 Tolerances, fixed before the first run (notes/prompts/v1-finish.md §2): IVs 1e-6 absolute, net/call/put GEX 1e-6
 relative, walls and the largest strikes identical, zero gamma within 0.01 points. Exit code = the number of differences.
 LSE data: the minutes stay in %LOCALAPPDATA%; nothing is written by this tool."""
 import math
-import os
 import re
 import sys
 from datetime import date, datetime, time, timedelta, timezone
@@ -313,6 +314,24 @@ def main():
     if not files:
         print(f"no saved minutes in {folder}")
         return 1
+    if "--every" in args:
+        n = int(args[args.index("--every") + 1])
+        picks = files[::n] + ([files[-1]] if (len(files) - 1) % n else [])
+        raw, bad_at, empty = VM.fetch_all(), [], 0
+        for f in picks:
+            now = datetime.combine(day, datetime.strptime(f.name[:6], "%H%M%S").time(), NY).astimezone(UTC)
+            ticks = lse_stream.replay(lse.default_cache_dir(), day, now)
+            if not ticks:
+                empty += 1
+                continue
+            print(f"\n===== {now.astimezone(NY):%H:%M:%S} ET: {len(ticks)} contracts replayed")
+            if compare(raw, ticks, now):
+                bad_at.append(f"{now.astimezone(NY):%H:%M:%S}")
+        checked = len(picks) - empty
+        print(f"\n{checked} of {len(files)} saved minutes checked (one in {n}, plus the last; {empty} with no trades yet); "
+              + ("ALL MATCH at every one" if checked and not bad_at else
+                 f"differences at {', '.join(bad_at)}" if bad_at else "nothing to compare (not a pass)"))
+        return len(bad_at) if checked else 1
     if "--at" in args:
         hms = [int(v) for v in args[args.index("--at") + 1].split(":")]
         now = datetime.combine(day, time(*hms), NY).astimezone(UTC)

@@ -102,6 +102,17 @@ def site() -> tuple[bool, str]:
     return ok, "\n".join(lines)
 
 
+def livevol():
+    """The live recount on the newest day the app's stream saved, one minute in 30 plus the last (notes: v1 prompt
+    section 2). No saved day yet is a SKIP (None), never a pass."""
+    sys.path.insert(0, str(ROOT))
+    from gexsys.providers import lse
+    days = sorted(p for p in (lse.default_cache_dir() / "stream").glob("????-??-??") if any(p.glob("*.json.gz")))
+    if not days:
+        return None, f"SKIP no saved stream minutes in {lse.default_cache_dir() / 'stream'}"
+    return run(["tools/verify_livevol.py", days[-1].name, "--every", "30"], "ALL MATCH at every one")
+
+
 def main() -> int:
     sys.stdout.reconfigure(errors="replace")          # a failure message with an unusual character must still print
     quick = "--quick" in sys.argv
@@ -116,18 +127,22 @@ def main() -> int:
                   ("smile", lambda: run(["tools/verify_smile.py", "synthetic"], "ALL MATCH")),
                   ("audit", lambda: run(["-m", "gexsys", "audit"], "0 failed")),
                   ("track", lambda: run(["tools/verify_track.py"], "ALL MATCH")),
+                  ("livevol", livevol),
                   ("site", site)]
-    failed = []
+    failed, skipped = [], []
     for name, fn in steps:
         t = time.time()
         ok, out = fn()
         tail = "\n".join(out.splitlines()[-4 if ok else -40:])
-        print(f"\n=== {name}: {'PASS' if ok else 'FAIL'} ({time.time() - t:.0f}s)\n{tail}")
-        if not ok:
+        print(f"\n=== {name}: {'SKIP' if ok is None else 'PASS' if ok else 'FAIL'} ({time.time() - t:.0f}s)\n{tail}")
+        if ok is None:
+            skipped.append(name)
+        elif not ok:
             failed.append(name)
         if name == "audit" and ok and "[FAIL]" in out:
             failed.append(name)
-    print("\n" + ("ALL CHECKS PASS" if not failed else "FAILED: " + ", ".join(failed)))
+    print("\n" + ("ALL CHECKS PASS" if not failed else "FAILED: " + ", ".join(failed))
+          + (f" (skipped, not passed: {', '.join(skipped)})" if skipped else ""))
     return 1 if failed else 0
 
 
