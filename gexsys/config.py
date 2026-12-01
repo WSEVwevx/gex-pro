@@ -120,7 +120,12 @@ def make_provider(cfg: MarketConfig):
         import os
         from .providers.occ import OccProvider
         root = Path(os.path.expandvars(str(cfg.storage.get("root", "data/snapshots"))))
-        return OccProvider(cache_dir=str(root.parent / "occ_cache"), lse=_local_lse())
+        lse = _local_lse()
+        stream = None
+        if lse is not None:                  # today's live smiles (gexsys/livevol.py): one stream per app, local only
+            from .providers import lse_stream
+            stream = lse_stream.shared()
+        return OccProvider(cache_dir=str(root.parent / "occ_cache"), lse=lse, stream=stream)
     from .providers.synthetic import SyntheticProvider
     return SyntheticProvider(**p)
 

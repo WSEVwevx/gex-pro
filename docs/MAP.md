@@ -42,6 +42,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF merge |
 | `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
+| `gexsys/providers/lse_stream.py` | LSE's live option-trade WebSocket: one per app, the session only, newest trade per contract, bytes capped at 80% of 50 GiB a month; local only |
 | `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices |
 | `gexsys/providers/synthetic.py` | deterministic chains for tests and demos |
 | `gexsys/publish.py` | scheduled TradingView payload publishing |
@@ -49,6 +50,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/service.py` | market workers: background refresh, keep-last-good, the 30-minute paste |
 | `gexsys/session.py` | session context: what changed today, levels at the open, reactions |
 | `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
+| `gexsys/livevol.py` | today's smiles from the live stream (0DTE included), with a cross-check of LSE's IVs against the trade prices; local only |
 | `gexsys/storage.py` | snapshot storage, one JSON per calculation (`%LOCALAPPDATA%/gexsys/snapshots/{M}-{SOURCE}`) |
 | `gexsys/timeline.py` | the Bias replay: levels minute by minute, no hindsight |
 
@@ -178,7 +180,7 @@ One folder per study, with a versioned definition file (`v1.json`, ...) written 
 09:30 (`tools/stress/lookahead_audit.py`).
 
 ## Local only (this PC, never GitHub)
-- LSE data: `GEX_LSE=1` (START.bat); `gexsys/providers/lse.py`, `gexsys/smile.py`, `trackrecord/smile_series.py`.
+- LSE data: `GEX_LSE=1` (START.bat); `gexsys/providers/lse.py`, `gexsys/providers/lse_stream.py`, `gexsys/smile.py`, `gexsys/livevol.py`, `trackrecord/smile_series.py`.
 - The hosted copy fill: `gexsys/hosted.py`, and `gexsys/heatmap.py` for the Heatmap.
 - `GEX_OFF_HOSTS=api.nasdaq.com`: `feeds/hostswitch.py`.
 

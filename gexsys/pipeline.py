@@ -96,8 +96,12 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     elif snap.source == "occ+lse":
         # the same levels and the same hold (no plan, no paste) until the accuracy study (rework workstream 7) says
         # what the per-strike smile improves; its own note, and the smile's fit report, local only
-        backup_trim(summary, "OCC open interest + the previous session's per-strike smile: an estimate (0DTE left out)")
-        summary["smile"] = getattr(provider, "smile_info", None) or None
+        info = getattr(provider, "smile_info", None) or None
+        live = (info or {}).get("live")
+        backup_trim(summary, "OCC open interest + today's live per-strike smile (LSE trades): an estimate"
+                    + ("" if live["zero_dte"] else " (no 0DTE smile yet)") if live else
+                    "OCC open interest + the previous session's per-strike smile: an estimate (0DTE left out)")
+        summary["smile"] = info
     summary["chain"] = snap.source
     summary["market"] = cfg.market
     summary["options_source"] = cfg.source

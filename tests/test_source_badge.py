@@ -19,7 +19,7 @@ def grab(start, end="\n"):
 
 def badge(summary, short=False):
     src = ('const ET = {timeZone: "America/New_York"};\nconst esc = s => String(s);\n'
-           + grab("const provName") + grab("const smileDay") + grab("function srcText(s, short){", "\n}\n")
+           + grab("const provName") + grab("const liveVol") + grab("const liveAt") + grab("const smileDay") + grab("function srcText(s, short){", "\n}\n")
            + f"console.log(JSON.stringify(srcText({json.dumps(summary)}, {json.dumps(short)})));")
     return json.loads(subprocess.run(["node", "-e", src], capture_output=True, encoding="utf-8", check=True).stdout)
 
@@ -41,6 +41,11 @@ class Badge(unittest.TestCase):
 
     def test_a_full_chain_needs_no_badge(self):
         self.assertEqual(badge({"chain": "cboe"}), "")
+
+    def test_a_live_smile_names_its_newest_trade_in_et(self):
+        s = {"backup": "x", "chain": "occ+lse", "smile": {"session": "2026-11-30", "live": {"newest": "2026-12-01T19:48:48+00:00"}}}
+        self.assertEqual(badge(s), "Estimate · OCC OI (end of day) + LSE live smile (2:48:48 PM ET)")
+        self.assertEqual(badge(s, short=True), "Estimate · OCC + live smile")
 
 
 class Page(unittest.TestCase):
