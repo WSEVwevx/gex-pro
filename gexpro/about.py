@@ -126,8 +126,9 @@ class AboutComponent:
     def payload(self, local: bool) -> dict:
         out = {"version": __version__, "label": label(), "commit": self.commit, "disclaimer": DISCLAIMER}
         if local:
+            from . import awake
             out.update(data_dir=str(data_dir()), behind=self.behind(), backed_up=list(BACKED_UP),
-                       logs=str(data_dir() / "logs"))
+                       logs=str(data_dir() / "logs"), awake=awake.status())
         return out
 
     def routes(self) -> dict:

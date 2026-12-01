@@ -96,6 +96,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/components.py` | the component contract and the list of components (`default_components`) |
 | `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
 | `gexpro/server.py` | the local website, http://127.0.0.1:8765; `/api/heartbeat` (the page, every 15 s) and the idle stop for the app window (never from 35 min before the open to 30 after the close) |
+| `gexpro/awake.py` | keeps the PC and its screen from idle sleep (Modern Standby) from 05:00 ET to 30 min after the close on trading days (Windows `SetThreadExecutionState`); state in `/api/about` `awake` |
 | `gexpro/about.py` | the version (`gexpro/__init__.py` `__version__`, pyproject matches), the About card (`/api/about`, `POST /api/about/open-folder`, hosted `about.json`), the data folder `%LOCALAPPDATA%\gexsys`, the rotating log, and `python -m gexpro backup` / `restore` |
 | `gexpro/mathcheck.py` | the Math check card on Data health (local only): `/api/mathcheck`, and `POST /api/mathcheck/run` (needs the `X-GEX-Action: 1` header) runs `tools/verify_math.py` and `tools/verify_smile.py synthetic` in a subprocess |
 | `gexpro/window.py` | the desktop app: `pythonw -m gexpro.window` starts the service hidden (or reuses it) and opens an Edge app window; the service stops 3 minutes after the last window closes, never mid-write. The shortcut: `python tools/make_shortcut.py` |
@@ -159,7 +160,9 @@ All append-only: never rewrite them.
 ## Tools
 | File | Does |
 |---|---|
-| `tools/check.py` | every check in one run (`--quick`, `--local`) |
+| `tools/check.py` | every check in one run (`--quick`, `--local`); the live recount on the newest saved stream day, SKIP when there is none |
+| `tools/verify_livevol.py` | independent recount of the live smile path from the stream's saved minutes (`--at HH:MM:SS`, `--every N`) |
+| `tools/session_watch.py` | records a live session from the local app every 5 min (`record`), then summarises gaps, Data health changes and levels (`report`); log in `%LOCALAPPDATA%\gexsys\sessionlog` |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |

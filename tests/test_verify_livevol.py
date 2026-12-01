@@ -64,5 +64,55 @@ class NeverAVacuousPass(unittest.TestCase):
         self.assertIn("no saved minutes", out.getvalue())
 
 
+class Every(unittest.TestCase):
+    def run_every(self, n, names, diffs=()):
+        seen = []
+
+        def compare(raw, ticks, now):
+            seen.append(now)
+            return 1 if len(seen) in diffs else 0
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "stream" / "2026-12-02"
+            day.mkdir(parents=True)
+            for name in names:
+                (day / f"{name}.json.gz").write_bytes(b"")
+            with mock.patch("gexsys.providers.lse.default_cache_dir", return_value=Path(tmp)), \
+                    mock.patch("gexsys.providers.lse_stream.replay", return_value={"x": {}}), \
+                    mock.patch.object(V.VM, "fetch_all", return_value={}) as fetch, \
+                    mock.patch.object(V, "compare", side_effect=compare), \
+                    mock.patch.object(sys, "argv", ["verify_livevol.py", "2026-12-02", "--every", str(n)]), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                code = V.main()
+        return code, [t.astimezone(V.NY).strftime("%H%M%S") for t in seen], out.getvalue(), fetch.call_count
+
+    def test_one_in_n_plus_the_last_with_one_fetch(self):
+        names = ["093100", "093200", "093300", "093400", "093500"]
+        code, seen, out, fetches = self.run_every(2, names)
+        self.assertEqual(seen, ["093100", "093300", "093500"])
+        self.assertEqual((code, fetches), (0, 1))
+        self.assertIn("ALL MATCH at every one", out)
+        code, seen, _, _ = self.run_every(3, names)
+        self.assertEqual(seen, ["093100", "093400", "093500"])           # the last minute is always checked
+
+    def test_check_py_skips_without_saved_minutes_and_never_passes(self):
+        import check
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("gexsys.providers.lse.default_cache_dir", return_value=Path(tmp)):
+            ok, out = check.livevol()
+            self.assertIsNone(ok)
+            self.assertIn("SKIP", out)
+            day = Path(tmp) / "stream" / "2026-12-02"
+            day.mkdir(parents=True)
+            (day / "093100.json.gz").write_bytes(b"")
+            with mock.patch.object(check, "run", return_value=(True, "ALL MATCH at every one")) as run:
+                self.assertTrue(check.livevol()[0])
+            self.assertEqual(run.call_args[0][0], ["tools/verify_livevol.py", "2026-12-02", "--every", "30"])
+
+    def test_a_difference_is_named_and_counted(self):
+        code, _, out, _ = self.run_every(1, ["093100", "093200"], diffs=(2,))
+        self.assertEqual(code, 1)
+        self.assertIn("differences at 09:32:00", out)
+
+
 if __name__ == "__main__":
     unittest.main()
