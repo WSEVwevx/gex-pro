@@ -54,12 +54,25 @@ class Rows(unittest.TestCase):
         keep = row(20500, 0.25)
         pts = lambda rs: S.points(rs, EXP, OPEN, CLOSE, R, Q)
         self.assertEqual(len(pts([keep])), 1)
-        for bad in (row(20500, 0.02), row(20500, 3.5), row(20500, 0.25, vol=0), row(20500, 0.25, typ="call"),
+        for bad in (row(20500, 0.02), row(20500, 3.5), row(20500, 0.25, typ="call"),
                     row(21500, 0.25, typ="put"), row(20500, 0.25, when=CLOSE + timedelta(minutes=1)),
                     row(20500, 0.25, when=OPEN - timedelta(minutes=1)), row(20500, 0.25, s=0),
                     row(20500, None), row(20500, 0.25, contract_type="x"), row(20500, 0.25, last_trade_at=None)):
             self.assertEqual(pts([bad]), [], bad)
         self.assertEqual(S.points([keep], CLOSE, OPEN, CLOSE, R, Q), [])        # expiring at P's close: says nothing later
+
+    def test_rules_v2_volume_is_neither_a_filter_nor_a_weight(self):
+        # LSE's volume_today is the DOWNLOAD day's volume: a chain fetched the next day reads 0 everywhere (30 Nov
+        # chains, fetched 1 Dec: 0 of 14,572 rows with an IV had volume). A trade inside P is the proof it traded.
+        self.assertEqual(S.RULES, 2)
+        pts = lambda rs: S.points(rs, EXP, OPEN, CLOSE, R, Q)
+        for v in (0, None, 1, 500):
+            got = pts([row(20500, 0.25, vol=v)])
+            self.assertEqual([p.volume for p in got], [1.0], v)
+        rows = market()
+        same = pts(rows)
+        self.assertEqual(pts([dict(r, volume_today=0) for r in rows]), same)
+        self.assertEqual(pts([dict(r, volume_today=r["volume_today"] * (i + 1)) for i, r in enumerate(rows)]), same)
 
     def test_moneyness_uses_the_rows_own_price_and_time(self):
         p = S.points([row(20500, 0.25, s=21010.0)], EXP, OPEN, CLOSE, R, Q)[0]
