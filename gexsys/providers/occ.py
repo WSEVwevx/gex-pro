@@ -401,13 +401,21 @@ class OccProvider:
         live, live_warn = self._live(source_key, etf, now, curve) if self.stream is not None else ({}, [])
         if source_key in live:
             ivs = self._live_ivs(live[source_key], sm.get(source_key), curve, spot, now, today)
+            from .lse import CREDIT
+            m = live[source_key]
+            self.smile_info = dict(self.smile_info, credit=CREDIT, live={
+                "newest": m.newest_tick.isoformat(), "contracts": m.contracts, "fitted": len(m.fits),
+                "zero_dte": any(e.astimezone(marketcal.NY).date() == today for e in m.fits),
+                "gap_pts": m.gap_median_pts, "checked": m.checked})
         elif source_key in sm:
             # 0DTE: no IV, so the engine leaves it out (one-day vol is not yesterday's two-day vol; gexsys/smile.py)
             ivs = lambda exp, k: None if exp.astimezone(marketcal.NY).date() == today else sm[source_key].iv(exp, k, spot, now)
         contracts = self._contracts(source_key, source_key, src.multiplier, ivs, now, max_dte, include_0dte)
         if not contracts:
             raise ProviderUnavailable(f"OCC returned no usable {source_key} series within {max_dte} days")
-        warnings = ([f"estimate: OCC open interest (end of day) with each strike's implied vol from the "
+        warnings = (["estimate: OCC open interest (end of day) with each strike's implied vol from today's live smile "
+                     "(LSE trades)"] if source_key in live else
+                    [f"estimate: OCC open interest (end of day) with each strike's implied vol from the "
                      f"{self.smile_info.get('session', '')} session's smile"] if source_key in sm else
                     [f"estimate: OCC open interest (end of day) with one implied vol per expiry "
                      f"from the {vd:%b %d} VIX-family closes{' scaled by VXN' if source_key == 'NDX' else ''} (no skew)"]) + sm_warn
@@ -443,7 +451,7 @@ class OccProvider:
             warnings.append(f"occ: {etf} options not used ({e}); levels from {source_key} only")
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
                              spot_time=spot_q["time"], spot_quality=Quality.DELAYED,
-                             contracts=contracts, source="occ+lse" if source_key in sm else "occ+vix", fetched_at=now,
+                             contracts=contracts, source="occ+lse" if source_key in sm or source_key in live else "occ+vix", fetched_at=now,
                              warnings=warnings,
                              prev_close=spot_q["prev"], rate=risk_free_rate(), div_yield=dividend_yield(source_key),
                              vol_points=[(d, scale * v) for d, v in pts])

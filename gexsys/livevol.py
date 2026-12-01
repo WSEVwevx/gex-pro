@@ -134,7 +134,10 @@ class LiveSmile:
         return SM.surface_iv(live, t0, x0) if live else None
 
     def info(self) -> dict:
-        return {"fits": [dict(f.info(), newest=self.newest[e].isoformat()) for e, f in sorted(self.fits.items())],
+        # smile.Fit names its recent window "last hour"; here that window is LIVE_WINDOW (30 minutes)
+        return {"fits": [dict(f.info(), newest=self.newest[e].isoformat(),
+                              window="last 30 min" if f.window == "last hour" else f.window)
+                         for e, f in sorted(self.fits.items())],
                 "rows": self.rows, "contracts": self.contracts, "dropped_by_cross_check": self.dropped_gap,
                 "cross_checked": self.checked, "median_gap_pts": self.gap_median_pts,
                 "newest_tick": self.newest_tick.isoformat() if self.newest_tick else None}

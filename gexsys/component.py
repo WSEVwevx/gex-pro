@@ -181,14 +181,21 @@ class GexComponent:
             lse_on = summ.get("chain") == "occ+lse"
             # the OCCLSE worker on the VIX-family curve for now: say why the smile was not used (its own warning)
             why_not = next((x.split(": ", 1)[1] for x in summ.get("warnings") or [] if x.startswith("smile unavailable")), None)
-            detail = (f"each strike's vol from the {sm.get('session', '')} session's smile "
+            lv = sm.get("live")
+            detail = (f"each strike's vol from today's live trades (newest {datetime.fromisoformat(lv['newest']).astimezone(marketcal.NY):%H:%M:%S} ET, {lv['contracts']} "
+                      f"contracts, {lv['fitted']} expiries fitted, LSE vs own IV median gap {lv['gap_pts']} vol pts): walls, "
+                      f"zero gamma, C1 and P1 only, 0DTE {'in' if lv['zero_dte'] else 'left out (too few trades yet)'}"
+                      if lse_on and lv else
+                      f"each strike's vol from the {sm.get('session', '')} session's smile "
                       f"({sum(len(v) for v in (sm.get('fits') or {}).values())} expiries fitted): walls, zero gamma, C1 and "
                       f"P1 only, 0DTE left out" if lse_on else
                       "one implied vol per expiry (no skew): walls, zero gamma, C1 and P1 only, no 0DTE flip" if est else None)
             if why_not and not lse_on:
                 detail = f"{detail}; the smile was not used: {why_not}" if detail else f"the smile was not used: {why_not}"
             rows.append({"name": f"{w.cfg.market} options chain",
-                         "provider": (f"OCC open interest + the previous session's smile ({sm.get('credit', '')}) + Yahoo prices "
+                         "provider": (f"OCC open interest + today's live smile ({sm.get('credit', '')} stream) + Yahoo prices "
+                                      f"({w.cfg.source})" if lse_on and lv else
+                                      f"OCC open interest + the previous session's smile ({sm.get('credit', '')}) + Yahoo prices "
                                       f"({w.cfg.source})" if lse_on else
                                       f"OCC open interest + VIX-family closes{vxn} (Yahoo) + Yahoo prices ({w.cfg.source})"),
                          "pages": ["Levels", "Live table", "Heatmap", "Bias", "TradingView paste"],

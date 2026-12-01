@@ -1,13 +1,18 @@
 """The OCC chain with today's live smile from LSE's stream (gexsys/livevol.py via OccProvider._live): 0DTE gets an IV,
 the page line names the newest trade, and a stream that is down falls back to yesterday's smile, saying so.
 A fake stream and synthetic trades: no network, no LSE value in the repo."""
+import os
+import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
-from gexsys import marketcal
+from gexsys import config as cfgmod, marketcal
+from gexsys.pipeline import run_once
+from gexsys.providers.lse import CREDIT
 from gexsys.providers.occ import OccProvider
 from tests.test_livevol import ticks_for
-from tests.test_occ_chain import ndx_pages, opener_for
+from tests.test_occ_chain import ROOT, ndx_pages, opener_for
 from tests.test_occ_lse import StubLse, landed
 
 UTC = timezone.utc
@@ -84,6 +89,57 @@ class Live(unittest.TestCase):
         s, p = snap(None)
         self.assertEqual(p.live_info, {})
         self.assertTrue(all(c.iv is None for c in today(s, "NDXP")))
+
+
+class Labels(unittest.TestCase):
+    """Every place that names the vol says live when it is (the 1 Dec review: they all said "previous session")."""
+
+    def test_the_snapshot_carries_the_live_state(self):
+        s, p = snap(FakeStream(trades()))
+        lv = p.smile_info["live"]
+        self.assertEqual((lv["zero_dte"], p.smile_info["credit"]), (True, CREDIT))
+        self.assertEqual(lv["newest"][:19], "2026-11-20T19:29:00")
+        self.assertTrue(s.warnings[1].startswith("estimate: OCC open interest (end of day) with each strike's implied vol "
+                                                 "from today's live smile"), s.warnings[1])
+
+    def test_live_without_yesterdays_smile_is_still_occ_lse(self):
+        p = OccProvider(cache_dir=None, opener=opener_for(ndx_pages()), clock=FRI.timestamp, lse=StubLse({}),
+                        stream=FakeStream(trades()))
+        s = p.fetch_snapshot("NDX")
+        self.assertEqual(s.source, "occ+lse")
+        self.assertTrue(all(c.iv for c in today(s, "NDXP")))
+        dec = [c for c in s.contracts if c.expiration.month == 12]
+        self.assertTrue(dec and all(c.iv for c in dec))
+
+    def test_the_pipeline_note_says_live(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prov = OccProvider(cache_dir=None, opener=opener_for(ndx_pages()), clock=FRI.timestamp, lse=StubLse(landed()),
+                               stream=FakeStream(trades()))
+            cfg = cfgmod.load(ROOT / "configs/free_nq.json")
+            cfg.storage = {"root": tmp}
+            sm = run_once(cfg, prov)["summary"]
+        self.assertEqual(sm["backup"], "OCC open interest + today's live per-strike smile (LSE trades): an estimate")
+        self.assertTrue(sm["smile"]["live"]["zero_dte"])
+
+    def test_the_health_row_says_live_in_et(self):
+        from gexsys.component import GexComponent
+        from tests.test_occ_chain import worker
+        w = worker()
+        w.result = {"summary": {"backup": "x", "chain": "occ+lse", "smile": {"credit": CREDIT, "live": {
+            "newest": "2026-11-20T19:29:00+00:00", "contracts": 120, "fitted": 2, "zero_dte": True, "gap_pts": 0.01}}}}
+        g = GexComponent([])
+        g.workers = {"NQ-OCCLSE": w}
+        with mock.patch.dict(os.environ, {"GEX_LSE": "", "LSE_KEY": ""}):
+            r = next(r for r in g.sources() if r["name"] == "NQ options chain")
+        self.assertEqual(r["provider"], f"OCC open interest + today's live smile ({CREDIT} stream) + Yahoo prices (NDX)")
+        self.assertTrue(r["detail"].startswith("each strike's vol from today's live trades (newest 14:29:00 ET, 120 contracts"))
+        self.assertIn("0DTE in", r["detail"])
+
+    def test_the_page_names_live_vol_from_the_data(self):
+        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        for bit in ("const liveVol = s =>", "Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b>", "today's live smile.</b>",
+                    "Estimate · OCC + live smile"):
+            self.assertIn(bit, js)
 
 
 if __name__ == "__main__":
