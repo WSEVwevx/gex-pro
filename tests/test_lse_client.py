@@ -174,11 +174,24 @@ class Paging(unittest.TestCase):
         self.assertIn("offset=5000", op.reqs[1].full_url)
         self.assertIn("limit=5000", op.reqs[0].full_url)
 
-    def test_greeks_changing_day_mid_chain_is_refused(self):
-        p1 = {"contracts": 5001, "greeks_as_of": "2026-11-25 21:00:00", "rows": [row(k) for k in range(5000)]}
-        p2 = {"contracts": 5001, "greeks_as_of": "2026-11-27 18:30:00", "rows": [row(1)]}
-        with self.assertRaisesRegex(ProviderUnavailable, "changed day"):
-            client(Script(p1, p2)).chain("SPXW")
+    def test_the_head_keeps_the_newest_stamp(self):
+        # greeks_as_of describes each page's rows (None on a page of untraded contracts; live check 2026-11-30)
+        p1 = {"contracts": 10001, "greeks_as_of": None, "rows": [row(k) for k in range(5000)]}
+        p2 = {"contracts": 10001, "greeks_as_of": "2026-11-27 18:30:00", "rows": [row(k) for k in range(5000)]}
+        p3 = {"contracts": 10001, "greeks_as_of": "2026-11-25 21:00:00", "rows": [row(1)]}
+        self.assertEqual(client(Script(p1, p2, p3)).chain("SPXW")["greeks_as_of"], "2026-11-27 18:30:00")
+
+    def test_a_landed_chain_keeps_only_its_own_sessions_rows(self):
+        stale = dict(row(7300), greeks_at="2026-11-25 20:00:00")                       # last traded two sessions ago
+        fresh, untraded = row(7310), dict(row(7320), greeks_at=None, iv=None)
+        page = {"contracts": 3, "greeks_as_of": "2026-11-25 20:58:00", "rows": [stale, fresh, untraded]}
+        probe = {"contracts": 1, "greeks_as_of": "2026-11-25 20:58:00", "rows": [fresh]}
+        page = dict(page, rows=[dict(r, greeks_at=g) for r, g in
+                                ((stale, "2026-11-24 20:00:00"), (fresh, "2026-11-25 20:58:00"), (untraded, None))])
+        with tempfile.TemporaryDirectory() as tmp:
+            c = lse.LseClient(key=KEY, opener=Script(probe, page), clock=lambda: 0.0, cache_dir=tmp)
+            got = c.session_chain("SPXW", date(2026, 11, 25), strike_min=7000, strike_max=7600)
+        self.assertEqual([r["strike"] for r in got["rows"]], [7310, 7320])
 
 
 @mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "GEX_NO_LSE": ""})
@@ -303,6 +316,26 @@ class LocalOnly(unittest.TestCase):
         for p in (ROOT / "tests" / "fixtures").rglob("*"):
             if p.is_file() and p.suffix in (".json", ".csv", ".txt"):
                 self.assertNotIn("greeks_as_of", p.read_text(encoding="utf-8", errors="replace"), p)
+
+
+@mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "GEX_NO_LSE": ""})
+class ProbeAtTheMoney(unittest.TestCase):
+    """Live check 2026-11-30: greeks_as_of describes the rows returned, and a 1-row probe over the whole band got the
+    lowest strike (deep in the money, never traded): None, so the chain was never fetched and the smile never used."""
+    def test_the_probe_asks_around_the_spot(self):
+        band = dict(min_dte=1, max_dte=46, strike_min=5473, strike_max=9122)       # SPX 7,297 x (1 -/+ 25%)
+        self.assertEqual(lse.probe_filters(band), dict(band, strike_min=7261, strike_max=7334))
+        self.assertEqual(lse.probe_filters({"max_dte": 10}), {"max_dte": 10})
+
+    def test_session_chain_probes_with_it(self):
+        old = {"contracts": 1, "greeks_as_of": "2026-11-24 21:00:00", "rows": [row(7300)]}
+        with tempfile.TemporaryDirectory() as tmp:
+            op = Script(old, old)
+            c = lse.LseClient(key=KEY, opener=op, clock=lambda: 0.0, cache_dir=tmp)
+            c.session_chain("SPXW", date(2026, 11, 25), min_dte=1, max_dte=46, strike_min=5473, strike_max=9122)
+            self.assertIn("strike_min=7261", op.reqs[0].full_url)
+            self.assertIn("strike_max=7334", op.reqs[0].full_url)
+            self.assertIn("strike_min=5473", op.reqs[1].full_url)                # the chain itself: the whole band
 
 
 if __name__ == "__main__":
