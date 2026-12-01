@@ -182,8 +182,9 @@ class OccProvider:
 
     def _settled_at(self) -> float:
         """The newest moment the day's data settled (the last close + VOL_SETTLE), as a timestamp. A file cached before
-        it is refetched after it: on 1 Dec the VIX family was cached at 16:01, before its final print, and a build at
-        17:00 took that 16:01 value as the day's close for the next hour."""
+        it is refetched after it: a fetch between the close and the final print (VOL_SETTLE) was otherwise kept for an
+        hour and taken as the day's close. (Not what happened on 1 Dec: those files were cached at 17:01 ET; the PC
+        runs on Central time and its file times were first misread as ET.)"""
         now = datetime.fromtimestamp(self.clock(), timezone.utc)
         return (marketcal.last_close(now - VOL_SETTLE) + VOL_SETTLE).timestamp()
 
