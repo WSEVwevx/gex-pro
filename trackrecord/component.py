@@ -46,6 +46,12 @@ from . import backtest, prices, reactions, weeks
 from .score import grade, make_plan, summarize
 
 log = logging.getLogger("trackrecord")
+
+
+def _tmp(path: Path) -> Path:
+    """A temporary file of this process and thread only (as gexsys/atomic.py; this package may not import gexsys):
+    a shared "x.tmp" let two writers collide, as the NQ and ES builds did on 1 Dec."""
+    return path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
 NY = ZoneInfo("America/New_York")
 OPEN = time(9, 30)
 FREEZE_AFTER = timedelta(minutes=30)
@@ -125,7 +131,7 @@ class TrackRecordComponent:
         """Whole or not at all: these files are only written when missing, so a write cut off by a crash would
         otherwise stay damaged for good."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
+        tmp = _tmp(path)
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(path)
 
@@ -199,7 +205,7 @@ class TrackRecordComponent:
         path = self.dir / "history.csv"
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists() or path.read_text(encoding="utf-8") != buf.getvalue():
-            tmp = path.with_suffix(".tmp")
+            tmp = _tmp(path)
             tmp.write_text(buf.getvalue(), encoding="utf-8")
             tmp.replace(path)
         return path

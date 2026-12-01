@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from . import marketcal, publish, session
+from . import atomic, marketcal, publish, session
 from .export import add_tokens
 from .alerts import AlertEngine
 from .config import MarketConfig, make_provider
@@ -106,9 +106,7 @@ class MarketWorker(threading.Thread):
                 old = root / new.name.replace(self.key, f"{self.cfg.market}-{label}")
                 if old != new and old.exists():
                     try:
-                        tmp = new.with_suffix(".tmp")
-                        tmp.write_bytes(old.read_bytes())
-                        os.replace(tmp, new)
+                        atomic.write_bytes(new, old.read_bytes())
                     except OSError as e:
                         log.warning("could not carry over %s: %s", old.name, e)
                     break
@@ -126,10 +124,7 @@ class MarketWorker(threading.Thread):
 
     def _save_published(self) -> None:
         try:
-            self._pub_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._pub_path.with_suffix(".tmp")      # a crash mid-write must not lose the last payload
-            tmp.write_text(json.dumps(to_jsonable(self.published)), encoding="utf-8")
-            os.replace(tmp, self._pub_path)
+            atomic.write_text(self._pub_path, json.dumps(to_jsonable(self.published)))   # a crash keeps the last payload
         except OSError as e:
             log.warning("could not save published payload for %s: %s", self.key, e)
 
@@ -147,10 +142,7 @@ class MarketWorker(threading.Thread):
 
     def _save_last_good(self, r: dict) -> None:
         try:
-            self._good_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._good_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(to_jsonable(r)), encoding="utf-8")
-            os.replace(tmp, self._good_path)
+            atomic.write_text(self._good_path, json.dumps(to_jsonable(r)))
         except OSError as e:
             log.warning("could not save last good result for %s: %s", self.key, e)
 

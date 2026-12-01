@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator, Optional
 
+from . import atomic
 from .models import ChainSnapshot, to_jsonable
 
 
@@ -31,9 +32,7 @@ class SnapshotStore:
         d = self._dir(market, asof)
         stem = asof.strftime("%H%M%S_%f")
         path = d / f"{stem}.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(to_jsonable(summary), separators=(",", ":")), encoding="utf-8")
-        os.replace(tmp, path)          # atomic on the same filesystem
+        atomic.write_text(path, json.dumps(to_jsonable(summary), separators=(",", ":")))
         if raw is not None and self.store_raw:
             (d / f"{stem}.chain.json").write_text(json.dumps(to_jsonable(raw)), encoding="utf-8")
         return path
