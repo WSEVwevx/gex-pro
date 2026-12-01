@@ -130,6 +130,8 @@ def legs_of(text, key, now, ivf):
         if e <= now:
             continue
         strikes.add(k)
+        if (e - now).total_seconds() / 86400 > MAX_DTE + 1e-9:     # max_dte from now, to the second (engine rule)
+            continue
         v = ivf((e - now).total_seconds() / 86400)
         t = (e - now).total_seconds() / YEAR
         for cp, oi in (("C", coi), ("P", poi)):

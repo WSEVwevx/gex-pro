@@ -257,6 +257,8 @@ def legs(raw, sym, now, iv_of):
         if E <= now:
             continue
         strikes.add(k)
+        if (E - now).total_seconds() / 86400 > VM.MAX_DTE + 1e-9:  # max_dte from now, to the second (engine rule)
+            continue
         iv = None if d == today else iv_of(E, k)
         for cp, oi in (("C", coi), ("P", poi)):
             if oi > 0 and iv:

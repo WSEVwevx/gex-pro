@@ -23,10 +23,12 @@ The WebSocket client is the standard library's (RFC 6455, text frames, no extens
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import json
 import logging
 import os
+import shutil
 import socket
 import ssl
 import struct
@@ -49,6 +51,7 @@ EARLY = timedelta(minutes=5)
 ALLOWANCE = 50 * 2 ** 30
 STOP_SHARE = 0.80
 DOWN_AFTER = timedelta(minutes=5)       # no tick this long in the session: the stream counts as down
+KEEP_DAYS = 10                          # saved minutes (below) kept this many days
 FATAL = ("QUOTA_EXCEEDED", "INVALID_KEY", "MISSING_KEY")
 WAIT_LONG = ("LIMIT_REACHED", "TOO_MANY_CONNECTIONS")
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -184,6 +187,8 @@ class LiveStream:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._month_bytes, self._month = 0, None
+        self._saved_at: Optional[datetime] = None
+        self._pruned = None
 
     # ------------------------------------------------------------------ readers (any thread)
     def now(self) -> datetime:
@@ -324,6 +329,7 @@ class LiveStream:
                 self._month_bytes, counted = self._load_month(now) + got - counted, got
                 if self.clock() - last_save >= 60:
                     self._save_month(now)
+                    self.save_minute(now)
                     last_save = self.clock()
                     if self._month_bytes >= STOP_SHARE * ALLOWANCE:
                         self._over_quota(now)
@@ -368,6 +374,30 @@ class LiveStream:
             log.warning("lse stream: %s %s", code, text)
         return None
 
+    def save_minute(self, now: datetime) -> None:
+        """The contracts that traded since the last save, gzipped, in %LOCALAPPDATA%/gexsys/lse/stream/<ET date>/:
+        about 10-15 MB a session (a full copy each minute would be ~230 MB). replay() rebuilds any minute; kept
+        KEEP_DAYS days. Local only: the folder is never in git (LSE data)."""
+        day = now.astimezone(marketcal.NY).date()
+        with self._lock:
+            changed = {s: {k: v for k, v in t.items() if k != "_rx"} for s, t in self._ticks.items()
+                       if self._saved_at is None or t["_rx"] > self._saved_at}
+        self._saved_at = now
+        try:
+            if changed:
+                folder = self.cache / "stream" / f"{day}"
+                folder.mkdir(parents=True, exist_ok=True)
+                with gzip.open(folder / f"{now.astimezone(marketcal.NY):%H%M%S}.json.gz", "wt", encoding="utf-8") as fh:
+                    json.dump({"saved_at": now.isoformat(), "ticks": changed}, fh, separators=(",", ":"))
+            if self._pruned != day:
+                self._pruned = day
+                cut = f"{day - timedelta(days=KEEP_DAYS)}"
+                for old in (self.cache / "stream").glob("*"):
+                    if old.is_dir() and old.name < cut:
+                        shutil.rmtree(old, ignore_errors=True)
+        except OSError as e:
+            log.warning("lse stream: minute not saved (%s)", e)
+
     def _tick(self, msg: dict, now: datetime) -> None:
         sym = msg.get("symbol")
         if not sym:
@@ -385,6 +415,23 @@ class LiveStream:
             cut = now - timedelta(minutes=1)
             while self._recent[0] < cut:
                 self._recent.popleft()
+
+
+def replay(cache: Path, day, until: Optional[datetime] = None) -> dict:
+    """{symbol: newest tick} as the stream held it at `until` (default: the end of the day), rebuilt from the saved
+    minutes of `day` (a date in ET): the raw input of the recount and of a replay. Local only."""
+    out: dict = {}
+    folder = Path(cache) / "stream" / f"{day}"
+    for f in sorted(folder.glob("*.json.gz")):
+        try:
+            with gzip.open(f, "rt", encoding="utf-8") as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if until is not None and datetime.fromisoformat(rec["saved_at"]) > until:
+            break
+        out.update(rec.get("ticks") or {})
+    return out
 
 
 _SHARED: Optional[LiveStream] = None
