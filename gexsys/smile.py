@@ -4,12 +4,18 @@ LSE gives, after each session, one IV per traded contract, computed from that co
 price of that moment (greeks_underlying_price). Each row is a different instant, so rows are never read as one
 snapshot: every row is moved into time-scaled moneyness first.
 
-The math (rules v1, fixed 2026-11-28 before any result was looked at):
+The math (rules v2; v1 fixed 2026-11-28 before any result was looked at, v2 on 2026-12-01, below):
+
+  v2 (2026-12-01): LSE's volume_today is the volume of the day the chain is DOWNLOADED, not of session P: a chain
+  fetched the next day (as every landed chain so far was) reads 0 on every row, so v1 kept no row and the smile was
+  never used (30 Nov chains: 0 usable rows of 14,572 with an IV). A trade inside P (last_trade_at) already proves the
+  contract traded, so v2 drops the volume test, and every kept row weighs 1 (one contract, one vote) wherever v1
+  weighed by volume: the bin medians, MADs and means, the bin weights and the quality RMS. Nothing else changed.
 
   Rows kept, per root and expiry (a row is one contract):
     - IV in [0.03, 3.0]; a strike, an expiry and a last trade inside session P (open to close, marketcal);
     - the expiry after P's close (P's own expiring contracts say nothing about later days);
-    - volume_today >= 1 and greeks_underlying_price S > 0;
+    - greeks_underlying_price S > 0 (v1 also asked volume_today >= 1; dropped in v2, above);
     - out of the money at its own trade: puts with K < F, calls with K >= F (the liquid side; in-the-money IVs are
       noisy, and put-call parity makes the two sides the same vol);
     - the last trade in P's final 60 minutes. If an expiry then has too few bins (below), the whole session is used
@@ -74,7 +80,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
-RULES = 1
+RULES = 2                               # 2 (2026-12-01): no volume test, equal weights (module docstring)
 IV_MIN, IV_MAX = 0.03, 3.0
 LAST_WINDOW = timedelta(minutes=60)
 BIN_SD = 0.10
@@ -122,13 +128,13 @@ def points(rows: list, expiry: datetime, session_open: datetime, session_close: 
     for row in rows:
         try:
             k, iv, s = float(row.get("strike")), float(row.get("iv")), float(row.get("greeks_underlying_price"))
-            vol = float(row.get("volume_today") or 0)
+            vol = 1.0                                  # rules v2: one contract, one weight (module docstring)
         except (TypeError, ValueError):
             continue
         typ, tt = kind(row), stamp(row.get("last_trade_at"))
         if not (typ and tt and all(map(math.isfinite, (k, iv, s, vol)))):
             continue
-        if not (IV_MIN <= iv <= IV_MAX and k > 0 and s > 0 and vol >= 1 and session_open <= tt <= session_close):
+        if not (IV_MIN <= iv <= IV_MAX and k > 0 and s > 0 and session_open <= tt <= session_close):
             continue
         if expiry <= session_close:
             continue

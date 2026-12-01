@@ -210,9 +210,12 @@ class Faults(unittest.TestCase):
                 bad, without = self.edited(lambda i, r: i % 5 == 0, lambda r, v=bad_iv: dict(r, iv=v))
                 self.assert_filtered(bad, without)
 
-    def test_zero_volume_is_dropped(self):
-        bad, without = self.edited(lambda i, r: i % 4 == 1, lambda r: dict(r, volume_today=0))
-        self.assert_filtered(bad, without)
+    def test_zero_volume_changes_nothing(self):
+        # rules v2: volume_today is the download day's (0 on a chain fetched the next day), so it is not read
+        bad, _ = self.edited(lambda i, r: True, lambda r: dict(r, volume_today=0))
+        got = self.snap(self.serve(bad))
+        self.assertEqual(got.source, "occ+lse")
+        self.assertEqual(self.ivs(got), self.ivs(self.clean))
 
     def test_one_side_of_the_money_missing(self):
         # no calls at all: no expiry has two bins above the money, so no fit, so the curve

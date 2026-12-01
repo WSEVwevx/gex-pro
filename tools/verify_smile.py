@@ -2,7 +2,7 @@
 
 Shares NOTHING with gexsys's math. It reuses tools/verify_math.py (itself independent of gexsys) for OCC parsing, the
 calendar, the VIX-family curve, BSM gamma and the ETF handling, and adds its own smile, written from the rules in the
-gexsys/smile.py docstring (rules v1), not from its code: row filter, time-scaled moneyness, bins with the MAD trim,
+gexsys/smile.py docstring (rules v2: no volume test, every row weighs 1), not from its code: row filter, time-scaled moneyness, bins with the MAD trim,
 the Theil-Sen bad-bin screen, PCHIP (Fritsch-Carlson, scipy's end rule), the term rule, 0DTE left out.
 
 Both sides read the same bytes: the OCC and Yahoo answers through a stub opener, the LSE rows through a stub client,
@@ -85,12 +85,12 @@ def rows_to_points(rows, E, P, r, q, last_hour):
     for row in rows:
         try:
             k, iv = float(row["strike"]), float(row["iv"])
-            s, vol = float(row["greeks_underlying_price"]), float(row.get("volume_today") or 0)
+            s, vol = float(row["greeks_underlying_price"]), 1.0           # rules v2: volume_today is not read
         except (KeyError, TypeError, ValueError):
             continue
         t = utc(row.get("last_trade_at"))
         cp = str(row.get("contract_type") or "").lower()
-        if t is None or cp not in ("call", "put") or not (IV_LO <= iv <= IV_HI) or vol < 1 or s <= 0 or k <= 0:
+        if t is None or cp not in ("call", "put") or not (IV_LO <= iv <= IV_HI) or s <= 0 or k <= 0:
             continue
         if not (o <= t <= c) or E <= c or (last_hour and t < c - LAST_H):
             continue
