@@ -33,6 +33,7 @@ import struct
 import threading
 import time
 import urllib.parse
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -179,7 +180,7 @@ class LiveStream:
         self.reason: Optional[str] = "starting: connects with the first refresh"
         self.stopped_for_day: Optional[object] = None
         self.tier, self.max_subs = None, None
-        self._recent: list = []            # receive times of the last minute's ticks
+        self._recent: deque = deque()      # receive times of the last minute's ticks, oldest first
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._month_bytes, self._month = 0, None
@@ -381,9 +382,9 @@ class LiveStream:
             if old is None or str(t["ts"] or "") >= str(old["ts"] or ""):
                 self._ticks[sym] = t
             self._recent.append(now)
-            if len(self._recent) > 20000 or (self._recent and self._recent[0] < now - timedelta(minutes=1)):
-                cut = now - timedelta(minutes=1)
-                self._recent = [r for r in self._recent if r >= cut]
+            cut = now - timedelta(minutes=1)
+            while self._recent[0] < cut:
+                self._recent.popleft()
 
 
 _SHARED: Optional[LiveStream] = None
