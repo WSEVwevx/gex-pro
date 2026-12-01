@@ -163,7 +163,7 @@ class OccProvider:
     def _get(self, url: str, key: str) -> str:
         """Text from url, from the cache when fetched within CACHE_S; 401/403 -> AuthError, else ProviderUnavailable."""
         f = self.cache / f"{key}.txt" if self.cache else None
-        if f and f.exists() and self.clock() - f.stat().st_mtime < CACHE_S:
+        if f and f.exists() and self.clock() - f.stat().st_mtime < CACHE_S and f.stat().st_mtime >= self._settled_at():
             return f.read_text(encoding="utf-8")
         try:
             with self.opener(urllib.request.Request(url, headers=UA), timeout=30) as r:
@@ -183,6 +183,13 @@ class OccProvider:
             except OSError:
                 pass
         return text
+
+    def _settled_at(self) -> float:
+        """The newest moment the day's data settled (the last close + VOL_SETTLE), as a timestamp. A file cached before
+        it is refetched after it: on 1 Dec the VIX family was cached at 16:01, before its final print, and a build at
+        17:00 took that 16:01 value as the day's close for the next hour."""
+        now = datetime.fromtimestamp(self.clock(), timezone.utc)
+        return (marketcal.last_close(now - VOL_SETTLE) + VOL_SETTLE).timestamp()
 
     def _price(self, sym: str) -> dict:
         """{price, prev, time} from Yahoo's chart meta (gexsys may not import feeds, so it reads the three fields here)."""
@@ -304,8 +311,11 @@ class OccProvider:
             if p != vd:
                 old, new = self._curve_on(source_key, hist, p), self._curve_on(source_key, hist, vd)
                 if not (old and new):
+                    # name the series Yahoo has not posted: VXN for NDX (it posts later than VIX), else the curve's
+                    named = [f"VXN {d:%b %d}" for d in (p, vd) if source_key == "NDX" and d not in hist.get("VXN", {})]
+                    named = named or [f"{n} {d:%b %d}" for d in (p, vd) for n, _ in CURVE if d not in hist.get(n, {})]
                     why.append(f"{und}: the {p:%b %d} smile could not be moved to the {vd:%b %d} vol level "
-                               f"(a VIX-family close is missing)")
+                               f"(Yahoo has no close yet for {', '.join(named) or 'a VIX-family index'})")
                     continue
                 anchor = (lambda t, old=old, new=new: new(t) / old(t))
             out[und] = SM.Surface(fits, r, q, anchor)
