@@ -377,7 +377,13 @@ class TestStaticSite(unittest.TestCase):
             self.assertTrue((out / "data" / "pine-published-NQ.txt").read_text().startswith("GEX1;"))
             build()                                                                     # a fresh run, same state
             d2 = json.loads((out / "data" / "all.json").read_text(encoding="utf-8"))
-            self.assertEqual(d2["workers"][0]["published"]["published_at"], pub["published_at"])  # not re-published
+            pub2 = d2["workers"][0]["published"]
+            # not re-published within the same slot; two builds either side of a :00 / :30 slot rightly publish the
+            # new one (CI failed so at 05:59:41 and 06:00:05 UTC on 2026-11-30)
+            if pub2["slot_et"] == pub["slot_et"]:
+                self.assertEqual(pub2["published_at"], pub["published_at"])
+            else:
+                self.assertGreater(pub2["slot_et"], pub["slot_et"])
             self.assertIsNotNone(d2["workers"][0]["result"]["delta"])                   # history carried over
 
 
