@@ -5,7 +5,9 @@
 #   midday   11:45-12:15 ET   the snapshot nearest 12:00 (archive "midday", within 30 minutes)
 #   close    close+5 to +45   the after-close snapshot (archive "close"); early closes come from marketcal
 #   grade    17:15-18:30 ET   grading and the archive day (gexpro/archive.py waits for 17:15)
-# GitHub's schedule skips runs, so every window gets two or three tries (every 15 minutes); a build is idempotent.
+# GitHub's schedule is not reliable here (30 Nov - 1 Dec 2026: 1 scheduled run of about 70; morning.yml likewise), so,
+# like website.yml, each run starts the next one (the "next" job): it waits until the next slot opens, at most 55
+# minutes, then dispatches this workflow again. The cron stays only to restart the chain if it ever stops.
 name: Cloud
 
 on:
@@ -21,6 +23,7 @@ on:
 permissions:
   contents: write                   # only the track-record and archive branches
   checks: read                      # the gate reads each commit's "tests" result
+  actions: write                    # only to start the next run (the "next" job)
 
 concurrency:
   group: cloud
@@ -127,3 +130,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh cache list -R "${{ github.repository }}" -L 100 --key cloud-state- --sort created_at --order desc --json id -q '.[].id' | tail -n +4 | xargs -r -n1 gh cache delete -R "${{ github.repository }}" || true
+
+  # Start the next run: wait until the next slot opens (at most 55 minutes, so a run never waits past GitHub's limits),
+  # then dispatch this workflow. Slots come from the same gate code; overlapping chains collapse (concurrency above).
+  next:
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Wait for the next slot, then start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wait=$(python3 - <<'PY'
+          from datetime import datetime, timedelta
+          from gexsys import marketcal as mc
+          from gexpro import archive
+          from trackrecord.component import FREEZE_AFTER
+          now = datetime.now(mc.NY); m = timedelta(minutes=1)
+          starts = []
+          for i in range(5):
+              d = now.date() + timedelta(days=i)
+              if not mc.is_trading_day(d):
+                  continue
+              o, c = mc.rth_open_dt(d), mc.rth_close_dt(d)
+              starts += [o - 30 * m, o + FREEZE_AFTER, datetime.combine(d, archive.MIDDAY, mc.NY) - 15 * m, c + 5 * m,
+                         datetime.combine(d, archive.WRITE_AFTER, mc.NY)]
+          starts += [t + 15 * m for t in starts]                    # a second try 15 minutes into each slot
+          nxt = min((t for t in starts if t > now + m), default=now + 55 * m)
+          print(int(min(55 * 60, max(60, (nxt - now).total_seconds() + 30))))
+          PY
+          )
+          echo "next run in ${wait}s"
+          sleep "$wait"
+          gh workflow run cloud.yml --ref main -R "${{ github.repository }}"
