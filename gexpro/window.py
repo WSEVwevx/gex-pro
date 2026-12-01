@@ -1,4 +1,5 @@
-"""GEX PRO as a desktop app: one window, no console, the service stops when the window is closed.
+"""GEX PRO as a desktop app: one window, no console; the service stops when the window is closed, except near the
+session (35 min before the open to 30 after the close), when the 09:30 plan and the live stream need it.
 
     pythonw -m gexpro.window              (the shortcut: python tools/make_shortcut.py)
 
@@ -9,7 +10,7 @@
 
 The window is Microsoft Edge in app mode (its own profile, no tabs or address bar); without Edge, the default browser.
 The page beats /api/heartbeat every 15 s; 3 minutes after the last window closes, and never while a refresh or a
-rebuild is writing, the service stops (gexpro/server.py watch_idle). START.bat still works as before (no idle stop)."""
+rebuild is writing, and outside the session hold, the service stops (gexpro/server.py watch_idle). START.bat still works as before (no idle stop)."""
 from __future__ import annotations
 
 import json

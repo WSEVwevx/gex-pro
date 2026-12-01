@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 import urllib.request
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -109,7 +110,7 @@ class Serve(unittest.TestCase):
         state = {"busy": True}
         comp = type("C", (), {"busy": lambda self: state["busy"], "routes": lambda self: {}})()
         httpd = self.start([comp], b)
-        t = server.watch_idle(httpd, [comp], b, after=10, every=0.02)
+        t = server.watch_idle(httpd, [comp], b, after=10, every=0.02, hold=lambda: False)
         c.t += 11                                         # idle, but busy: keeps serving
         time.sleep(0.15)
         self.assertTrue(t.is_alive())
@@ -121,11 +122,47 @@ class Serve(unittest.TestCase):
         c = Clock()
         b = server.Beats(clock=c)
         httpd = self.start([], b)
-        t = server.watch_idle(httpd, [], b, after=10, every=0.02)
+        t = server.watch_idle(httpd, [], b, after=10, every=0.02, hold=lambda: False)
         self.assertEqual(b.last, 1000.0)                  # the clock started with the watch
         c.t += 11
         t.join(5)
         self.assertFalse(t.is_alive())
+
+
+    def test_no_stop_near_the_session_without_a_window(self):
+        # 1 Dec: the app stopped mid-session 3 minutes after its window closed; the 09:30 freeze and the live stream
+        # need it running from 35 minutes before the open to 30 after the close
+        c = Clock()
+        b = server.Beats(clock=c)
+        hold = {"on": True}
+        httpd = self.start([], b)
+        t = server.watch_idle(httpd, [], b, after=10, every=0.02, hold=lambda: hold["on"])
+        c.t += 11
+        time.sleep(0.15)
+        self.assertTrue(t.is_alive())
+        hold["on"] = False                                # the session is over: the idle stop applies again
+        t.join(5)
+        self.assertFalse(t.is_alive())
+
+
+class Hold(unittest.TestCase):
+    def at(self, y, m, d, hh, mm):
+        from gexsys import marketcal
+        return server.in_session_hold(datetime(y, m, d, hh, mm, tzinfo=marketcal.NY))
+
+    def test_the_hold_window(self):
+        self.assertEqual([self.at(2026, 12, 2, h, m) for h, m in ((8, 54), (8, 55), (12, 0), (16, 30), (16, 31))],
+                         [False, True, True, True, False])
+
+    def test_an_early_close_and_a_holiday(self):
+        self.assertTrue(self.at(2026, 11, 27, 13, 30))    # 13:00 close + 30
+        self.assertFalse(self.at(2026, 11, 27, 13, 31))
+        self.assertFalse(self.at(2026, 11, 26, 12, 0))    # Thanksgiving
+        self.assertFalse(self.at(2026, 11, 28, 12, 0))    # Saturday
+
+    def test_summer_is_the_same_et_window(self):
+        self.assertTrue(self.at(2026, 7, 6, 8, 55))
+        self.assertFalse(self.at(2026, 7, 6, 8, 54))
 
 
 class FakeOther(BaseHTTPRequestHandler):

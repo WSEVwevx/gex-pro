@@ -7,8 +7,10 @@ import re
 import socket
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable, Optional
 from urllib.parse import parse_qs, urlparse
 
 log = logging.getLogger("gexpro.server")
@@ -60,6 +62,21 @@ class Beats:
 
 
 IDLE_EXIT = 180.0       # a minimised window's timers may run only once a minute (browser throttling)
+HOLD_BEFORE, HOLD_AFTER = 35 * 60, 30 * 60    # seconds before the open / after the close the service stays up
+
+
+def in_session_hold(now: Optional[datetime] = None) -> bool:
+    """True from 35 minutes before the open to 30 minutes after the close of a trading day (marketcal: holidays, early
+    closes, DST). The service then keeps running with no window: the 09:30 plan freeze, the live stream and its minute
+    saves all need it. Found 1 Dec: the app stopped at 13:30 and again after 16:01, 3 minutes after its window was
+    closed or put to sleep by the browser, and logged it only at INFO, below the log level."""
+    from gexsys import marketcal
+    now = now or datetime.now(timezone.utc)
+    d = now.astimezone(marketcal.NY).date()
+    if not marketcal.is_trading_day(d):
+        return False
+    o, c = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
+    return o - timedelta(seconds=HOLD_BEFORE) <= now <= c + timedelta(seconds=HOLD_AFTER)
 
 
 def busy(components) -> bool:
@@ -141,16 +158,17 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
         super().server_bind()
 
 
-def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every: float = 5.0) -> threading.Thread:
-    """Stops the server once the last window has gone (no heartbeat for `after` s) and nothing is mid-write.
-    The clock starts now, so a window that never opens also ends the service."""
+def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every: float = 5.0,
+               hold: Callable[[], bool] = in_session_hold) -> threading.Thread:
+    """Stops the server once the last window has gone (no heartbeat for `after` s), nothing is mid-write, and the
+    market is not near its session (`hold`). The clock starts now, so a window that never opens also ends it."""
     beats.beat()
 
     def loop():
         while True:
             time.sleep(every)
-            if beats.idle(after) and not busy(components):
-                log.info("no window for %.0f s: stopping", after)
+            if beats.idle(after) and not busy(components) and not hold():
+                log.warning("no window for %.0f s and outside the session: stopping", after)   # visible in the log
                 httpd.shutdown()
                 return
     t = threading.Thread(target=loop, daemon=True, name="idle-exit")
