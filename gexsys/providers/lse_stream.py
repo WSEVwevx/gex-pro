@@ -236,6 +236,7 @@ class LiveStream:
                 self.reason = lse.why_not_here()
                 return self
             self._stop.clear()
+            self.reseed(self.now())
             self._thread = threading.Thread(target=self.run, name="lse-stream", daemon=True)
             self._thread.start()
         return self
@@ -374,6 +375,39 @@ class LiveStream:
                 return 300.0
             log.warning("lse stream: %s %s", code, text)
         return None
+
+    def reseed(self, now: datetime) -> int:
+        """Load today's saved minutes back into memory when the app starts mid-session. LSE resends no earlier trades
+        (a chain has no backlog), so without this a restart at 11:00 would lose the morning's trades for the live smile.
+        Each tick keeps the time it was saved as its receive time, so the stream does not look live before a real tick
+        arrives. Returns the contracts loaded."""
+        day = now.astimezone(marketcal.NY).date()
+        loaded: dict = {}
+        last = None
+        for f in sorted((self.cache / "stream" / f"{day}").glob("*.json.gz")):
+            try:
+                with gzip.open(f, "rt", encoding="utf-8") as fh:
+                    rec = json.load(fh)
+                at = datetime.fromisoformat(rec["saved_at"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if at > now:
+                break
+            for sym, t in (rec.get("ticks") or {}).items():
+                loaded[sym] = dict(t, _rx=at)
+            last = at
+        if not loaded:
+            return 0
+        with self._lock:
+            if self._day != day:
+                self._ticks, self._day = {}, day
+            for sym, t in loaded.items():
+                old = self._ticks.get(sym)
+                if old is None or str(t.get("ts") or "") > str(old.get("ts") or ""):
+                    self._ticks[sym] = t
+        self._saved_at = max(self._saved_at or last, last)   # the next minute saves only what is new
+        log.info("lse stream: %d contracts reloaded from today's saved minutes", len(loaded))
+        return len(loaded)
 
     def save_minute(self, now: datetime) -> None:
         """The contracts that traded since the last save, gzipped, in %LOCALAPPDATA%/gexsys/lse/stream/<ET date>/:
