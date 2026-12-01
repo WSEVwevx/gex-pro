@@ -147,7 +147,7 @@ Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, 
 | `.github/workflows/website.yml` | the hosted build: each run starts the next while futures trade (about every 3-6 min), the cron restarts the chain, hourly otherwise; `-f lane=<n>` for a fresh lane |
 | `.github/workflows/watchdog.yml` | every 15 min: restarts the website build if it stalled (`tools/watchdog.py`) |
 | `.github/workflows/cloud.yml` | GitHub as the database after the site stops (A4): five builds a trading day (open, freeze, midday, close, grade) picked by marketcal; pushes nothing until the repository variable `CLOUD_WRITES=1` (the overlap) |
-| `.github/workflows/morning.yml` | 09:05-14:35 UTC on weekdays: `gexpro rawsave` |
+| (morning.yml, removed 1 Dec 2026) | the morning save runs in every `cloud.yml` run instead (`gexpro rawsave`) |
 | `.github/workflows/probe.yml` | Sundays 23:00 UTC: does every source answer from GitHub (`tools/probe_sources.py`) |
 | `.github/scripts/tested_commit.py` | the newest commit whose tests passed, the only one the website builds |
 
