@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import shutil
+import threading
 import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -124,6 +125,8 @@ class GexComponent:
         """A refresh is running (it may be writing a snapshot): the window's idle stop waits for it."""
         return any(getattr(w, "stepping", False) for w in self.workers.values())
 
+    HEAT_FIRST_S, HEAT_EVERY_S = 120, 1800
+
     def start(self) -> None:
         if not self.workers:
             for c in self.configs:
@@ -133,8 +136,25 @@ class GexComponent:
                 self.workers[w.key] = w
         for w in self.workers.values():
             w.start()
+        # the Heatmap's sources (futures candles, the hosted copy) are fetched when the page opens; keep their Data
+        # health rows current without it, as the hosted build does every run: 2 minutes after start, then every 30
+        self._heat_stop = threading.Event()
+        threading.Thread(target=self._keep_heat, name="heatmap-refresh", daemon=True).start()
+
+    def _keep_heat(self) -> None:
+        wait = self.HEAT_FIRST_S
+        while not self._heat_stop.wait(wait):
+            wait = self.HEAT_EVERY_S
+            for w in list(self.workers.values()):
+                if getattr(w, "result", None):
+                    try:
+                        self.heat.get(w, "5m")
+                    except Exception:                     # noqa: BLE001 - the row shows the failure
+                        log.exception("heatmap refresh %s failed", w.key)
 
     def stop(self) -> None:
+        if getattr(self, "_heat_stop", None):
+            self._heat_stop.set()
         for w in self.workers.values():
             w.stop()
 

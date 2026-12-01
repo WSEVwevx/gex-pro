@@ -257,6 +257,8 @@ class CatchUpComponent:
         st = self.state
         last = st["built"][-1] if st["built"] else None
         missed = sorted(st["missed"].items())
+        week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
+        recent = [(k, v) for k, v in missed if k[:10] >= week_ago]
         detail = [f"last morning rebuilt: {last['session']} {last['market']} (built {last['built_at'][:16]} UTC)"
                   if last else "no morning rebuilt yet"]
         if missed:
@@ -265,5 +267,7 @@ class CatchUpComponent:
         return [{"name": "Morning catch-up (raw branch)", "provider": "GitHub: the raw branch (git fetch, no key)",
                  "pages": ["Track record"],
                  "last_ok": st["last_run"] if not st["fetch_error"] else None,
-                 "error": st["fetch_error"], "detail": "; ".join(detail),
-                 "note": "rebuilds a morning this PC slept through from GitHub's save before the open"}]
+                 "error": st["fetch_error"], "detail": "rebuilds a morning this PC slept through from GitHub's save before "
+                 "the open. " + "; ".join(detail),
+                 "note": (f"GitHub's morning save is missing for {', '.join(k for k, _ in recent)}: a morning this PC "
+                          f"slept through on those days cannot be rebuilt") if recent else None}]

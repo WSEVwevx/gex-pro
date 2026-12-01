@@ -10,6 +10,7 @@ Same shape as every GEX PRO component (see gexpro/components.py):
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 from datetime import date
@@ -21,6 +22,8 @@ from .quotes import Quotes
 from .drivers import Drivers
 from .positioning import Positioning
 from .truthsocial import Posts
+
+log = logging.getLogger(__name__)
 
 
 def _state_dir() -> Path:
@@ -138,12 +141,27 @@ class FeedsComponent:
         c = self.screener.charts((q.get("symbol") or [""])[0].upper())
         return (200, c) if c else (404, {"error": "not a stock on the screener"})
 
+    POS_FIRST_S, POS_EVERY_S = 60, 3600
+
     def start(self) -> None:
         # the first Screener load fetches weights, earnings and 3-month volumes (~30 s): do it now, not on first open
         threading.Thread(target=self.screener.get, name="drivers-warmup", daemon=True).start()
 
+        self._stop = threading.Event()
+
+        def keep_fresh():                  # the Bias page's CFTC report; get() fetches only past its own 6 h cache
+            while not self._stop.wait(self.POS_FIRST_S if first[0] else self.POS_EVERY_S):
+                first[0] = False
+                try:
+                    self.positioning.get()
+                except Exception:          # noqa: BLE001 - the row shows the last good copy and its age
+                    log.exception("positioning refresh failed")
+        first = [True]
+        threading.Thread(target=keep_fresh, name="positioning-refresh", daemon=True).start()
+
     def stop(self) -> None:
-        pass
+        if getattr(self, "_stop", None):
+            self._stop.set()
 
     def build_static(self, data: Path, state: Path) -> dict:
         cal = self._calendar = self._calendar or Calendar(cache_path=state / "ff_calendar.json")
