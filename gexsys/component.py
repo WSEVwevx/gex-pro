@@ -243,7 +243,11 @@ class GexComponent:
         if getattr(self, "_lse", None) is None:
             self._lse = lse.LseClient()
         used = os.environ.get("GEX_LSE") == "1"           # START.bat: the OCC chain takes its smile from it
-        return [self._lse.health_row(pages=["Levels", "Live table", "Heatmap"] if used else [])]
+        rows = [self._lse.health_row(pages=["Levels", "Live table", "Heatmap"] if used else [])]
+        if used:                                          # the live stream (gexsys/providers/lse_stream.py)
+            from .providers import lse_stream
+            rows.append(lse_stream.shared().health_row())
+        return rows
 
     def _worker(self, q) -> Optional[MarketWorker]:
         if q.get("key"):

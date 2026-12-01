@@ -149,7 +149,7 @@ class OccProvider:
     label = "OCC"
 
     def __init__(self, cache_dir: Optional[str] = None, opener: Callable = urllib.request.urlopen,
-                 clock: Callable[[], float] = time.time, lse=None):
+                 clock: Callable[[], float] = time.time, lse=None, stream=None):
         self.cache = Path(cache_dir) if cache_dir else None
         self.opener, self.clock = opener, clock
         self.vol_date: Optional[date] = None
@@ -157,6 +157,8 @@ class OccProvider:
         if lse is not None:
             self.label = "OCCLSE"           # its own snapshot folder: studies and grades always tell the two apart
         self.smile_info: dict = {}
+        self.stream = stream                # gexsys.providers.lse_stream.LiveStream, local only: today's live smiles
+        self.live_info: dict = {}
 
     def _get(self, url: str, key: str) -> str:
         """Text from url, from the cache when fetched within CACHE_S; 401/403 -> AuthError, else ProviderUnavailable."""
@@ -326,6 +328,46 @@ class OccProvider:
             warns.append(("smile: " if source_key in out else "smile unavailable, the VIX-family curve is used: ") + "; ".join(why))
         return out, warns
 
+    @staticmethod
+    def _live_ivs(ls, base, curve: Callable, s0: float, now: datetime, today: date) -> Callable:
+        """ivs(expiry, strike) from today's live smile (gexsys/livevol.py, step 5); with no yesterday's smile either,
+        a later expiry the live fits cannot reach takes the VIX-family curve, as without LSE."""
+        def ivs(exp, k):
+            v = ls.iv(exp, k, s0, now, base)
+            if v is None and base is None and exp.astimezone(marketcal.NY).date() != today:
+                v = curve(exp)
+            return v
+        return ivs
+
+    def _live(self, source_key: str, etf: str, now: datetime, curve: Callable) -> tuple[dict, list]:
+        """({underlying: livevol.LiveSmile}, warnings) from LSE's stream; empty when it is not live (no trade within
+        5 minutes, or outside the session), and then yesterday's smile is used as before."""
+        from .. import livevol as LV
+        from .lse import CREDIT
+        ticks, st = self.stream.start().latest()
+        self.live_info = {"state": {k: v.isoformat() if isinstance(v, datetime) else v for k, v in st.items()}}
+        w = self.stream.window(now)
+        in_session = bool(w and w[0] + timedelta(minutes=5) <= now <= w[1] - timedelta(minutes=5))
+        if not st["live"]:
+            return {}, ([f"vol: LSE stream down ({st['reason']}); yesterday's smile is used"] if in_session else [])
+        out = {}
+        for und in (source_key, etf):
+            roots = [r for r, u in LV.ROOT_UNDERLYING.items() if u == und]
+            ls = LV.build(ticks, roots, now, risk_free_rate(), dividend_yield(und), curve)
+            if ls.fits or ls.atm:
+                out[und] = ls
+                self.live_info[und] = ls.info()
+        main = out.get(source_key)
+        if not main:
+            return {}, [f"vol: LSE stream live but too few {source_key} trades today for a smile; yesterday's smile is used"]
+        today = now.astimezone(marketcal.NY).date()
+        zero = any(e.astimezone(marketcal.NY).date() == today for e in main.fits)
+        newest = main.newest_tick.astimezone(marketcal.NY)
+        gap = (f"; LSE's IVs vs our own from the trade prices: median gap {main.gap_median_pts:.2f} vol pts "
+               f"over {main.checked} trades, {main.dropped_gap} dropped over 5") if main.gap_median_pts is not None else ""
+        return out, [f"vol: {CREDIT}, live trades, newest {newest:%H:%M:%S} ET; 0DTE {'in' if zero else 'out (no 0DTE smile yet)'}; "
+                     f"{main.contracts} {source_key} contracts traded today, {len(main.fits)} expiries fitted today{gap}"]
+
     def fetch_snapshot(self, source_key: str, max_dte: float = 45, include_0dte: bool = True) -> ChainSnapshot:
         if source_key not in ("NDX", "SPX"):
             raise ProviderError(f"the OCC chain covers NDX and SPX, not {source_key}")
@@ -356,7 +398,10 @@ class OccProvider:
         etf = ETF_FOR[source_key]
         sm, sm_warn = self._smiles(source_key, etf, spot, now, vd, curve, hist, max_dte) if self.lse is not None else ({}, [])
         today = now.astimezone(marketcal.NY).date()
-        if source_key in sm:
+        live, live_warn = self._live(source_key, etf, now, curve) if self.stream is not None else ({}, [])
+        if source_key in live:
+            ivs = self._live_ivs(live[source_key], sm.get(source_key), curve, spot, now, today)
+        elif source_key in sm:
             # 0DTE: no IV, so the engine leaves it out (one-day vol is not yesterday's two-day vol; gexsys/smile.py)
             ivs = lambda exp, k: None if exp.astimezone(marketcal.NY).date() == today else sm[source_key].iv(exp, k, spot, now)
         contracts = self._contracts(source_key, source_key, src.multiplier, ivs, now, max_dte, include_0dte)
@@ -366,6 +411,10 @@ class OccProvider:
                      f"{self.smile_info.get('session', '')} session's smile"] if source_key in sm else
                     [f"estimate: OCC open interest (end of day) with one implied vol per expiry "
                      f"from the {vd:%b %d} VIX-family closes{' scaled by VXN' if source_key == 'NDX' else ''} (no skew)"]) + sm_warn
+        if source_key in live:
+            warnings = live_warn + [w.replace("; 0DTE left out (no validated one-day smile)", "") for w in warnings]
+        else:
+            warnings += live_warn
         late = [f"{n} ({d:%b %d})" for n, (d, _) in closes.items() if d != vd]
         if late:
             warnings.append(f"occ: no {vd:%b %d} close yet for {', '.join(late)}: the session before is used")
@@ -381,8 +430,10 @@ class OccProvider:
             if not lo <= r <= hi:
                 raise ProviderUnavailable(f"price ratio {r:.2f} outside {lo:g}-{hi:g}")
             eivs = ivs
-            if source_key in sm:
-                es = sm.get(etf, sm[source_key])             # QQQ / SPY's own smile, else the index's at the same x
+            es = sm.get(etf, sm.get(source_key))             # QQQ / SPY's own smile, else the index's at the same x
+            if etf in live or source_key in live:
+                eivs = self._live_ivs(live.get(etf) or live[source_key], es, curve, eq["price"], now, today)
+            elif source_key in sm:
                 eivs = lambda exp, k: None if exp.astimezone(marketcal.NY).date() == today else es.iv(exp, k, eq["price"], now)
             ec = self._contracts(etf, etf, 100, eivs, now, max_dte, include_0dte)
             contracts = contracts + merge_etf(contracts, ec, r, source_key, src.multiplier, etf_spot=eq["price"],
