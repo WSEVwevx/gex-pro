@@ -316,6 +316,39 @@ class Saved(unittest.TestCase):
             self.assertNotIn("_rx", end["SPXW261201P07400000"])
             self.assertNotIn(KEY, "".join(gzip.open(f, "rt").read() for f in files))
 
+    def test_a_restart_mid_session_reloads_the_morning(self):
+        # LSE resends no earlier trades: without the reload, an app restarted at 14:32 would lose every trade before it
+        with tempfile.TemporaryDirectory() as tmp:
+            s, _, _ = stream(tmp)
+            a = IN
+            self.feed(s, a, tick(sym="SPXW261201C07410000", price=3.0), tick(sym="SPXW261201P07400000", price=2.0))
+            s.save_minute(a)
+            later = IN + timedelta(minutes=2)
+            fresh, _, _ = stream(tmp, at=later)                       # a new process: empty memory
+            self.assertEqual(fresh.reseed(later), 2)
+            ticks, state = fresh.latest()
+            self.assertEqual(sorted((k, v["price"]) for k, v in ticks.items()),
+                             [("SPXW261201C07410000", 3.0), ("SPXW261201P07400000", 2.0)])
+            self.assertFalse(state["live"])                            # not live until a real tick arrives
+            self.assertEqual(state["newest"], a)                       # the time it was saved, not now
+            self.feed(fresh, later, tick(sym="SPXW261201C07410000", ts="2026-12-01T19:31:50+00:00", price=3.4))
+            fresh.save_minute(later)
+            files = sorted((Path(tmp) / "stream" / "2026-12-01").glob("*.json.gz"))
+            import gzip
+            with gzip.open(files[-1], "rt", encoding="utf-8") as fh:
+                self.assertEqual(list(json.load(fh)["ticks"]), ["SPXW261201C07410000"])   # only the new trade
+            self.assertEqual(LS.replay(Path(tmp), date(2026, 12, 1))["SPXW261201C07410000"]["price"], 3.4)
+
+    def test_reseed_ignores_other_days_and_later_minutes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s, _, _ = stream(tmp)
+            s._tick(tick(), IN)
+            s.save_minute(IN)
+            fresh, _, _ = stream(tmp, at=IN - timedelta(minutes=5))
+            self.assertEqual(fresh.reseed(IN - timedelta(minutes=5)), 0)   # saved after "now": never read ahead
+            nextday, _, _ = stream(tmp, at=IN + timedelta(days=1))
+            self.assertEqual(nextday.reseed(IN + timedelta(days=1)), 0)
+
     def test_old_days_are_pruned(self):
         with tempfile.TemporaryDirectory() as tmp:
             for d in ("2026-11-20", "2026-11-21", "2026-11-25"):
