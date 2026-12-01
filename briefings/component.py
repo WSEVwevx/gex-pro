@@ -64,9 +64,10 @@ class BriefingsComponent:
 
     def _save(self, sid: str, b: dict) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = self._path(sid).with_suffix(".tmp")
+        path = self._path(sid)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")   # one per writer (gexsys/atomic.py)
         tmp.write_text(json.dumps(b), encoding="utf-8")
-        tmp.replace(self._path(sid))
+        tmp.replace(path)
         for old in sorted(f for f in self.dir.glob("*.json") if not f.stem.endswith("-weekly"))[:-KEEP]:
             old.unlink(missing_ok=True)
 

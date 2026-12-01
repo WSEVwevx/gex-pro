@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import time
 import urllib.error
 import urllib.parse
@@ -43,7 +42,7 @@ from pathlib import Path
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo
 
-from .. import marketcal
+from .. import atomic, marketcal
 from .. import smile as SM
 from ..mapping import SOURCES
 from ..models import ChainSnapshot, OptionContract, OptionType, Quality
@@ -176,10 +175,7 @@ class OccProvider:
             raise ProviderUnavailable(f"{url.split('/')[2]}: {e}") from e
         if f:
             try:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                tmp = f.with_suffix(".tmp")
-                tmp.write_text(text, encoding="utf-8")
-                os.replace(tmp, f)
+                atomic.write_text(f, text)       # NQ and ES fetch the same VIX-family files at once
             except OSError:
                 pass
         return text

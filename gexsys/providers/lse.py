@@ -26,7 +26,6 @@ Rules (rework workstream 3, CLAUDE.md "LSE data local only"):
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import os
@@ -41,6 +40,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import marketcal
+from .. import atomic
 from .base import AuthError, ProviderError, ProviderUnavailable, RateLimitError
 
 log = logging.getLogger(__name__)
@@ -119,23 +119,9 @@ def session_of(stamp: Optional[str]) -> Optional[date]:
 _COUNT_LOCK = threading.Lock()                  # one read-add-write of the day count at a time in this process
 
 
-def _atomic_write(path: Path, data: dict, tries: int = 5) -> None:
-    """Write via a temporary file of this process and thread only, then replace. Windows refuses a replace while
-    another thread or a reader (antivirus, OneDrive) holds the target for a moment: retry briefly. Found 1 Dec: the
-    NQ and ES builds shared one ".tmp" name, and the second write failed the whole ES chain."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-    for i in range(tries):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if i == tries - 1:
-                with contextlib.suppress(OSError):
-                    tmp.unlink()
-                raise
-            time.sleep(0.05 * (i + 1))
+def _atomic_write(path: Path, data: dict) -> None:
+    """gexsys.atomic: a temporary file per process and thread, and a retried replace (the 1 Dec ES failure)."""
+    atomic.write_text(path, json.dumps(data, separators=(",", ":")))
 
 
 class Limiter:

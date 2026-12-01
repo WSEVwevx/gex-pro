@@ -51,6 +51,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/session.py` | session context: what changed today, levels at the open, reactions |
 | `gexsys/smile.py` | per-strike IV smiles from the previous session (LSE), local only |
 | `gexsys/livevol.py` | today's smiles from the live stream (0DTE included), with a cross-check of LSE's IVs against the trade prices; local only |
+| `gexsys/atomic.py` | whole-or-nothing file writes, one temporary file per writer (the 1 Dec ES failure) |
 | `gexsys/storage.py` | snapshot storage, one JSON per calculation (`%LOCALAPPDATA%/gexsys/snapshots/{M}-{SOURCE}`) |
 | `gexsys/timeline.py` | the Bias replay: levels minute by minute, no hindsight |
 

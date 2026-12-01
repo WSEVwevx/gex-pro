@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from gexsys import atomic
 from gexsys.providers import lse
 
 
@@ -34,8 +35,8 @@ class Counter(unittest.TestCase):
     def test_a_locked_count_file_never_fails_the_call(self):
         with tempfile.TemporaryDirectory() as tmp:
             lim = lse.Limiter(per_minute=100, per_day=3, folder=Path(tmp), clock=lambda: 1_764_600_000.0)
-            with mock.patch.object(lse.os, "replace", side_effect=PermissionError("held by another process")), \
-                    mock.patch.object(lse.time, "sleep"), self.assertLogs("gexsys.providers.lse", "WARNING"):
+            with mock.patch.object(atomic.os, "replace", side_effect=PermissionError("held by another process")), \
+                    mock.patch.object(atomic.time, "sleep"), self.assertLogs("gexsys.providers.lse", "WARNING"):
                 lim.take()
                 lim.take()
                 lim.take()                                    # counted in memory although the file could not be saved

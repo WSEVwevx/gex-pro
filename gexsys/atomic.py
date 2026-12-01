@@ -1,0 +1,55 @@
+"""Whole-or-nothing file writes, safe when two threads or processes write at once (defect 20, notes 1 Dec 2026).
+
+Every writer gets its own temporary file (process id and thread id in the name), then replaces the target. A fixed
+"name.tmp" is shared by two writers of the same file, and also by "x.json" and "x.txt" when the suffix is replaced: on
+1 Dec the NQ and ES builds collided on the LSE call counter's ".tmp" and Windows failed the whole ES chain. Windows
+also refuses a replace for a moment while another reader (antivirus, OneDrive, a second thread) holds the target, so
+the replace is retried briefly. Errors are raised as OSError, as before, for each caller to handle as it already did.
+"""
+from __future__ import annotations
+
+import contextlib
+import gzip
+import os
+import threading
+import time
+from pathlib import Path
+
+
+def _tmp(path: Path) -> Path:
+    return path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+
+
+def _replace(tmp: Path, path: Path, tries: int = 5) -> None:
+    for i in range(tries):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                with contextlib.suppress(OSError):
+                    tmp.unlink()
+                raise
+            time.sleep(0.05 * (i + 1))
+
+
+def write_bytes(path: Path, data: bytes) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _tmp(path)
+    try:
+        tmp.write_bytes(data)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
+    _replace(tmp, path)
+
+
+def write_text(path: Path, text: str) -> None:
+    write_bytes(path, text.encode("utf-8"))
+
+
+def write_gzip_text(path: Path, text: str) -> None:
+    """A .gz file that is either whole or absent: a reader never meets a cut-off archive."""
+    write_bytes(path, gzip.compress(text.encode("utf-8")))

@@ -40,7 +40,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import marketcal
+from .. import atomic, marketcal
 from . import lse
 
 log = logging.getLogger(__name__)
@@ -301,7 +301,8 @@ class LiveStream:
     def _save_month(self, now: datetime) -> None:
         try:
             self.cache.mkdir(parents=True, exist_ok=True)
-            _month_file(self.cache, now).write_text(json.dumps({"bytes": self._month_bytes}), encoding="utf-8")
+            # whole or not at all: a cut-off file read back as 0 bytes would undercount the 80% guard
+            atomic.write_text(_month_file(self.cache, now), json.dumps({"bytes": self._month_bytes}))
         except OSError as e:
             log.warning("lse stream: byte count not saved (%s)", e)
 
@@ -387,8 +388,9 @@ class LiveStream:
             if changed:
                 folder = self.cache / "stream" / f"{day}"
                 folder.mkdir(parents=True, exist_ok=True)
-                with gzip.open(folder / f"{now.astimezone(marketcal.NY):%H%M%S}.json.gz", "wt", encoding="utf-8") as fh:
-                    json.dump({"saved_at": now.isoformat(), "ticks": changed}, fh, separators=(",", ":"))
+                # whole or absent: minutes are deltas, so a cut-off file would lose its trades for the recount
+                atomic.write_gzip_text(folder / f"{now.astimezone(marketcal.NY):%H%M%S}.json.gz",
+                                       json.dumps({"saved_at": now.isoformat(), "ticks": changed}, separators=(",", ":")))
             if self._pruned != day:
                 self._pruned = day
                 cut = f"{day - timedelta(days=KEEP_DAYS)}"
