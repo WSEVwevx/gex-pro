@@ -10,8 +10,10 @@ What (the URLs gexsys/providers/occ.py fetches, byte for byte, nothing parsed or
   price_{NDX|SPX|QQQ|SPY}          Yahoo chart meta (price, previous close)
 Free and keyless; no LSE call and no LSE value here, ever (its licence: no LSE data on GitHub).
 
-When: GitHub runs it every 30 minutes on weekday mornings; it saves only on trading days, from 05:00 ET until the open
-(gexsys/marketcal.py: holidays, DST), and does nothing at any other time.
+When: every run of GitHub's cloud.yml chain calls it (the chain wakes at 05:00 and 07:15 ET for it, then the open
+slot's 09:00 and 09:15 runs); it saves only on trading days, from 05:00 ET until the open (gexsys/marketcal.py:
+holidays, DST), and does nothing at any other time. morning.yml did this on a cron until 1 Dec 2026; GitHub ran 1 of
+its 24 slots in two days.
 
 Where: the repository's `raw` branch, days/YYYY-MM-DD/HHMMSSZ/ (the UTC fetch time): one {name}.txt per input and a
 manifest.json (fetch time, URL, HTTP status, size, SHA-256 of every file). Timestamped by git and append-only, as

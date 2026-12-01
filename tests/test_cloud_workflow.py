@@ -66,6 +66,14 @@ class Chain(unittest.TestCase):
         self.assertEqual(wait_at("2026-11-30T09:10"), 5 * 60 + 30)       # its retry at 09:15
         self.assertEqual(wait_at("2026-11-30T16:10"), 10 * 60 + 30)      # the close retry at 16:20
 
+    def test_it_wakes_for_the_morning_save(self):
+        # morning.yml's cron hardly ran, so the chain wakes inside rawsave's window (05:00 ET to the open) itself
+        self.assertEqual(wait_at("2026-11-30T04:30"), 30 * 60 + 30)      # 05:00, the window opens
+        self.assertEqual(wait_at("2026-11-30T05:10"), 5 * 60 + 30)       # its retry at 05:15
+        self.assertEqual(wait_at("2026-11-30T07:00"), 15 * 60 + 30)      # 07:15, halfway to the open
+        self.assertEqual(wait_at("2026-07-06T04:30"), 30 * 60 + 30)      # the same ET times in summer
+        self.assertEqual(wait_at("2026-11-26T04:30"), 55 * 60)           # not on a holiday
+
     def test_an_early_close_moves_the_wake(self):
         self.assertEqual(wait_at("2026-11-27T13:00"), 5 * 60 + 30)       # 13:00 close: slot at 13:05
 
@@ -76,12 +84,23 @@ class Chain(unittest.TestCase):
     def test_its_times_come_from_their_owners(self):
         src = py_block(2)
         for name in ("mc.rth_open_dt", "mc.rth_close_dt", "mc.is_trading_day", "archive.MIDDAY", "archive.WRITE_AFTER",
-                     "FREEZE_AFTER"):
+                     "FREEZE_AFTER", "rawsave.WINDOW"):
             self.assertIn(name, src)
         self.assertFalse(re.search(r"time\(\d", src))
 
 
 class Workflow(unittest.TestCase):
+    def test_every_run_makes_the_morning_save_without_lse(self):
+        step = YML[YML.index("- name: Morning save"):YML.index("# Is a slot due?")]
+        self.assertIn("python -m gexpro --log-level WARNING rawsave", step)
+        self.assertIn('GEX_NO_LSE: "1"', step)
+        self.assertIn("continue-on-error: true", step)                    # never stops the slot's build
+        self.assertNotIn("if:", step)                                      # every run: rawsave picks its own window
+        self.assertLess(YML.index("- name: Morning save"), YML.index("- name: Which slot is due"))
+
+    def test_morning_yml_is_gone(self):
+        self.assertFalse((ROOT / ".github" / "workflows" / "morning.yml").exists())
+
     def test_nothing_is_pushed_during_the_overlap(self):
         self.assertEqual(YML.count("git push"), 1)
         push = YML.index("git push")

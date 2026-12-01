@@ -5,6 +5,10 @@
 #   midday   11:45-12:15 ET   the snapshot nearest 12:00 (archive "midday", within 30 minutes)
 #   close    close+5 to +45   the after-close snapshot (archive "close"); early closes come from marketcal
 #   grade    17:15-18:30 ET   grading and the archive day (gexpro/archive.py waits for 17:15)
+# Every run, slot or not, also makes the morning save (gexpro/rawsave.py, the `raw` branch): it saves only from 05:00 ET
+# to the open on trading days and does nothing at other times. The chain wakes at 05:00 and 07:15 ET for it (with the
+# usual retry 15 minutes later), plus the open slot's runs at 09:00 and 09:15. This replaces morning.yml, whose cron
+# GitHub almost never ran (1 of 24 slots on 30 Nov - 1 Dec 2026, at 22:20Z, after its window).
 # GitHub's schedule is not reliable here (30 Nov - 1 Dec 2026: 1 scheduled run of about 70; morning.yml likewise), so,
 # like website.yml, each run starts the next one (the "next" job): it waits until the next slot opens, at most 55
 # minutes, then dispatches this workflow again. The cron stays only to restart the chain if it ever stops.
@@ -21,7 +25,7 @@ on:
         default: "0"
 
 permissions:
-  contents: write                   # only the track-record and archive branches
+  contents: write                   # only the track-record, archive and raw branches
   checks: read                      # the gate reads each commit's "tests" result
   actions: write                    # only to start the next run (the "next" job)
 
@@ -41,6 +45,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
+      # The morning save. Not behind CLOUD_WRITES: it replaces morning.yml, which already wrote to `raw` (append-only,
+      # one new folder per save). Free data only, no LSE. A failure is shown but never stops the slot's build.
+      - name: Morning save (raw inputs, 05:00 ET to the open only)
+        continue-on-error: true
+        env:
+          GEX_NO_LSE: "1"
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m gexpro --log-level WARNING rawsave
       # Is a slot due? Times only from marketcal and the modules that own them (archive.MIDDAY, FREEZE_AFTER).
       - name: Which slot is due
         id: due
@@ -153,6 +167,7 @@ jobs:
           from gexsys import marketcal as mc
           from gexpro import archive
           from trackrecord.component import FREEZE_AFTER
+          from gexpro import rawsave
           now = datetime.now(mc.NY); m = timedelta(minutes=1)
           starts = []
           for i in range(5):
@@ -161,7 +176,8 @@ jobs:
                   continue
               o, c = mc.rth_open_dt(d), mc.rth_close_dt(d)
               starts += [o - 30 * m, o + FREEZE_AFTER, datetime.combine(d, archive.MIDDAY, mc.NY) - 15 * m, c + 5 * m,
-                         datetime.combine(d, archive.WRITE_AFTER, mc.NY)]
+                         datetime.combine(d, archive.WRITE_AFTER, mc.NY),
+                         o - rawsave.WINDOW, o - rawsave.WINDOW / 2]          # the morning save: 05:00 and 07:15 ET
           starts += [t + 15 * m for t in starts]                    # a second try 15 minutes into each slot
           nxt = min((t for t in starts if t > now + m), default=now + 55 * m)
           print(int(min(55 * 60, max(60, (nxt - now).total_seconds() + 30))))
