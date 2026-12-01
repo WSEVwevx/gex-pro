@@ -288,6 +288,51 @@ class Frames(unittest.TestCase):
         self.assertEqual(bytes(c ^ mask[i % 4] for i, c in enumerate(body)), b'{"action":"ping"}')
 
 
+class Saved(unittest.TestCase):
+    """The per-minute save (v1-finish §2, required since v13): the raw input of gate 2's recount."""
+
+    def feed(self, s, at, *ticks):
+        for t in ticks:
+            s._tick(t, at)
+
+    def test_each_minute_saves_only_what_traded_and_replay_rebuilds_any_minute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s, _, _ = stream(tmp)
+            a, b = IN, IN + timedelta(minutes=1)
+            self.feed(s, a, tick(sym="SPXW261201C07410000", price=3.0), tick(sym="SPXW261201P07400000", price=2.0))
+            s.save_minute(a)
+            self.feed(s, b, tick(sym="SPXW261201C07410000", ts="2026-12-01T19:30:30+00:00", price=3.5))
+            s.save_minute(b)
+            s.save_minute(b + timedelta(minutes=1))                     # nothing traded: no file
+            files = sorted((Path(tmp) / "stream" / "2026-12-01").glob("*.json.gz"))
+            self.assertEqual([f.name for f in files], ["143000.json.gz", "143100.json.gz"])
+            import gzip
+            with gzip.open(files[1], "rt", encoding="utf-8") as fh:
+                self.assertEqual(list(json.load(fh)["ticks"]), ["SPXW261201C07410000"])   # only the contract that traded
+            at_a = LS.replay(Path(tmp), date(2026, 12, 1), a)
+            self.assertEqual(at_a["SPXW261201C07410000"]["price"], 3.0)
+            end = LS.replay(Path(tmp), date(2026, 12, 1))
+            self.assertEqual((end["SPXW261201C07410000"]["price"], end["SPXW261201P07400000"]["price"]), (3.5, 2.0))
+            self.assertNotIn("_rx", end["SPXW261201P07400000"])
+            self.assertNotIn(KEY, "".join(gzip.open(f, "rt").read() for f in files))
+
+    def test_old_days_are_pruned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for d in ("2026-11-20", "2026-11-21", "2026-11-25"):
+                (Path(tmp) / "stream" / d).mkdir(parents=True)
+            s, _, _ = stream(tmp)
+            self.feed(s, IN, tick())
+            s.save_minute(IN)
+            self.assertEqual(sorted(p.name for p in (Path(tmp) / "stream").iterdir()), ["2026-11-21", "2026-11-25", "2026-12-01"])
+
+    def test_the_session_saves_every_minute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s, _, _ = stream(tmp, script=[{"type": "authenticated"}] + [tick()] * 4, step=31.0)
+            with self.assertRaises(LS.Closed):
+                s.session(IN + timedelta(hours=1))
+            self.assertTrue(list((Path(tmp) / "stream" / "2026-12-01").glob("*.json.gz")))
+
+
 class Local(unittest.TestCase):
     def test_never_on_github_or_in_the_hosted_build(self):
         for env in ({"GITHUB_ACTIONS": "true"}, {"GEX_NO_LSE": "1"}):
