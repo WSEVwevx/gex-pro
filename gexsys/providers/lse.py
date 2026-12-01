@@ -57,6 +57,15 @@ class KeyMissing(AuthError):
     pass
 
 
+def _when(v) -> Optional[datetime]:
+    """An ISO time (a bare one is UTC) as an aware datetime, else None."""
+    try:
+        t = datetime.fromisoformat(str(v).replace("Z", "+00:00").replace(" ", "T")[:32])
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
 def read_key() -> Optional[str]:
     """The key from $LSE_KEY, else %USERPROFILE%/.lse_key (first line), else None. Never logged."""
     k = os.environ.get("LSE_KEY", "").strip()
@@ -402,11 +411,19 @@ class LseClient:
         bits = [f"calls today {self.limiter.today()}/{self.limiter.per_day}"]
         if plan:
             bits.insert(0, f"plan {plan}")
+        def et(v):
+            t = _when(v)
+            return f"{t.astimezone(marketcal.NY):%b %d %H:%M} ET" if t else "?"
         if last:
-            bits.append(f"newest Greeks {last.get('greeks_as_of', '')[:16]} UTC, first seen {last.get('first_seen', '')[:16]} UTC")
+            bits.append(f"newest Greeks {et(last.get('greeks_as_of'))}, first fetched {et(last.get('first_seen'))}")
         why = why_not_here()
+        # this row's client is not the chain's (gexsys/component.py builds its own), so its in-memory last_ok is empty:
+        # the newest landed session's first fetch, saved on disk, is the last success that matters
+        seen = _when(last.get("first_seen")) if last else None
+        ok = max([t for t in (datetime.fromtimestamp(self.last_ok, timezone.utc) if self.last_ok else None, seen) if t],
+                 default=None)
         return {"name": "Option IVs (LSE)", "provider": "London Strategic Edge (local only)", "pages": pages or [],
-                "last_ok": datetime.fromtimestamp(self.last_ok, timezone.utc).isoformat() if self.last_ok else None,
+                "last_ok": ok.isoformat() if ok else None,
                 "error": why or (None if self._key else "unavailable: no LSE key") or self.last_error,
                 "detail": "; ".join(bits),
                 "note": None if pages else "connected; no page uses it (START.bat sets GEX_LSE=1 for the OCC chain's smile)"}
