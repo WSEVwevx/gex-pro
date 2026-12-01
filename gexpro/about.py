@@ -22,6 +22,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from gexsys.logfmt import UtcFormatter
+
 from . import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +51,7 @@ def setup_logs(folder: Optional[Path] = None, level: int = logging.WARNING) -> P
     path = folder / "gexpro.log"
     h = logging.handlers.RotatingFileHandler(path, maxBytes=LOG_BYTES, backupCount=LOG_KEEP, encoding="utf-8")
     h.setLevel(level)
-    h.setFormatter(logging.Formatter('{"t":"%(asctime)s","lvl":"%(levelname)s","log":"%(name)s","msg":"%(message)s"}'))
+    h.setFormatter(UtcFormatter())                 # UTC with its zone (the PC may not run on ET)
     logging.getLogger().addHandler(h)
     return path
 

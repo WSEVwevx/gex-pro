@@ -16,7 +16,7 @@ import logging
 import sys
 from pathlib import Path
 
-from gexsys import config as cfgmod
+from gexsys import config as cfgmod, logfmt
 from gexsys.__main__ import auto_configs
 
 from .components import default_components
@@ -47,8 +47,7 @@ def main(argv=None) -> int:
     rs = sub.add_parser("restore", help="put a backup back; never overwrites an existing file")
     rs.add_argument("zip")
     a = ap.parse_args(argv)
-    logging.basicConfig(level=getattr(logging, a.log_level.upper(), logging.INFO),
-                        format='{"t":"%(asctime)s","lvl":"%(levelname)s","log":"%(name)s","msg":"%(message)s"}')
+    logfmt.basic(getattr(logging, a.log_level.upper(), logging.INFO))
     cfgmod.load_dotenv(a.env_file)
 
     if a.cmd == "backup":

@@ -13,13 +13,12 @@ import logging
 import sys
 from datetime import datetime, timezone
 
-from . import config as cfgmod
+from . import config as cfgmod, logfmt
 from .models import to_jsonable
 
 
 def _setup_logging(level: str) -> None:
-    logging.basicConfig(level=getattr(logging, level.upper(), logging.INFO),
-                        format='{"t":"%(asctime)s","lvl":"%(levelname)s","log":"%(name)s","msg":"%(message)s"}')
+    logfmt.basic(getattr(logging, level.upper(), logging.INFO))
 
 
 def _print_result(r: dict) -> None:

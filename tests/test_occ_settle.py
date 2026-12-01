@@ -12,8 +12,8 @@ UTC = timezone.utc
 
 
 class SettleCache(unittest.TestCase):
-    """A file cached before the day's settle (close + 30 min) is refetched after it, even inside the hour. On 1 Dec the
-    VIX family cached at 16:01, before its final print, was taken as the day's close by a 17:00 build."""
+    """A file cached before the day's settle (close + 30 min) is refetched after it, even inside the hour: otherwise a
+    fetch between the close and the final print is taken as the day's close for up to an hour."""
 
     def get_at(self, cached_et, now_et):
         with tempfile.TemporaryDirectory() as tmp:
