@@ -212,7 +212,11 @@ class MarketWorker(threading.Thread):
 
     def run(self) -> None:
         while not self._stop.is_set():
-            self.step()
+            try:
+                self.step()
+            except Exception:      # a bug outside step's own guard must not end the worker: the levels would freeze
+                log.exception("worker %s step failed; retrying in 60 s", self.key)
+                self.next_run = time.time() + 60
             self._stop.wait(max(1.0, self.next_run - time.time()))
 
     def _maybe_publish(self, now: datetime) -> None:

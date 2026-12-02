@@ -261,26 +261,39 @@ class LiveStream:
     def run(self) -> None:
         backoff = 5.0
         while not self._stop.is_set():
-            now = self.now()
-            w = self.window(now)
-            if self.stopped_for_day == now.astimezone(marketcal.NY).date():
-                self._sleep(60)
-                continue
-            if not w or not (w[0] <= now <= w[1]):
-                self._down("outside the session (streams from 5 minutes before the open to 5 after the close)")
-                self._sleep(60)
-                continue
-            if self._over_quota(now):
-                self._sleep(300)
-                continue
             try:
-                wait = self.session(w[1])
-                backoff = 5.0
-            except Exception as e:                       # noqa: BLE001 - any drop reconnects; the key is never in e
-                self._down(f"connection lost ({type(e).__name__}: {str(e)[:120]})")
-                wait, backoff = backoff, min(backoff * 2, 300.0)
-            if wait:
-                self._sleep(wait)
+                backoff = self._turn(backoff)
+            except Exception as e:                           # noqa: BLE001 - a bug here must not end the stream for good
+                log.exception("stream loop failed; retrying in 60 s")
+                try:
+                    self._down(f"stream loop failed ({type(e).__name__}); retrying in 60 s")
+                except Exception:                            # noqa: BLE001
+                    pass
+                self._sleep(60)
+
+    def _turn(self, backoff: float) -> float:
+        """One pass of the loop: connect when in the window, else wait. Returns the next reconnect backoff."""
+        now = self.now()
+        w = self.window(now)
+        if self.stopped_for_day == now.astimezone(marketcal.NY).date():
+            self._sleep(60)
+            return backoff
+        if not w or not (w[0] <= now <= w[1]):
+            self._down("outside the session (streams from 5 minutes before the open to 5 after the close)")
+            self._sleep(60)
+            return backoff
+        if self._over_quota(now):
+            self._sleep(300)
+            return backoff
+        try:
+            wait = self.session(w[1])
+            backoff = 5.0
+        except Exception as e:                           # noqa: BLE001 - any drop reconnects; the key is never in e
+            self._down(f"connection lost ({type(e).__name__}: {str(e)[:120]})")
+            wait, backoff = backoff, min(backoff * 2, 300.0)
+        if wait:
+            self._sleep(wait)
+        return backoff
 
     def _over_quota(self, now: datetime) -> bool:
         used = self._load_month(now)

@@ -170,7 +170,12 @@ def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every:
     def loop():
         while True:
             time.sleep(every)
-            if beats.idle(after) and not busy(components) and not hold():
+            try:
+                idle = beats.idle(after) and not busy(components) and not hold()
+            except Exception:                            # unsure: keep serving, ask again next time
+                log.exception("idle check failed")
+                idle = False
+            if idle:
                 log.warning("no window for %.0f s and outside the session: stopping", after)   # visible in the log
                 httpd.shutdown()
                 return
