@@ -193,6 +193,8 @@ def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = 
               f"Use that window, or close it and run START.bat again to pick up updates.\n"
               f"Website: http://{host}:{port}", flush=True)
         raise SystemExit(3)
+    from feeds import hostswitch
+    hostswitch.install()                            # GEX_OFF_HOSTS covers every fetch, not only the ones that check
     for c in components:
         c.start()
     from . import awake
