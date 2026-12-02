@@ -95,11 +95,11 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/__main__.py` | the command line: `serve` (START.bat; `--window` adds the idle stop), `build-site` (hosted site), `archive`, `rawsave` |
 | `gexpro/components.py` | the component contract and the list of components (`default_components`) |
 | `gexpro/context.py` | what components read from each other (brief snapshot, pre-open levels) |
-| `gexpro/server.py` | the local website, http://127.0.0.1:8765; `/api/heartbeat` (the page, every 15 s) and the idle stop for the app window (never from 35 min before the open to 30 after the close) |
+| `gexpro/server.py` | the local website, http://127.0.0.1:8765; `/api/heartbeat` (the page, every 15 s) and the idle stop for the app window (never from 05:00 ET to 30 min after the close) |
 | `gexpro/awake.py` | keeps the PC and its screen from idle sleep (Modern Standby) from 05:00 ET to 30 min after the close on trading days (Windows `SetThreadExecutionState`); state in `/api/about` `awake` |
 | `gexpro/about.py` | the version (`gexpro/__init__.py` `__version__`, pyproject matches), the About card (`/api/about`, `POST /api/about/open-folder`, hosted `about.json`), the data folder `%LOCALAPPDATA%\gexsys`, the rotating log, and `python -m gexpro backup` / `restore` |
 | `gexpro/mathcheck.py` | the Math check card on Data health (local only): `/api/mathcheck`, and `POST /api/mathcheck/run` (needs the `X-GEX-Action: 1` header) runs `tools/verify_math.py` and `tools/verify_smile.py synthetic` in a subprocess |
-| `gexpro/window.py` | the desktop app: `pythonw -m gexpro.window` starts the service hidden (or reuses it) and opens an Edge app window; outside the session hold (35 min before the open to 30 min after the close) the service stops 3 minutes after the last window closes, never mid-write. The shortcut: `python tools/make_shortcut.py` |
+| `gexpro/window.py` | the desktop app: `pythonw -m gexpro.window` starts the service hidden (or reuses it) and opens an Edge app window; outside the session hold (05:00 ET to 30 min after the close) the service stops 3 minutes after the last window closes, never mid-write. The shortcut: `python tools/make_shortcut.py` |
 | `gexpro/site.py` | the hosted build: every component's files into `data/`, plus `stamp.txt` |
 | `gexpro/health.py` | Data health: route `/api/sources`, hosted `sources.json` |
 | `gexpro/archive.py` | the history archive (branch `archive`), route `/api/archive`, hosted `archive.json` |

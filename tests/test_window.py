@@ -131,7 +131,7 @@ class Serve(unittest.TestCase):
 
     def test_no_stop_near_the_session_without_a_window(self):
         # 1 Dec: the app stopped mid-session 3 minutes after its window closed; the 09:30 freeze and the live stream
-        # need it running from 35 minutes before the open to 30 after the close
+        # need it running from 05:00 ET to 30 min after the close
         c = Clock()
         b = server.Beats(clock=c)
         hold = {"on": True}
@@ -151,8 +151,15 @@ class Hold(unittest.TestCase):
         return server.in_session_hold(datetime(y, m, d, hh, mm, tzinfo=marketcal.NY))
 
     def test_the_hold_window(self):
-        self.assertEqual([self.at(2026, 12, 2, h, m) for h, m in ((8, 54), (8, 55), (12, 0), (16, 30), (16, 31))],
-                         [False, True, True, True, False])
+        self.assertEqual([self.at(2026, 12, 2, h, m) for h, m in ((4, 59), (5, 0), (8, 20), (12, 0), (16, 30), (16, 31))],
+                         [False, True, True, True, True, False])
+
+    def test_it_matches_the_keep_awake_window(self):
+        # a window closed after signing in (~08:15 ET) must not stop the app before the open (1 Dec night)
+        from datetime import timedelta
+        from gexpro import awake, rawsave
+        self.assertEqual(timedelta(seconds=server.HOLD_BEFORE), rawsave.WINDOW)
+        self.assertEqual(timedelta(seconds=server.HOLD_AFTER), awake.AFTER)
 
     def test_an_early_close_and_a_holiday(self):
         self.assertTrue(self.at(2026, 11, 27, 13, 30))    # 13:00 close + 30
@@ -161,8 +168,8 @@ class Hold(unittest.TestCase):
         self.assertFalse(self.at(2026, 11, 28, 12, 0))    # Saturday
 
     def test_summer_is_the_same_et_window(self):
-        self.assertTrue(self.at(2026, 7, 6, 8, 55))
-        self.assertFalse(self.at(2026, 7, 6, 8, 54))
+        self.assertTrue(self.at(2026, 7, 6, 5, 0))
+        self.assertFalse(self.at(2026, 7, 6, 4, 59))
 
 
 class FakeOther(BaseHTTPRequestHandler):

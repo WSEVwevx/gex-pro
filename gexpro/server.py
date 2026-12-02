@@ -62,14 +62,17 @@ class Beats:
 
 
 IDLE_EXIT = 180.0       # a minimised window's timers may run only once a minute (browser throttling)
-HOLD_BEFORE, HOLD_AFTER = 35 * 60, 30 * 60    # seconds before the open / after the close the service stays up
+HOLD_BEFORE, HOLD_AFTER = 270 * 60, 30 * 60   # seconds before the open / after the close the service stays up:
+                                              # from 05:00 ET, as gexpro/awake.py (rawsave.WINDOW, 4 h 30 min)
 
 
 def in_session_hold(now: Optional[datetime] = None) -> bool:
-    """True from 35 minutes before the open to 30 minutes after the close of a trading day (marketcal: holidays, early
-    closes, DST). The service then keeps running with no window: the 09:30 plan freeze, the live stream and its minute
-    saves all need it. Found 1 Dec: the app stopped at 13:30 and again after 16:01, 3 minutes after its window was
-    closed or put to sleep by the browser, and logged it only at INFO, below the log level."""
+    """True from 05:00 ET (4 h 30 min before the open) to 30 minutes after the close of a trading day (marketcal:
+    holidays, early closes, DST). The service then keeps running with no window: the 09:30 plan freeze, the live stream
+    and its minute saves all need it. Found 1 Dec: the app stopped at 13:30 and again after 16:01, 3 minutes after its
+    window was closed or put to sleep by the browser, and logged it only at INFO, below the log level. The hold began at
+    open-35 until 1 Dec night: a window closed between signing in (about 08:15 ET) and 08:55 still stopped the app for
+    the session, with nothing to start it again. It now matches the keep-awake window (gexpro/awake.py)."""
     from gexsys import marketcal
     now = now or datetime.now(timezone.utc)
     d = now.astimezone(marketcal.NY).date()

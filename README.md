@@ -19,7 +19,7 @@ TradingView can't call external APIs, and Pine Seeds is closed to new repositori
 
 **Open it.** It starts by itself when you sign in to Windows (a shortcut in the Startup folder), or double-click
 the **GEX PRO** desktop shortcut (make it once with `python tools/make_shortcut.py`), or `START.bat`. It opens in its
-own window. From 35 minutes before the open to 30 minutes after the close it keeps running with no window open; at
+own window. On trading days from 05:00 ET to 30 minutes after the close it keeps running with no window open; at
 other times, closing the last window stops it about 3 minutes later. The hosted copy is at
 https://wsevwevx.github.io/gex-pro/.
 
