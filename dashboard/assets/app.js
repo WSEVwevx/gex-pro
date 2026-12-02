@@ -617,7 +617,7 @@ function render(){
   const opts = s ? esc(s.options_source || w.source) + (s.etf ? "+" + esc(s.etf) : "") : esc(w.source);
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
     <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real time" : "15-min delayed"}</b></span>
-    ${liveVol(s) ? `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>` : ""}
+    ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
     ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip">Updated <b>${ago(s.asof)}</b></span>`) : ""}
     <span class="chip"${bk ? ' title="No new TradingView paste while the levels are an estimate"' : ""}>Next paste <b>${bk ? "on hold" : h.next_publish_et && h.next_publish_et > etStampNow() ? esc(h.next_publish_et.slice(11)) + " ET" : "-"}</b></span>
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
@@ -665,6 +665,8 @@ const refAt = t => t ? ` · ${new Date(t).toLocaleString("en-US", {...ET, month:
 const provName = p => ({OCCLSE: "OCC", OCC: "OCC"})[p] || p;
 // today's live smile from LSE's trade stream (gexsys/livevol.py; this PC only): its newest trade, in ET
 const liveVol = s => (s && s.smile && s.smile.live) || null;
+// the stream went quiet: the newest trade is over 5 minutes older than the calculation it fed
+const liveQuiet = s => { const lv = liveVol(s); return !!(lv && s.asof && Date.parse(s.asof) - Date.parse(lv.newest) > 5 * 60e3); };
 const liveAt = lv => new Date(lv.newest).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"});
 const smileDay = s => s.smile && s.smile.session ? new Date(s.smile.session + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "previous session";
 function srcText(s, short){
@@ -757,7 +759,7 @@ function levels(L, X){
     ["flow","oi","OI call wall", p(X.oi_call), "Strike above price with the most open calls as of yesterday's close. Large open positions that dealers may be hedging."],
     ["flow","oi","OI put wall", p(X.oi_put), "Strike below price with the most open puts as of yesterday's close."],
     ...(X.max_pain || []).slice(0, 2).map((m, i) => ["mp","mp",`Max pain ${m.expiration.slice(5)}`, m.price, i === 0 ? "Price where option holders lose the most at this expiration. Some traders watch for a drift toward it into the close; it is not a target." : "Max pain for the next expiration."]),
-    ["range","em","Expected high today", a != null && d != null ? a + d : null, "One standard deviation above the previous close, priced from options. If options are priced right, about two days in three stay inside the band."],
+    ["range","em","Expected high today", a != null && d != null ? a + d : null, `One standard deviation above the previous close, priced from options. If options are priced right, about two days in three stay inside the band.${em.daily_method ? ` Vol: ${esc(em.daily_method)}${em.daily_iv_expiry ? `, the ${esc(em.daily_iv_expiry.slice(5))} expiry` : ""}.` : ""}`],
     ["range","em","Expected low today", a != null && d != null ? a - d : null, "One standard deviation below the previous close."],
     ["range","em",`Expected high this week`, a != null && wk != null ? a + wk : null, `The same range through ${esc((em.weekly_expiry||"").slice(5))}, this week's last expiration.`],
     ["range","em","Expected low this week", a != null && wk != null ? a - wk : null, "One standard deviation below, through this week's last expiration."],

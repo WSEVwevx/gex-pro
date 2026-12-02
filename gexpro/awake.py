@@ -87,7 +87,10 @@ class KeepAwake:
     def start(self) -> threading.Thread:
         def loop():
             while not self._stop.is_set():
-                self.check()
+                try:
+                    self.check()
+                except Exception:                        # the thread must outlive a bug: the PC would sleep in session
+                    log.exception("keep-awake check failed")
                 self._stop.wait(self.every)
             if self.on:
                 self.setter(False)

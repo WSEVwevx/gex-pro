@@ -33,7 +33,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from gexsys import marketcal
+from gexsys import atomic, marketcal
 
 from . import reaction_lab as L
 from . import rules as R
@@ -202,7 +202,7 @@ def current(state: Path) -> dict:
         msg = f"{type(e).__name__}: {e}"[:300]
         return dict(old, error=msg) if old else {"unavailable": f"the studies could not run: {msg}"}
     state.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(res), encoding="utf-8")
+    atomic.write_text(f, json.dumps(res))           # two requests may recompute at once: one temp file each
     return res
 
 

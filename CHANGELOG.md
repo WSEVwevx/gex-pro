@@ -25,6 +25,17 @@ pull request on GitHub (WSEVwevx/gex-pro).
 - Local Data health keeps every row current without its page open. (#134)
 
 ### Fixed
+- The Levels vol chip reads "Vol from HH:MM ET (stream quiet)" once the newest trade is 5 minutes older than the
+  calculation, instead of still saying "live". (#150)
+- A missed track-record day says why: the app started after the open, was not running that day, or ran without a
+  usable calculation. On the main record, a day with only estimates saved says that it grades full quoted chains
+  only. (#150)
+- The daily expected range names its vol source and expiry behind its "?". (#150)
+- `GEX_OFF_HOSTS` now keeps the app off a host for every fetch, not only the few that checked it. (#150)
+- A crash inside the market worker, the live stream, keep-awake or the idle check no longer ends that thread for
+  good; it is logged and retried. (#150)
+- The studies and archive state files are written whole, so two requests at once cannot leave half a file. (#150)
+- `tools/check.py` asks the market calendar whether futures trade (holidays included). (#150)
 - On an early close (13:00) a missed NY AM briefing is no longer written after the close; the window ends at the
   session's close from the market calendar, not 16:00. (#149)
 - The Live table's expiry strip keeps a week's expiry that moved to Thursday because Friday is a holiday, and marks

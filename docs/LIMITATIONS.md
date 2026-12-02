@@ -88,7 +88,7 @@ level as a *modeled concentration of option gamma*.
 | Invalid or mismatched OCC symbols | dropped, with a count |
 | Crossed quotes or negative OI | the field becomes missing, with a count |
 | Provider down | last good result is still served; health shows `degraded`, then `stale`; stale alert |
-| Live stream down or no trades yet (this PC) | each strike's vol falls back to the previous session's smile, then the VIX-family curve; the "Vol live" chip goes away and Data health says why |
+| Live stream down or no trades yet (this PC) | each strike's vol falls back to the previous session's smile, then the VIX-family curve; the "Vol live" chip turns amber, "Vol from HH:MM ET (stream quiet)", once the newest trade is 5 minutes old, and Data health says why |
 | PC asleep or off at the open | no live plan that morning; the catch-up rebuilds it from GitHub's save before the open, marked "rebuilt" |
 | Refused (HTTP 401/403: a bad key, or a free source blocking automated requests) | `REFUSED` error, the same request retried every 15 min (sooner at a paste slot) |
 | Wrong market in Pine | nothing drawn; the panel names the market the paste was for |

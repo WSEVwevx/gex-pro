@@ -170,7 +170,12 @@ def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every:
     def loop():
         while True:
             time.sleep(every)
-            if beats.idle(after) and not busy(components) and not hold():
+            try:
+                idle = beats.idle(after) and not busy(components) and not hold()
+            except Exception:                            # unsure: keep serving, ask again next time
+                log.exception("idle check failed")
+                idle = False
+            if idle:
                 log.warning("no window for %.0f s and outside the session: stopping", after)   # visible in the log
                 httpd.shutdown()
                 return
@@ -188,6 +193,8 @@ def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = 
               f"Use that window, or close it and run START.bat again to pick up updates.\n"
               f"Website: http://{host}:{port}", flush=True)
         raise SystemExit(3)
+    from feeds import hostswitch
+    hostswitch.install()                            # GEX_OFF_HOSTS covers every fetch, not only the ones that check
     for c in components:
         c.start()
     from . import awake
