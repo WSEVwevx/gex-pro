@@ -1,5 +1,5 @@
 """GEX PRO as a desktop app: one window, no console; the service stops when the window is closed, except near the
-session (35 min before the open to 30 after the close), when the 09:30 plan and the live stream need it.
+session (05:00 ET to 30 min after the close), when the 09:30 plan and the live stream need it.
 
     pythonw -m gexpro.window              (the shortcut: python tools/make_shortcut.py)
 

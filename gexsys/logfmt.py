@@ -17,6 +17,7 @@ class UtcFormatter(logging.Formatter):
         super().__init__(FORMAT)
 
     def formatTime(self, record, datefmt=None) -> str:     # noqa: N802 - logging's own name
+        del datefmt                                         # logging passes it; this format is fixed (UTC, ms, Z)
         return time.strftime("%Y-%m-%dT%H:%M:%S", self.converter(record.created)) + f".{int(record.msecs):03d}Z"
 
 

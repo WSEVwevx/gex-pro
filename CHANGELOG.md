@@ -17,8 +17,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
   (#135, #143)
 
 ### Changed
-- The app keeps running from 35 minutes before the open to 30 minutes after the close, even with no window open; any
-  stop is logged. (#140)
+- The app keeps running from 05:00 ET to 30 minutes after the close on trading days, even with no window open; any
+  stop is logged. (#140, #146)
 - The morning save runs in the cloud chain, which starts its own next run; `morning.yml` is gone. (#131, #137)
 - Smile rules v2: LSE's `volume_today` is no longer a filter or a weight. (#132)
 - Logs are stamped in UTC. (#141)
