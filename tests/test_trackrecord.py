@@ -3,6 +3,7 @@ import json
 import math
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -170,6 +171,10 @@ class TestSchedule(unittest.TestCase):
             self.assertIn("the app was running but had no usable calculation", why["2026-10-21"])
             self.assertIn("not running that day (it started 23 Oct 11:00 ET)", why["2026-10-22"])
             self.assertIn("the app started at 11:00 ET, after the open", why["2026-10-23"])
+        # the hosted build starts fresh every few minutes: its start time is no reason, so it says nothing more
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
+            c = self.make(tmp, datetime(2026, 10, 23, 11, 0, tzinfo=NY), lambda d: {"NQ": None})
+            self.assertEqual(c._missed_why(date(2026, 10, 23)), "no GEX PRO calculation from before this session's open was saved")
 
     def test_freeze_once_then_grade(self):
         inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "regime": "POSITIVE", "cw": 108.0}

@@ -146,11 +146,13 @@ class TrackRecordComponent:
         """Why session d has no plan. Defect 17 (1 Dec): every missed day said the same, while the usual cause (the app
         not running before the open: the PC off, asleep or signed out) is known to the app itself."""
         why = "no GEX PRO calculation from before this session's open was saved"
+        if os.environ.get("GITHUB_ACTIONS"):          # each hosted build starts fresh: its start time says nothing
+            return why
         up = self.up_since.astimezone(NY)
         if up <= datetime.combine(d, OPEN, NY):
             return why + " (the app was running but had no usable calculation before 09:30 ET)"
         if up.date() == d:
-            return why + f": the app started at {up:%H:%M} ET, after the open (the PC was off, asleep or signed out before)"
+            return why + f": the app started at {up:%H:%M} ET, after the open (before that the PC was off, asleep or signed out, or the app was closed)"
         return why + f": the app was not running that day (it started {up:%d %b %H:%M} ET)"
 
     def sessions(self) -> list[dict]:
