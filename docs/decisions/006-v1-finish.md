@@ -18,6 +18,15 @@ Decided: Tue 1 Dec 2026 (owner) and Wed 2 Dec 2026 (Claude, on the owner's instr
   "rc2 Wed, 1.0 Fri" (1 Dec); counting sessions on rc2 gives Thu 3, Fri 4 and Mon 7 Dec, so `1.0.0` is Mon 7 Dec at
   the earliest.
 
+## 1.0.0 ships today (owner, Wed 2 Dec 2026, evening)
+The owner overrode the 3-session rule above: "release this app as version one now". 1.0.0 is rc2 plus #152-#153
+(the side rail back, the paste published again, Data health). The 3-session rule is not met: 1 full live session
+(2 Dec) ran on the code that became rc2. What 005's claims still lack is in docs/STATUS.md.
+
+**The paste is published from the OCC estimate** (owner, 2 Dec: "I don't use Cboe anymore"). The hold on
+estimates (rework workstreams 7-8) left TradingView on 16 Nov levels. The paste marks its provider (`prov=OCC` or
+`OCCLSE`) and the estimated zero gamma (`zgs=E`); the level trim above still applies.
+
 ## Other decisions of 2 Dec (Claude, on the owner's instruction)
 - **The level trim stays.** The smile-based levels are still trimmed like the estimate. The only evidence is IV
   accuracy (study `occ_lse_accuracy` v3, n = 13), not level accuracy; lifting it needs a level study first.
