@@ -1,6 +1,7 @@
 """Track record: grading rules, statistics, the vol-index backtest, the freeze/grade schedule, pre-open levels."""
 import json
 import math
+import os
 import tempfile
 import unittest
 from unittest import mock
@@ -157,8 +158,9 @@ class TestSchedule(unittest.TestCase):
                                     store_dir=Path(tmp), clock=lambda: self.now, source=self.src)
 
     def test_a_missed_day_says_why(self):
-        # defect 17: the reason names what the app knows, when it started
-        with tempfile.TemporaryDirectory() as tmp:
+        # defect 17: the reason names what the app knows, when it started (as on this PC: CI sets GITHUB_ACTIONS)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("GITHUB_ACTIONS", None)
             c = self.make(tmp, datetime(2026, 10, 20, 10, 5, tzinfo=NY), lambda d: {"NQ": {"market": "NQ", "underlying": "NDX",
                           "ref": 100.0, "em": 10.0, "regime": "POSITIVE"}} if d == date(2026, 10, 20) else {"NQ": None})
             self.assertEqual(c.tick(), ["2026-10-20_NQ frozen"])
