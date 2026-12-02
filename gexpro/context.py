@@ -141,7 +141,8 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
     Reads the snapshot files every worker saves, so it works the same in the local app and in the hosted
     build, and for a session that has already started. The bias is recomputed for that open.
     chain="occ+lse": only the smile estimate's snapshots (this PC's separate series, trackrecord/smile_series.py),
-    labelled with their chain and without a paste (the paste stays on hold). Otherwise estimates are never used."""
+    labelled with their chain and without a paste (that series grades levels, not pastes). Otherwise estimates are
+    never used."""
     open_ = marketcal.rth_open_dt(d)
     out: dict = {}
     for w in gex.workers.values():

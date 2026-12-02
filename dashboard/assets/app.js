@@ -436,10 +436,8 @@ function renderIndicator(){
     || `<div>${stateHtml("empty", "No change history here", "The list of recent script changes comes from the project's git history, which this copy was built without. The script itself is current.")}</div>`;
   const pub = data && data.workers.find(w => w.published);
   $("indPasteTime").textContent = pub ? `${slotTxt(pub.published.slot_et)} paste` : "Waiting for the first paste";
-  // the OCC estimate holds the paste (pipeline.backup_trim): say so here too, not the usual cadence (sweep, 28 Nov 2026)
-  const held = data && data.workers.some(w => w.result && w.result.summary && w.result.summary.backup);
-  $("indCadence").textContent = held ? "On hold while the levels are an OCC estimate: this is the last paste, with its time."
-    : "A new paste every 30 minutes (:00 and :30 ET), plus 09:45 ET.";
+  // the cadence: the OCC estimate is pasted every slot since 2 Dec 2026 (it was held before, sweep of 28 Nov 2026)
+  $("indCadence").textContent = "A new paste every 30 minutes (:00 and :30 ET), plus 09:45 ET.";
 }
 async function copyCode(){
   if(!ind) return;
@@ -598,11 +596,9 @@ function render(){
   [...$("tabs").children].forEach(b => b.onclick = () => setMarket(b.dataset.m));
   const anyPub = ws.some(w => w.published);
   $("copyAll").disabled = !anyPub;
-  // while the levels are an estimate the paste is on hold (service._maybe_publish): the button offers the last one,
-  // so it says "last paste" and why, never reads as today's levels (live sweep 2026-11-30: it showed Nov 16 as if current)
-  const onHold = ws.some(w => w.result && w.result.summary && w.result.summary.backup);
-  $("copyAll").textContent = anyPub ? `${onHold ? "Last paste" : "Copy for TradingView"} · ${slotTxt(ws.find(w=>w.published).published.slot_et)}` : "Copy for TradingView";
-  $("copyAll").title = anyPub && onHold ? "New pastes are on hold while the levels are an estimate; this copies the last one, from the time shown" : "";
+  // the estimate is pasted like any calculation since 2 Dec 2026 (the full-chain source is gone); the button names the paste's time
+  $("copyAll").textContent = anyPub ? `Copy for TradingView · ${slotTxt(ws.find(w=>w.published).published.slot_et)}` : "Copy for TradingView";
+  $("copyAll").title = "";
   $("bbCopy").disabled = !anyPub; $("bbCopyT").textContent = anyPub ? slotTxt(ws.find(w=>w.published).published.slot_et).replace(/^[A-Z][a-z]{2}, /, "") : "not available yet";
 
   const w = ws.find(x => x.market === market && x.result) || ws.find(x => x.market === market);
@@ -619,12 +615,12 @@ function render(){
     <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real time" : "15-min delayed"}</b></span>
     ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
     ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip">Updated <b>${ago(s.asof)}</b></span>`) : ""}
-    <span class="chip"${bk ? ' title="No new TradingView paste while the levels are an estimate"' : ""}>Next paste <b>${bk ? "on hold" : h.next_publish_et && h.next_publish_et > etStampNow() ? esc(h.next_publish_et.slice(11)) + " ET" : "-"}</b></span>
+    <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(h.next_publish_et.slice(11)) + " ET" : "-"}</b></span>
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
   $("banner").innerHTML = !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`
-    : s && s.backup && liveVol(s) ? `<div class="banner backup"><b>OCC open interest + today's live smile.</b> Each strike's vol from today's option trades (LSE), newest ${esc(liveAt(liveVol(s)))} ET (an estimate); the TradingView paste keeps its last published levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma; 0DTE is ${liveVol(s).zero_dte ? "included" : "left out until today's expiry has enough trades"}. Details are on the Data health page.</span></div>`
-    : s && s.backup && s.chain === "occ+lse" ? `<div class="banner backup"><b>OCC open interest + the ${esc(smileDay(s))} session's smile.</b> Each strike's vol from that session's smile (an estimate); the TradingView paste keeps its last published levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma; 0DTE is left out. Details are on the Data health page.</span></div>`
-    : s && s.backup ? `<div class="banner backup"><b>OCC open interest + VIX-family vols.</b> One implied vol per expiry (no skew); the TradingView paste keeps its last published levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma when price is near a crossing; it has no 0DTE flip and no first-expiry Ab1 or lower ranks. Details are on the Data health page.</span></div>`
+    : s && s.backup && liveVol(s) ? `<div class="banner backup"><b>OCC open interest + today's live smile.</b> Each strike's vol from today's option trades (LSE), newest ${esc(liveAt(liveVol(s)))} ET (an estimate); the TradingView paste carries these levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma; 0DTE is ${liveVol(s).zero_dte ? "included" : "left out until today's expiry has enough trades"}. Details are on the Data health page.</span></div>`
+    : s && s.backup && s.chain === "occ+lse" ? `<div class="banner backup"><b>OCC open interest + the ${esc(smileDay(s))} session's smile.</b> Each strike's vol from that session's smile (an estimate); the TradingView paste carries these levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma; 0DTE is left out. Details are on the Data health page.</span></div>`
+    : s && s.backup ? `<div class="banner backup"><b>OCC open interest + VIX-family vols.</b> One implied vol per expiry (no skew); the TradingView paste carries these levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma when price is near a crossing; it has no 0DTE flip and no first-expiry Ab1 or lower ranks. Details are on the Data health page.</span></div>`
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
     : h.last_error && !h.holds_latest ? `<div class="banner" title="${esc(h.last_error)}">The options data source failed on its last try. Showing the last good numbers; retrying by itself. Details are on the Data health page.</div>`
     : lag ? `<div class="banner">The hosted data was built ${ago(data.now)}. GitHub runs the refresh on a schedule that sometimes runs late; this page picks up the next build by itself.</div>` : "";
@@ -1455,7 +1451,7 @@ const HELP = {
     body: `<p>Behind the candles is the net dealer gamma from every GEX PRO snapshot, each one shown from the moment it was taken until the next, with neighbouring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (hedging leans against moves, so price tends to stall or pin there); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the colour scale under the chart says how much gamma the brightest colour means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncoloured rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: OCC open interest with VIX-family vols, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
     watch: ["Price stalling at a bright blue band = positive-gamma support or resistance", "Price slicing through orange = negative gamma, moves can extend"]},
   paste: {title: "The scheduled paste", tldr: "One text block that carries all levels to TradingView.",
-    body: `<p>Published every 30 minutes (:00 and :30 ET), plus 09:45 ET, while the levels come from a full option chain; on the OCC chain the paste is on hold until the accuracy study passes, and the page shows the last one with its time. One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
+    body: `<p>Published every 30 minutes (:00 and :30 ET), plus 09:45 ET, from the same calculation as the Levels page (the OCC estimate: the paste marks it, and the indicator names the provider). One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
 };
 const PAGE_HELP = {levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", health: "health"};
 let exKey = null;

@@ -225,8 +225,8 @@ class MarketWorker(threading.Thread):
             slot = self.published_slot        # a new paste format (an update): republish now, not at the next slot
         if slot is None or not self.result or not self.result.get("pine"):
             return
-        if self.result["summary"].get("backup"):
-            return          # an estimate is not pasted until the accuracy study passes (rework workstreams 7-8)
+        # an OCC estimate is pasted like any calculation (owner, 2 Dec 2026: Cboe is gone for good, so every level is
+        # an estimate); the paste says so itself (prov=OCC / OCCLSE, zgs=E) and the indicator shows the provider
         s = self.result["mapped"] or self.result["summary"]
         zg = (s.get("zero_gamma") or {}).get("price")
         info = {"slot_et": slot.strftime("%Y-%m-%d %H:%M"), "published_at": now.isoformat(),

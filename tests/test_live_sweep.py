@@ -13,7 +13,7 @@ CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8
 
 class LiveSweep(unittest.TestCase):
     def test_an_old_paste_says_so(self):
-        self.assertIn('${onHold ? "Last paste" : "Copy for TradingView"}', JS)
+        self.assertIn('`Copy for TradingView · ${slotTxt(ws.find(w=>w.published).published.slot_et)}`', JS)   # the time says how old
 
     def test_missing_volume_says_why(self):
         self.assertIn('const NO_VOLUME = "unavailable: OCC open interest has no volume";', JS)

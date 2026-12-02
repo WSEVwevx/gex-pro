@@ -189,7 +189,7 @@ class Window(unittest.TestCase):
             clk.t = datetime(2026, 12, 1, 23, 0, tzinfo=UTC).timestamp()
             row = s.health_row()
             self.assertIsNone(row["error"])
-            self.assertIn("session only", row["note"])
+            self.assertIn("session only", row["detail"])
 
     def test_no_tick_for_five_minutes_is_down(self):
         with tempfile.TemporaryDirectory() as tmp:

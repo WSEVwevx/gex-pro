@@ -304,8 +304,9 @@ def health_row(idx: Optional[dict]) -> dict:
         d = sorted(pend)[-1]
         row["note"] = f"{d} waits for missing parts: {first(pend[d])}"
     elif idx.get("gaps") and not row["error"]:
-        last = sorted(idx["gaps"])[-1]
-        row["note"] = f"{len(idx['gaps'])} day(s) saved with gaps, newest {last}: {idx['gaps'][last][0]}"
+        last = sorted(idx["gaps"])[-1]                # past days the PC slept through: history, shown in the detail
+        gap = f"{len(idx['gaps'])} past day(s) saved with gaps, newest {last}: {idx['gaps'][last][0]}"
+        row["detail"] = "; ".join(x for x in (row.get("detail"), gap) if x)
     return row
 
 

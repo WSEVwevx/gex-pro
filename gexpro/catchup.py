@@ -269,5 +269,6 @@ class CatchUpComponent:
                  "last_ok": st["last_run"] if not st["fetch_error"] else None,
                  "error": st["fetch_error"], "detail": "rebuilds a morning this PC slept through from GitHub's save before "
                  "the open. " + "; ".join(detail),
-                 "note": (f"GitHub's morning save is missing for {', '.join(k for k, _ in recent)}: a morning this PC "
-                          f"slept through on those days cannot be rebuilt") if recent else None}]
+                 "note": None,                # past mornings without a save are history: listed in the detail
+                 **({"detail": "rebuilds a morning this PC slept through from GitHub's save before the open. "
+                    + "; ".join(detail) + f"; no GitHub save for {', '.join(k for k, _ in recent)}"} if recent else {})}]

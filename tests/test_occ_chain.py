@@ -6,6 +6,7 @@ import json
 import re
 import tempfile
 import unittest
+from unittest import mock
 import urllib.error
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -306,9 +307,10 @@ class TestHealthRows(unittest.TestCase):
         g = GexComponent([])
         g.workers = {"NQ-OCC": w}
         now = datetime.now(timezone.utc)
-        return {r["name"]: (status(r, now), r) for r in g.sources()}
+        with mock.patch("gexsys.marketcal.session_state", return_value="CLOSED"):    # an old paste is late only while trading
+            return {r["name"]: (status(r, now), r) for r in g.sources()}
 
-    def test_the_chain_row_names_its_sources_and_the_paste_is_on_hold(self):
+    def test_the_chain_row_names_its_sources_and_the_paste_is_working(self):
         got = self.rows(worker(published={"slot_et": "2026-11-19 16:30", "published_at": "2026-11-19T21:30:00+00:00"}))
         st, row = got["NQ options chain"]
         self.assertEqual(st, "ok")
@@ -316,8 +318,8 @@ class TestHealthRows(unittest.TestCase):
         self.assertIn("one implied vol per expiry", row["detail"])
         self.assertNotIn("NQ backup chain (estimate)", got)
         st, row = got["NQ TradingView paste"]
-        self.assertEqual(st, "partial")
-        self.assertIn("on hold: estimates are not pasted; the paste on the site is still the 2026-11-19 16:30 ET one", row["note"])
+        self.assertEqual(st, "ok")
+        self.assertIn("the paste on the site is the 2026-11-19 16:30 ET one; from the OCC estimate", row["detail"])
 
     def test_a_failing_chain_is_red(self):
         w = worker(ok=False)
@@ -348,15 +350,19 @@ class TestRetiredKey(unittest.TestCase):
 
 
 class TestNeverPastedNorGraded(unittest.TestCase):
-    def test_an_estimate_is_not_published(self):
+    def test_an_estimate_is_published(self):
+        """Owner, 2 Dec 2026: Cboe is gone, so the OCC estimate is pasted like any calculation (it marks itself)."""
         from gexsys.service import MarketWorker
         w = MarketWorker.__new__(MarketWorker)
         w.cfg = cfgmod.load(ROOT / "configs/free_nq.json")
         w.published = w.published_slot = None
         w.result = {"summary": {"backup": "estimate"}, "mapped": None, "pine": "GEX1;END"}
-        w._save_published = lambda: self.fail("saved an estimate paste")
-        w._maybe_publish(datetime(2026, 11, 19, 15, 1, tzinfo=timezone.utc))
-        self.assertIsNone(w.published)
+        w.label, w.key, w.gate = "OCC", "NQ-OCC", SimpleNamespace(first=lambda slot: False)
+        saved = []
+        w._save_published = lambda: saved.append(1)
+        with mock.patch.dict("os.environ", {}, clear=True):                    # no webhook: tests never touch the network
+            w._maybe_publish(datetime(2026, 11, 19, 15, 1, tzinfo=timezone.utc))
+        self.assertEqual((w.published["slot_et"], saved), ("2026-11-19 10:00", [1]))
 
     def test_the_open_plan_skips_estimate_snapshots(self):
         from gexpro.context import pre_open
@@ -371,10 +377,10 @@ class TestNeverPastedNorGraded(unittest.TestCase):
 
     def test_the_site_names_the_source_quietly(self):
         js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
-        self.assertTrue(re.search(r"s\.backup \?.*OCC open interest \+ VIX-family vols.*TradingView paste keeps its last published levels", js))
+        self.assertTrue(re.search(r"s\.backup \?.*OCC open interest \+ VIX-family vols.*TradingView paste carries these levels", js))
         self.assertIn('Options <b>${bk ? "last close OI" : rt ? "real time" : "15-min delayed"}</b>', js)
         self.assertIn(': s.backup ? "OCC open interest, one vol per expiry" : "15-min delayed"}', js)     # after the occ+lse case
-        self.assertIn('Next paste <b>${bk ? "on hold"', js)                       # no paste is published from an estimate
+        self.assertNotIn('"on hold"', js)                                     # the estimate is pasted (2 Dec 2026)
         self.assertIn('Math.abs(x) < 0.5 * 10 ** -d ? ""', js)                 # no "-0.00 pts"
         for f in ("dashboard/assets/app.js", "dashboard/assets/library.js"):
             self.assertNotIn("cboe", (ROOT / f).read_text(encoding="utf-8").lower(), f)

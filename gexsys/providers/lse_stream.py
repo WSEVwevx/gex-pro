@@ -226,8 +226,21 @@ class LiveStream:
             row["error"] = st["reason"] + (f" (since {st['down_since'].astimezone(marketcal.NY):%H:%M} ET)"
                                            if st["down_since"] else "")
         else:
-            row["note"] = "streams in the session only (5 minutes before the open to 5 after the close)"
+            # off by design outside the session: "Working", with when it last streamed (the newest saved minute)
+            last = self.last_saved()
+            row["last_ok"] = row["last_ok"] or (last.isoformat() if last else None)
+            row["detail"] = ("streams in the session only (5 minutes before the open to 5 after the close)"
+                             + (f"; last streamed {last.astimezone(marketcal.NY):%d %b %H:%M} ET" if last else ""))
         return row
+
+    def last_saved(self) -> Optional[datetime]:
+        """When the newest saved minute was written (UTC), or None when none is on disk."""
+        try:
+            files = list((self.cache / "stream").glob("*/*.json.gz"))
+            t = max((f.stat().st_mtime for f in files), default=None)
+        except OSError:
+            return None
+        return datetime.fromtimestamp(t, timezone.utc) if t else None
 
     # ------------------------------------------------------------------ the thread
     def start(self) -> "LiveStream":
