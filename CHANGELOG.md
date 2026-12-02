@@ -5,6 +5,11 @@ pull request on GitHub (WSEVwevx/gex-pro).
 
 ## [Unreleased]
 
+### Fixed
+- The full ladder is back on the OCC + LSE smile chain: C1-C7, P1-P7, Ab1-Ab3, the 0DTE flip and the largest -GEX
+  are in the TradingView paste and on the site again (1.0.0 still trimmed them to C1 and P1). The VIX-family fallback
+  keeps only the levels that matched a full chain. (#155)
+
 ## [1.0.0] - 2026-12-02
 
 ### Changed

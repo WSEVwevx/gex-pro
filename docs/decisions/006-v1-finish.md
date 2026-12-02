@@ -25,10 +25,13 @@ The owner overrode the 3-session rule above: "release this app as version one no
 
 **The paste is published from the OCC estimate** (owner, 2 Dec: "I don't use Cboe anymore"). The hold on
 estimates (rework workstreams 7-8) left TradingView on 16 Nov levels. The paste marks its provider (`prov=OCC` or
-`OCCLSE`) and the estimated zero gamma (`zgs=E`); the level trim above still applies.
+`OCCLSE`) and the estimated zero gamma (`zgs=E`); the level trim was lifted the same evening (below).
 
 ## Other decisions of 2 Dec (Claude, on the owner's instruction)
-- **The level trim stays.** The smile-based levels are still trimmed like the estimate. The only evidence is IV
+- **The level trim is lifted for the smile chain** (owner, 2 Dec evening: "get my levels back"): OCC + LSE gives
+  C1-C7, P1-P7, Ab1-Ab3, the 0DTE flip and the largest -GEX again; the VIX-family fallback (one vol per expiry)
+  stays trimmed. Plans in the smile series carry the full ladder from 3 Dec on; earlier plans are not regraded.
+- *(Superseded, kept for the record.)* **The level trim stays.** The smile-based levels are still trimmed like the estimate. The only evidence is IV
   accuracy (study `occ_lse_accuracy` v3, n = 13), not level accuracy; lifting it needs a level study first.
 - **The main track record** stays the Cboe era (10-20 Nov), closed and never regraded. From 2 Dec the OCC-estimate
   series and this PC's smile series are the records, each with its own hit rate and sample size.
