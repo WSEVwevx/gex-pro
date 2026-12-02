@@ -32,7 +32,23 @@ and the site's footnote name the credit ("Data: London Strategic Edge").
   `%LOCALAPPDATA%\gexsys\lse\chains`. When nothing usable has landed for two sessions, or LSE refuses, the VIX-family
   curve is used and the snapshot's warnings say why.
 * 0DTE contracts get no vol from it (the engine leaves them out): yesterday's smile is not today's one-day smile.
-* Plan, paste and track record stay off this source until the accuracy study (rework workstream 7) passes.
+* The main track record and the TradingView paste stay off this source. Plans from it are frozen before the open
+  and graded in their own series (`%LOCALAPPDATA%\gexsys\trackrecord-smile`).
+
+## Today's live smile (`gexsys/livevol.py`, `gexsys/providers/lse_stream.py`, this PC only, since 1 Dec 2026)
+
+In session the same key opens LSE's WebSocket (`wss://data-ws.londonstrategicedge.com`, one connection per key, 16
+symbols, 50 GiB a month on the free plan). The app subscribes to the option trades of NDXP, NDX, QQQ, SPXW, SPX and
+SPY from 5 minutes before the open to 5 minutes after the close. Each trade carries its price, the underlying price
+and LSE's IV.
+
+* Each strike's vol comes from today's trades, 0DTE included (METHODOLOGY section 4e). When the stream is down or a
+  fit is stale, the previous session's smile is used, then the VIX-family curve.
+* Each minute's changed contracts are saved, gzipped, in `%LOCALAPPDATA%\gexsys\lse\stream\<date>` for 10 days;
+  a restart in session reloads them, and `tools/verify_livevol.py` recounts any saved minute independently.
+* The stream makes no HTTP calls. Its bytes are counted per month and it stops at 80% of the quota.
+* Like the rest of LSE's data it never leaves this PC: no hosted build, archive, repo or GitHub run.
+* Graded plans never use it: they freeze from snapshots taken before 09:30.
 
 ## Why SPY and QQQ are included
 

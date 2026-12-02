@@ -17,9 +17,16 @@ TradingView can't call external APIs, and Pine Seeds is closed to new repositori
 
 ## User guide (one screen)
 
-**Open it.** Double-click the **GEX PRO** desktop shortcut (make it once with `python tools/make_shortcut.py`), or
-`START.bat`. It opens in its own window. Closing the last window stops it about 3 minutes later. The hosted copy is at
+**Open it.** It starts by itself when you sign in to Windows (a shortcut in the Startup folder), or double-click
+the **GEX PRO** desktop shortcut (make it once with `python tools/make_shortcut.py`), or `START.bat`. It opens in its
+own window. From 35 minutes before the open to 30 minutes after the close it keeps running with no window open; at
+other times, closing the last window stops it about 3 minutes later. The hosted copy is at
 https://wsevwevx.github.io/gex-pro/.
+
+**On trading days, keep the PC plugged in and the lid open.** From 05:00 ET to 30 minutes after the close the app
+keeps the PC and its screen from going to sleep, so the 09:30 plan freezes and the live data keeps flowing. It cannot
+wake a PC that is already asleep or off; a morning it misses is rebuilt later from GitHub's save (the "Rebuilt" badge
+below).
 
 **Read the levels** (Levels page, NQ or ES at the top):
 * the big number is the price the levels are measured from, with its time;
@@ -30,7 +37,10 @@ https://wsevwevx.github.io/gex-pro/.
 
 **What the badge under the price means:**
 * `Estimate · OCC OI (end of day) + VIX-family vols`: open interest from the last close, one implied vol per expiry;
-* `… + LSE smile (Nov 27)`: each strike's vol from that session's smile (this PC only, with an LSE key);
+* `… + LSE live smile (10:42:05 AM ET)`: in session, each strike's vol from today's option trades, 0DTE included,
+  with the time of the newest trade (this PC only, with an LSE key). The chip "Vol live" says the same;
+* `… + LSE smile (Nov 27)`: outside the session, or before today's trades fit, each strike's vol from that
+  session's smile (this PC only, with an LSE key);
 * `Rebuilt 2:02 PM ET`: this PC was off that morning, so the levels were rebuilt later from GitHub's save made before
   the open, using only data from before the open.
 
@@ -51,7 +61,9 @@ Not investment advice. Levels are estimates. What it cannot do: [docs/LIMITATION
 ## Everyday use (details)
 
 **Double-click `START.bat`.** It starts the service with free data (OCC open interest for SPX + SPY options for ES,
-NDX + QQQ for NQ, with implied vols from the VIX-family closes) and opens the website at http://127.0.0.1:8765. See [Daily use](docs/REALTIME_SETUP.md).
+NDX + QQQ for NQ, with implied vols from the VIX-family closes) and opens the website at http://127.0.0.1:8765. With an
+LSE key on this PC, each strike gets its own vol: from today's live option trades in session, else the previous
+session's smile. See [Daily use](docs/REALTIME_SETUP.md).
 
 ## Developer quick start (Windows PowerShell; macOS/Linux are the same with `python3`)
 
@@ -201,8 +213,8 @@ your browser, and the first visit follows your system setting.
 * **Big trader positioning** (Bias page): the CFTC's weekly report for the ES and NQ E-minis, leveraged funds
   and asset managers, each ranked against its own last 3 years. Background only, not part of the bias score.
 * **Data health:** every outside source (OCC open interest, Yahoo prices and candles, ForexFactory, Truth Social,
-  slickcharts, the CFTC, plus the briefings, the track record's closing prices and, on the hosted copy, the site
-  build itself): when it last worked, and whether its last try failed or it is running late or on a backup. A red
+  slickcharts, the CFTC, plus the briefings, the track record's closing prices, on this PC LSE's option data and its
+  live stream, and, on the hosted copy, the site build itself): when it last worked, and whether its last try failed or it is running late or on a backup. A red
   dot on the menu item means something failed.
 * **Indicator:** the GEX PRO TradingView script, always the current version, with Copy / Download
   buttons, install steps, version and last-updated time, and the script's recent changes.
@@ -259,9 +271,10 @@ Four independent packages; only the app shell joins them (a test enforces it). H
 feature: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every file, page and route: [docs/MAP.md](docs/MAP.md).
 
 ```
-gexpro/            app shell: website server, hosted-site build, `python -m gexpro serve` (START.bat),
-                   context (what briefings and the track record read from gex + feeds)
-gexsys/            GEX only: providers/{base,common,occ,lse,csvfile,synthetic}, pricing, engine, levels, extras,
+gexpro/            app shell: website server, hosted-site build, `python -m gexpro serve` (START.bat), the app
+                   window, awake (keeps the PC awake in session), context (what briefings and the track record read)
+gexsys/            GEX only: providers/{base,common,occ,lse,lse_stream,csvfile,synthetic}, pricing, engine, levels,
+                   smile (previous session's smile), livevol (today's live smile), atomic (whole-file writes), extras,
                    mapping, marketcal, pipeline, storage, alerts, publish (paste every 30 min), export (Pine
                    payload), bias, indicator (script info), service (market workers), component
                    (its website endpoints), audit, replay, config, __main__ (GEX tools CLI)
@@ -272,7 +285,8 @@ dashboard/         the website (one page; reads each component's endpoints)
 pine/              TradingView Pine v6 indicator (GEX PRO)
 configs/           NQ / ES configurations
 tests/             unit + integration tests, tests/data synthetic fixtures
-tools/             check.py (all checks), verify_math.py (independent re-derivation), pricing_stress.py
+tools/             check.py (all checks), verify_math.py, verify_smile.py, verify_livevol.py (independent
+                   re-derivations), session_watch.py (records a live session), pricing_stress.py
 docs/              documentation
 ```
 
