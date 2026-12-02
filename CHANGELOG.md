@@ -25,6 +25,10 @@ pull request on GitHub (WSEVwevx/gex-pro).
 - Local Data health keeps every row current without its page open. (#134)
 
 ### Fixed
+- On an early close (13:00) a missed NY AM briefing is no longer written after the close; the window ends at the
+  session's close from the market calendar, not 16:00. (#149)
+- The Live table's expiry strip keeps a week's expiry that moved to Thursday because Friday is a holiday, and marks
+  the monthly that moved with it (Juneteenth, 19 Jun 2026). (#149)
 - QQQ / SPY strikes now group with the nearest listed NDX / SPX strike, as documented, even one with no open
   interest. Before, only strikes with open interest counted, so a near-tie "largest +GEX" could land on another
   strike than the independent recount. (#147)

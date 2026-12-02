@@ -42,8 +42,10 @@ class BriefingsComponent:
 
     def __init__(self, context: Callable[[], dict], is_trading_day: Callable, notify: Optional[Callable] = None,
                  store_dir: Optional[Path] = None, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                 week_data: Optional[Callable] = None, record: Optional[Callable[[], list]] = None):
+                 week_data: Optional[Callable] = None, record: Optional[Callable[[], list]] = None,
+                 session_close: Optional[Callable] = None):
         self.context, self.is_trading_day, self.notify, self.clock = context, is_trading_day, notify, clock
+        self.session_close = session_close     # date -> the session's close (ET, early closes included)
         self.record = record                   # the Track record's sessions: the brief's history and its grades
         self.week_data = week_data
         self._week_try: Optional[datetime] = None
@@ -116,7 +118,7 @@ class BriefingsComponent:
         with self._lock:
             now = self.clock()
             for kind in schedule.KINDS:
-                d = schedule.due(kind, now, self.is_trading_day)
+                d = schedule.due(kind, now, self.is_trading_day, self.session_close)
                 if not d:
                     continue
                 slot, session = d
@@ -252,7 +254,7 @@ class BriefingsComponent:
         now = self.clock()
         missing = []
         for kind in schedule.KINDS:
-            d = schedule.due(kind, now, self.is_trading_day)
+            d = schedule.due(kind, now, self.is_trading_day, self.session_close)
             if d and now - d[0] > timedelta(minutes=30) and not self._path(schedule.slot_id(kind, d[0])).exists():
                 missing.append(f"{schedule.TITLES[kind]} for {d[0].astimezone(schedule.NY):%a %H:%M} ET")
         hist = self.history()

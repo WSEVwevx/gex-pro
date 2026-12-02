@@ -1,7 +1,7 @@
 """GEX live table: every exposure lands in exactly one expiration, rows are evenly spaced around price."""
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from gexsys import ladder
 from gexsys.service import MarketWorker
@@ -35,6 +35,18 @@ class TestLadder(unittest.TestCase):
         self.assertNotIn(days[3], got)                                        # a Thursday after the first 3
         self.assertNotIn(days[7], got)                                        # a Tuesday after the first 3
         self.assertTrue(ladder._monthly(days[6].date()))
+        # defect 27: Good Friday 26 Mar 2027 is a holiday, so that week's weekly expires Thursday; Juneteenth (Fri 19
+        # Jun 2026) is June's third Friday, so June's monthly expires Thursday the 18th
+        et = timezone(timedelta(hours=-4))
+        holiday = [datetime(2027, 3, d, 16, tzinfo=et) for d in (15, 16, 17, 18, 22, 25, 29)]
+        got = ladder.pick_expirations(holiday)
+        self.assertIn(holiday[5], got)                                        # Thu 25 Mar: the week's last day
+        self.assertNotIn(holiday[4], got)                                     # Mon 22 Mar: an ordinary day
+        self.assertTrue(ladder._monthly(date(2026, 6, 18)))
+        self.assertFalse(ladder._monthly(date(2026, 6, 19)))
+        self.assertTrue(ladder._monthly(date(2027, 3, 19)))
+        self.assertFalse(ladder._monthly(date(2027, 3, 25)))
+        self.assertTrue(ladder._monthly(date(2026, 11, 20)))
         self.assertEqual(ladder.band_width(29000.0), 40)                          # NDX: 40-point rows
         self.assertEqual(ladder.band_width(7650.0), 10)                           # SPX: 10-point rows
 

@@ -12,7 +12,7 @@ Prices are in the options' underlying (index points); the website maps them to f
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 from . import marketcal, pricing
@@ -32,8 +32,18 @@ def band_width(spot: float) -> float:
 
 
 def _monthly(d: date) -> bool:
-    """Third Friday of the month: the standard monthly expiration."""
-    return d.weekday() == 4 and 15 <= d.day <= 21
+    """The standard monthly expiration: the third Friday, or the trading day before it when that Friday is a holiday
+    (Good Friday, 26 Mar 2027: Thursday the 25th). Defect 27, 1 Dec 2026: Fridays only."""
+    f = date(d.year, d.month, 15 + (4 - date(d.year, d.month, 15).weekday()) % 7)
+    while not marketcal.is_trading_day(f):
+        f -= timedelta(days=1)
+    return d == f
+
+
+def _week_end(d: date) -> bool:
+    """The week's last trading day: Friday, or Thursday when that Friday is a holiday (weekly expiries move with it)."""
+    return d.weekday() < 5 and marketcal.is_trading_day(d) and not any(
+        marketcal.is_trading_day(d + timedelta(days=i)) for i in range(1, 5 - d.weekday()))
 
 
 def pick_expirations(all_exps: list) -> list:
@@ -42,8 +52,8 @@ def pick_expirations(all_exps: list) -> list:
     for e in all_exps[3:]:
         if len(out) >= MAX_EXPIRIES:
             break
-        d = e.date()
-        if d.weekday() == 4 or _monthly(d):
+        d = e.astimezone(marketcal.NY).date()
+        if _week_end(d) or _monthly(d):
             out.append(e)
     return sorted(out)
 
