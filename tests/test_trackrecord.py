@@ -155,6 +155,22 @@ class TestSchedule(unittest.TestCase):
                                     session_close=lambda d: datetime.combine(d, datetime.min.time().replace(hour=16), NY),
                                     store_dir=Path(tmp), clock=lambda: self.now, source=self.src)
 
+    def test_a_missed_day_says_why(self):
+        # defect 17: the reason names what the app knows, when it started
+        with tempfile.TemporaryDirectory() as tmp:
+            c = self.make(tmp, datetime(2026, 10, 20, 10, 5, tzinfo=NY), lambda d: {"NQ": {"market": "NQ", "underlying": "NDX",
+                          "ref": 100.0, "em": 10.0, "regime": "POSITIVE"}} if d == date(2026, 10, 20) else {"NQ": None})
+            self.assertEqual(c.tick(), ["2026-10-20_NQ frozen"])
+            self.now = datetime(2026, 10, 21, 10, 5, tzinfo=NY)                   # the same app, up since before the open
+            self.assertEqual(c.tick(), ["2026-10-21_NQ missed"])
+            self.now = datetime(2026, 10, 23, 11, 0, tzinfo=NY)                   # a new app start, after the open
+            c2 = self.make(tmp, self.now, lambda d: {"NQ": None})
+            c2.tick()
+            why = {s["session"]: s.get("why", "") for s in c2.sessions() if s["status"] == "missed"}
+            self.assertIn("the app was running but had no usable calculation", why["2026-10-21"])
+            self.assertIn("not running that day (it started 23 Oct 11:00 ET)", why["2026-10-22"])
+            self.assertIn("the app started at 11:00 ET, after the open", why["2026-10-23"])
+
     def test_freeze_once_then_grade(self):
         inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "regime": "POSITIVE", "cw": 108.0}
         with tempfile.TemporaryDirectory() as tmp:

@@ -88,6 +88,7 @@ class TrackRecordComponent:
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), source=prices,
                  proof_url: Optional[str] = None):
         self.pre_open, self.is_trading_day, self.session_close, self.clock = pre_open, is_trading_day, session_close, clock
+        self.up_since = clock()                        # when this app started: a missed day says if it was down
         self.dir = Path(store_dir) if store_dir else _default_dir()
         self.cache_dir: Optional[Path] = None          # where the (recomputable) backtest is cached; default self.dir
         self.src = source
@@ -140,6 +141,17 @@ class TrackRecordComponent:
             return json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+
+    def _missed_why(self, d: date) -> str:
+        """Why session d has no plan. Defect 17 (1 Dec): every missed day said the same, while the usual cause (the app
+        not running before the open: the PC off, asleep or signed out) is known to the app itself."""
+        why = "no GEX PRO calculation from before this session's open was saved"
+        up = self.up_since.astimezone(NY)
+        if up <= datetime.combine(d, OPEN, NY):
+            return why + " (the app was running but had no usable calculation before 09:30 ET)"
+        if up.date() == d:
+            return why + f": the app started at {up:%H:%M} ET, after the open (the PC was off, asleep or signed out before)"
+        return why + f": the app was not running that day (it started {up:%d %b %H:%M} ET)"
 
     def sessions(self) -> list[dict]:
         out = [s for s in map(self._read, sorted((self.dir / "sessions").glob("*.json"))) if s]
@@ -309,7 +321,7 @@ class TrackRecordComponent:
                         changed.append(f"{d}_{m} frozen")
                     elif started and d.isoformat() > started:
                         self._write(p, {"session": d.isoformat(), "market": m, "status": "missed", "plan": None, "outcome": None,
-                                        "why": "no GEX PRO calculation from before this session's open was saved"})
+                                        "why": self._missed_why(d)})
                         changed.append(f"{d}_{m} missed")
             for s in self.sessions():
                 if s.get("status") != "pending":
