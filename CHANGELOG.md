@@ -3,6 +3,37 @@
 User-visible changes, newest first ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)). Each line names its
 pull request on GitHub (WSEVwevx/gex-pro).
 
+## [Unreleased]
+
+### Added
+- Live implied vol (this PC only): in session each strike's vol comes from today's option trades on LSE's stream,
+  0DTE included. The Levels page shows "Vol live HH:MM:SS ET" and whether 0DTE is in; Data health has a stream row.
+  (#133)
+- Each minute's traded contracts are saved on this PC for 10 days and can be replayed; a restart in session reloads
+  them. (#135, #142)
+- The app keeps the PC and its screen awake from 05:00 ET to 30 minutes after the close on trading days. (#143)
+- A separate track record for the OCC estimate. (#129)
+- Tools: `tools/verify_livevol.py` recounts the live path independently; `tools/session_watch.py` records a session.
+  (#135, #143)
+
+### Changed
+- The app keeps running from 35 minutes before the open to 30 minutes after the close, even with no window open; any
+  stop is logged. (#140)
+- The morning save runs in the cloud chain, which starts its own next run; `morning.yml` is gone. (#131, #137)
+- Smile rules v2: LSE's `volume_today` is no longer a filter or a weight. (#132)
+- Logs are stamped in UTC. (#141)
+- Local Data health keeps every row current without its page open. (#134)
+
+### Fixed
+- "ES options chain failing" from two writers sharing one temporary file. (#136, #138)
+- NQ losing its smile after the close while Yahoo had not posted VXN's close. (#139)
+- An old TradingView paste is labelled with its date; tabs fit a 900 px window. (#127)
+- Accessibility: dialogs keep the focus; the heatmap names itself. (#122)
+- A first-run crash on a clean install; the desktop shortcut finds the Desktop. (#123, #125)
+
+### Removed
+- The v2 preview. (#120)
+
 ## [1.0.0rc1] - 2026-11-29
 
 The release candidate. 1.0.0 ships after three live sessions on this version with no open defect above "polish"

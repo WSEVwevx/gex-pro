@@ -14,8 +14,10 @@ Double-click **START.bat**. It installs or updates the dependencies, starts the 
 
 * No signup, and it answers from GitHub's servers too (Cboe refused them and was removed in November 2026).
 * Open interest is **end-of-day**, so the levels are an estimate. With an LSE key (`GEX_LSE=1`, this PC only)
-  each strike gets its own vol from the previous session's smile. See [DATA_PROVIDERS.md](DATA_PROVIDERS.md).
-* **Real time:** not available for free. The options for paid or brokerage-account real-time data
+  each strike gets its own vol: in session from today's live option trades (LSE's stream, 0DTE included), otherwise
+  from the previous session's smile. See [DATA_PROVIDERS.md](DATA_PROVIDERS.md).
+* **Real time:** live implied vols are free on this PC through LSE's stream; open interest stays end-of-day (OCC).
+  A full real-time chain (live quotes and open interest) is not available for free. The options for paid or brokerage-account real-time data
   are in [DATA_PROVIDERS.md](DATA_PROVIDERS.md).
 * Gamma is computed here from those vols (gexsys/pricing.py). If a source fails, the website shows the
   error on Data health and keeps the last good levels.

@@ -5,7 +5,7 @@ estimate: end-of-day open interest from OCC, with implied vols that are not per-
 
 | Market | Options used | Hosted site and this PC | This PC only, with a London Strategic Edge key |
 |---|---|---|---|
-| ES / MES | **SPX + SPY** | OCC open interest + one vol per expiry from the VIX-family closes | the same OI + each strike's vol from the previous session's smile |
+| ES / MES | **SPX + SPY** | OCC open interest + one vol per expiry from the VIX-family closes | the same OI + each strike's vol from today's live option trades in session (LSE stream, 0DTE included), else from the previous session's smile |
 | NQ / MNQ | **NDX + QQQ** | the same, scaled by VXN / VIX | the same |
 
 ## OCC chain (`gexsys/providers/occ.py`)
