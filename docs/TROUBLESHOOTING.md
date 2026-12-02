@@ -17,4 +17,9 @@
 | Pine mapping shows `held …` | Normal outside cash-index hours. The last RTH factor is in use. |
 | Dashboard says `NO DATA` | The service hasn't finished its first calculation yet, or the provider failed. Check `/health` and the logs. |
 | Health `stale` | No successful refresh for `alerts.stale_after_s`. Check provider status and credentials. |
+| The track record says a morning was "missed" | The app was not running before 09:30: usually the PC was asleep or off. Check Windows' System log (`Get-WinEvent` ids 42, 107, 6008). Keep the PC plugged in on trading days; the app keeps it awake from 05:00 ET once it is on. The catch-up rebuilds the morning from GitHub's save. |
+| The app stopped by itself | Outside the session hold (35 min before the open to 30 after the close) it stops 3 minutes after the last window closes; the log says so at WARNING. Start it again from the shortcut. |
+| "Live option vol (LSE stream)" is down | Data health gives LSE's reason. `TOO_MANY_CONNECTIONS` or `LIMIT_REACHED`: it retries after 10 minutes by itself (close any other program using the same key). `QUOTA_EXCEEDED` or `INVALID_KEY`: no stream until the month changes or the key is fixed; vols fall back to the previous session's smile. |
+| "no 0DTE smile yet" | Today's expiry has too few trades for a fit yet (NDX trades thinly). It usually fills in within minutes of the open. |
+| `GEX PRO is ALREADY RUNNING` | A copy is already running (maybe started at sign-in). Use it; to pick up an update, close it first. |
 | Tests fail on time or DST | Make sure `tzdata` is installed and up to date (pinned version in `requirements.txt`). |

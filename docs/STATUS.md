@@ -13,6 +13,20 @@
 | 5. One finished product | design tests (`tests/test_design_tokens.py`, `tests/test_type_scale.py`), the 29 Nov overflow sweep | 13 pages x 2 markets x 2 themes x 4 widths | **Partial**: the level colours miss WCAG AA on raised surfaces; about 260 spacing values are off the grid; the full L1 sweep, L4 and L5 are open |
 | 6. A real release | version, CHANGELOG.md, About card, README user guide | 0 of 3 live sessions | **Open**: tag `v1.0.0-rc1`, then 3 live sessions |
 
+## Since 29 Nov (as of 1 Dec 2026)
+
+| Area | Feature | Status |
+|---|---|---|
+| Data | Today's live smile from LSE's trade stream, 0DTE included (this PC only, `gexsys/livevol.py`, `gexsys/providers/lse_stream.py`) | **Partial**: built and unit-tested (#133); the independent recount `tools/verify_livevol.py` printed ALL MATCH on a sandbox capture of 1,606 contracts (1 Dec 15:44:45 ET). The app's own stream has not run a full session yet: the first is 2 Dec |
+| Service | Session hold: the service stays up from 35 min before the open to 30 min after the close with no window open (#140) | Working: tests; first full session 2 Dec |
+| Service | Keep-awake: the PC and screen are kept from idle sleep from 05:00 ET to close+30 on trading days (#143) | Working: tests, and Windows' execution state read back on this PC; a whole session not yet seen |
+| Data | Morning save in the self-starting cloud chain (#131, #137), replacing `morning.yml` | Working in tests and in the chain's runs; no morning saved by it yet (first: 2 Dec) |
+| Data | One temporary file per writer (`gexsys/atomic.py`, #136, #138) | Working: tests; ended the "ES options chain failing" errors of 1 Dec |
+| Testing | `tools/session_watch.py` (records a session), `tools/check.py` runs the live recount (SKIP, not PASS, with no saved day) | Working: tests |
+
+Claim 4 (above): the cloud chain now makes the morning save; the catch-up has 0 live mornings so far. Claim 6: version
+still 1.0.0rc1; the changelog's Unreleased section lists #120-#143; 0 of 3 live sessions on a release candidate.
+
 ## Earlier rows
 
 

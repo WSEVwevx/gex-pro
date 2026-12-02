@@ -10,10 +10,10 @@ level as a *modeled concentration of option gamma*.
 
 | Label | Meaning |
 |---|---|
-| RT | real-time quote (not produced by the free Cboe feed) |
+| RT | real-time value. No free source gives real-time quotes or open interest; on this PC LSE's stream gives each option trade (price and IV) as it happens |
 | DL / DELAYED | exchange-delayed quote |
 | EOD | end-of-day value. **Open interest is always EOD.** Intraday trading does not change today's OI until the next morning. |
-| PROV | Greek/IV computed by the vendor (Cboe) |
+| PROV | Greek/IV computed by the vendor (LSE, this PC only; cross-checked against our own IV solve) |
 | CALC | Greek/IV computed by this system from IV or from quote mids |
 | SYN / SYNTHETIC | generated test data; never market data |
 | STALE | older than the configured limit |
@@ -23,7 +23,7 @@ level as a *modeled concentration of option gamma*.
 
 1. **Positioning sign.** This is the largest effect. Run `sensitivity` to see how much the levels move.
 2. **Stale OI.** 0DTE positions opened today are invisible until tomorrow's OI, and 0DTE volume
-   often dwarfs OI.
+   often dwarfs OI. The live smile gives today's expiry a vol, but its positions are still yesterday's OI.
 3. **Vendor Greeks are stale relative to spot.** They were computed at the vendor's timestamp.
    `recompute_greeks: "always"` uses the current reference price instead, at the cost of relying on
    vendor IV.
@@ -65,7 +65,7 @@ level as a *modeled concentration of option gamma*.
 - **Early bands were too narrow.** Plans for 2026-10-21 to 10-23 were frozen before the overnight
   expected-move fix, so their bands are 10-20% narrower than a close-to-close band. They stay as they were shown.
 - **Index, not futures.** Plans are graded on SPX and NDX, so futures-only moves outside cash hours are not counted.
-- **Price sources.** NDX daily bars come from Yahoo (unofficial); SPX from Cboe; same-day bars from Cboe 1-minute data.
+- **Price sources.** SPX and NDX daily bars, and the VIX / VXN closes, come from Yahoo (unofficial).
 - **The backtest is a proxy.** It uses the 30-day VIX / VXN, not GEX PRO's own same-day IV, and only tests
   the expected-move band. Hypothetical results: no orders, costs or slippage.
 - **Level reactions need months.** The study measures only the first touch of each level per session, so a level
@@ -85,9 +85,11 @@ level as a *modeled concentration of option gamma*.
 | IV coverage < 80% | no zero gamma |
 | Stale spot | status DEGRADED, with a warning |
 | Duplicate contracts | the most recently updated one is kept, with a count |
-| Invalid or mismatched OCC symbols (Cboe) | dropped, with a count |
+| Invalid or mismatched OCC symbols | dropped, with a count |
 | Crossed quotes or negative OI | the field becomes missing, with a count |
 | Provider down | last good result is still served; health shows `degraded`, then `stale`; stale alert |
+| Live stream down or no trades yet (this PC) | each strike's vol falls back to the previous session's smile, then the VIX-family curve; the "Vol live" chip goes away and Data health says why |
+| PC asleep or off at the open | no live plan that morning; the catch-up rebuilds it from GitHub's save before the open, marked "rebuilt" |
 | Refused (HTTP 401/403: a bad key, or a free source blocking automated requests) | `REFUSED` error, the same request retried every 15 min (sooner at a paste slot) |
 | Wrong market in Pine | nothing drawn; the panel names the market the paste was for |
 | Implausible mapping in Pine (a level over 8% from price) | BLOCKED, nothing drawn |
