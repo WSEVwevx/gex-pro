@@ -135,5 +135,35 @@ class AppendOnly(unittest.TestCase):
         self.assertEqual(len(pushes), 2)
 
 
+class RealGit(unittest.TestCase):
+    """With real git against a local bare repository. Found 1 Dec night: the `raw` branch had never been created on
+    GitHub (morning.yml almost never ran), so the cloud chain's first morning save must create it."""
+
+    def test_the_first_save_creates_the_branch_then_appends(self):
+        import os
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            run = lambda *a, cwd=tmp: subprocess.run(["git", *a], cwd=cwd, capture_output=True, check=True, text=True).stdout
+            run("init", "-q", "--bare", "origin.git")
+            run("init", "-q", "work")
+            work = str(Path(tmp) / "work")
+            run("remote", "add", "origin", str(Path(tmp) / "origin.git"), cwd=work)
+            here = os.getcwd()
+            os.chdir(work)
+            try:
+                self.assertEqual(run("ls-remote", "--heads", "origin", "raw", cwd=work).strip(), "")   # no branch yet
+                rawsave.push({"days/2026-12-02/100000Z/occ_SPX.txt": b"a"}, "first")
+                rawsave.push({"days/2026-12-02/101500Z/occ_SPX.txt": b"b"}, "second")
+                with self.assertRaisesRegex(RuntimeError, "append-only"):
+                    rawsave.push({"days/2026-12-02/100000Z/occ_SPX.txt": b"c"}, "clash")
+            finally:
+                os.chdir(here)
+            bare = str(Path(tmp) / "origin.git")
+            self.assertEqual(run("log", "--format=%s", "raw", cwd=bare).split(), ["second", "first"])
+            self.assertEqual(run("show", "raw:days/2026-12-02/100000Z/occ_SPX.txt", cwd=bare), "a")
+
+
 if __name__ == "__main__":
     unittest.main()

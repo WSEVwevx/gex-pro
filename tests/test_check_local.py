@@ -20,5 +20,23 @@ class Local(unittest.TestCase):
         self.assertIn(f'set "GEX_OFF_HOSTS={",".join(check.LOCAL_OFF)}"', bat)
 
 
+class Paste(unittest.TestCase):
+    """The site step's paste rule. Audit 1 Dec 2026: it failed while the paste was on hold by design (the levels
+    were an estimate, so gexsys/service.py does not publish them)."""
+
+    def test_an_estimate_holds_the_paste_and_passes(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 2, 15, 0, tzinfo=timezone.utc)
+        old = {"slot_et": "2026-11-19 16:30", "published_at": "2026-11-19T21:30:00+00:00"}
+        w = lambda backup, pub: {"market": "NQ", "published": pub, "result": {"summary": {"backup": backup}}}
+        ok, line = check.paste_line(w("OCC open interest + VIX-family vols: an estimate", old), now)
+        self.assertTrue(ok)
+        self.assertIn("on hold", line)
+        self.assertFalse(check.paste_line(w(None, old), now)[0])                     # real levels: 12 days old fails
+        self.assertFalse(check.paste_line(w(None, None), now)[0])                    # never published fails
+        fresh = {"slot_et": "2026-12-02 09:30", "published_at": "2026-12-02T14:30:00+00:00"}
+        self.assertTrue(check.paste_line(w(None, fresh), now)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

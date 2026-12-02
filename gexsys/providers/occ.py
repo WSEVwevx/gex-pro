@@ -202,7 +202,9 @@ class OccProvider:
         return {"price": price, "prev": prev, "time": t}
 
     def _contracts(self, sym: str, key: str, mult: float, ivs: Callable[[datetime, float], Optional[float]], now: datetime,
-                   max_dte: float, include_0dte: bool) -> list[OptionContract]:
+                   max_dte: float, include_0dte: bool, listed: Optional[set] = None) -> list[OptionContract]:
+        """The usable series as contracts. `listed`, when given, collects every listed strike in range, open
+        interest or not: an ETF strike groups with the nearest listed index strike (docs/DATA_PROVIDERS.md)."""
         roots = STANDARD_ROOTS.get(sym)
         today = now.astimezone(marketcal.NY).date()
         out = []
@@ -215,10 +217,14 @@ class OccProvider:
             if roots and prod not in roots:
                 continue
             dte = (ed - today).days
-            if dte < 0 or dte > max_dte or (dte == 0 and not include_0dte):
+            if dte < 0 or dte > max_dte:
                 continue
             exp = marketcal.option_expiry_time(ed, prod)
             if exp <= now:
+                continue
+            if listed is not None:
+                listed.add(k)
+            if dte == 0 and not include_0dte:
                 continue
             iv = ivs(exp, k)
             for typ, oi in ((OptionType.CALL, c_oi), (OptionType.PUT, p_oi)):
@@ -417,7 +423,8 @@ class OccProvider:
         elif source_key in sm:
             # 0DTE: no IV, so the engine leaves it out (one-day vol is not yesterday's two-day vol; gexsys/smile.py)
             ivs = lambda exp, k: None if exp.astimezone(marketcal.NY).date() == today else sm[source_key].iv(exp, k, spot, now)
-        contracts = self._contracts(source_key, source_key, src.multiplier, ivs, now, max_dte, include_0dte)
+        listed: set = set()
+        contracts = self._contracts(source_key, source_key, src.multiplier, ivs, now, max_dte, include_0dte, listed)
         if not contracts:
             raise ProviderUnavailable(f"OCC returned no usable {source_key} series within {max_dte} days")
         warnings = (["estimate: OCC open interest (end of day) with each strike's implied vol from today's live smile "
@@ -452,7 +459,8 @@ class OccProvider:
                 eivs = lambda exp, k: None if exp.astimezone(marketcal.NY).date() == today else es.iv(exp, k, eq["price"], now)
             ec = self._contracts(etf, etf, 100, eivs, now, max_dte, include_0dte)
             contracts = contracts + merge_etf(contracts, ec, r, source_key, src.multiplier, etf_spot=eq["price"],
-                                              asof=eq["time"], etf_q=dividend_yield(etf))
+                                              asof=eq["time"], etf_q=dividend_yield(etf),
+                                              index_strikes=listed)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")
         except ProviderError as e:
             warnings.append(f"occ: {etf} options not used ({e}); levels from {source_key} only")
