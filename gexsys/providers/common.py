@@ -15,7 +15,7 @@ import bisect
 import os
 from dataclasses import replace
 from datetime import datetime
-from typing import Optional
+from typing import Iterable, Optional
 
 from .. import pricing
 from ..models import OptionContract, OptionType, Quality
@@ -41,12 +41,14 @@ def dividend_yield(source_key: str) -> float:
 
 def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionContract], ratio: float,
               index_key: str, index_multiplier: float, etf_spot: Optional[float] = None,
-              asof: Optional[datetime] = None, etf_q: float = 0.0) -> list[OptionContract]:
+              asof: Optional[datetime] = None, etf_q: float = 0.0,
+              index_strikes: Optional[Iterable[float]] = None) -> list[OptionContract]:
     """ETF options -> index-equivalent contracts (see module notes). The exact converted strike is used for
     all math; `group_strike` (the nearest listed index strike, within 0.75 x the usual spacing) only groups
-    levels, walls and max-pain candidates. An ETF option without an IV gets one solved from its own
+    levels, walls and max-pain candidates. `index_strikes` is every listed index strike (open interest or not);
+    without it, the index contracts' strikes stand in. An ETF option without an IV gets one solved from its own
     bid/ask first (IV is unchanged by the scaling)."""
-    strikes = sorted({c.strike for c in index_contracts})
+    strikes = sorted(set(index_strikes) if index_strikes else {c.strike for c in index_contracts})
     gaps = sorted(b - a for a, b in zip(strikes, strikes[1:]) if b > a)
     tol = 0.75 * (gaps[len(gaps) // 2] if gaps else 1.0)
     out: list[OptionContract] = []

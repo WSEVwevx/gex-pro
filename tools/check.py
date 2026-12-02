@@ -47,6 +47,19 @@ def run(args: list[str], ok_text: str | None = None) -> tuple[bool, str]:
     return ok, out
 
 
+def paste_line(w: dict, now: datetime) -> tuple[bool, str]:
+    """One market's TradingView paste while the futures trade: a new one within the hour. Levels that are an
+    estimate (summary.backup) are held back on purpose (gexsys/service.py _maybe_publish), so a paste on hold
+    then passes; the audit of 1 Dec 2026 found this step failing on that hold."""
+    pub = w.get("published") or {}
+    if w["result"]["summary"].get("backup"):
+        return True, f"OK   paste {w['market']}: on hold while the levels are an estimate (last slot {pub.get('slot_et') or 'none'} ET)"
+    at = pub.get("published_at")
+    p_h = (now - datetime.fromisoformat(at)).total_seconds() / 3600 if at else 99
+    good = p_h < 1
+    return good, f"{'OK  ' if good else 'FAIL'} paste {w['market']}: slot {pub.get('slot_et')} ET, published {p_h:.1f} h ago"
+
+
 def site() -> tuple[bool, str]:
     lines, ok = [], True
 
@@ -77,13 +90,10 @@ def site() -> tuple[bool, str]:
             ok &= good
             lines.append(f"{'OK  ' if good else 'FAIL'} levels {w['market']}: {age_h:.1f} h old")
             # the paste people copy: a new one every 30 minutes (plus 09:45) while the futures trade
-            pub = w.get("published") or {}
             if marketcal.session_state(datetime.now(timezone.utc)) in ("RTH", "ETH"):
-                at = pub.get("published_at")
-                p_h = (datetime.now(timezone.utc) - datetime.fromisoformat(at)).total_seconds() / 3600 if at else 99
-                good = p_h < 1
+                good, line = paste_line(w, datetime.now(timezone.utc))
                 ok &= good
-                lines.append(f"{'OK  ' if good else 'FAIL'} paste {w['market']}: slot {pub.get('slot_et')} ET, published {p_h:.1f} h ago")
+                lines.append(line)
         checks = {"quotes.json": lambda d: len(d["quotes"]), "screener.json": lambda d: len(d["stocks"]),
                   "news.json": lambda d: len(d.get("events") or d.get("items") or d) if d else 0,
                   "trackrecord.json": lambda d: 1 if d else 0, "sources.json": lambda d: len(d["sources"])}

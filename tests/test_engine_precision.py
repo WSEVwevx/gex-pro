@@ -61,6 +61,33 @@ class TestStandardSeries(unittest.TestCase):
         self.assertEqual(sorted({c.root for c in got}), ["SPX", "SPXW"])
 
 
+class TestListedStrikeGrouping(unittest.TestCase):
+    """Audit 1 Dec 2026: the engine grouped ETF strikes with index strikes that had open interest, both recounts
+    (tools/verify_math.py, tools/verify_smile.py) with every listed strike, as documented; a near-tie "largest +GEX"
+    then differed by 75 points. The engine now takes the listed strikes from the OCC file, open interest or not."""
+
+    def test_zero_oi_listed_strike_is_a_grouping_target(self):
+        now = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)
+        line = lambda k, oi: "\t".join(["NDX", "", "2026", "11", "20", str(k), "000", "C P", str(oi), str(oi), "25000"])
+        text = "\n".join(["Series Search Results for NDX", line(25850, 10), line(25875, 10), line(25880, 0),
+                          line(25900, 10)]) + "\n"
+
+        class R(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        prov = OccProvider(opener=lambda req, timeout=None: R(text.encode()), clock=now.timestamp)
+        listed: set = set()
+        idx = prov._contracts("NDX", "NDX", 100, lambda exp, k: 0.2, now, 45, True, listed)
+        self.assertEqual(sorted({c.strike for c in idx}), [25850, 25875, 25900])     # zero OI: no contract
+        self.assertEqual(sorted(listed), [25850, 25875, 25880, 25900])                # but listed
+        q = dataclasses.replace(contract(25879 / 40, iv=0.2, days=10), underlying="QQQ")
+        self.assertEqual(merge_etf(idx, [q], 40.0, "NDX", 100.0, index_strikes=listed)[0].group_strike, 25880)
+        self.assertEqual(merge_etf(idx, [q], 40.0, "NDX", 100.0)[0].group_strike, 25875)  # the fallback: OI strikes
+
+
 class TestSettledSeries(unittest.TestCase):
     def test_am_settled_series_leave_max_pain_after_settlement(self):
         # monthly expiry day, 10:00 ET: the AM series settled at 09:30, the PM series still trade

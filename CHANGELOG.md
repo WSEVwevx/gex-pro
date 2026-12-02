@@ -25,6 +25,11 @@ pull request on GitHub (WSEVwevx/gex-pro).
 - Local Data health keeps every row current without its page open. (#134)
 
 ### Fixed
+- QQQ / SPY strikes now group with the nearest listed NDX / SPX strike, as documented, even one with no open
+  interest. Before, only strikes with open interest counted, so a near-tie "largest +GEX" could land on another
+  strike than the independent recount. (#147)
+- `tools/check.py` no longer fails the site while the TradingView paste is on hold because the levels are an
+  estimate. (#147)
 - "ES options chain failing" from two writers sharing one temporary file. (#136, #138)
 - NQ losing its smile after the close while Yahoo had not posted VXN's close. (#139)
 - An old TradingView paste is labelled with its date; tabs fit a 900 px window. (#127)
