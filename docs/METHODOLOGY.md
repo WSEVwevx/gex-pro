@@ -120,6 +120,27 @@ For each expiry of session P (the last completed session, else the one before):
 Checked by the verifier with its own code on synthetic rows shaped like LSE's (3 expiries, 51 claims: bins, screen,
 fit, IV and gamma), all within the tolerances fixed beforehand. Not yet checked on a live LSE session.
 
+### 4e. Today's live smile (`gexsys/livevol.py`, this PC only, since 1 Dec 2026)
+
+In session, LSE's WebSocket stream (`gexsys/providers/lse_stream.py`) sends every option trade with its price, the
+underlying price and LSE's IV. The newest trade per contract today is kept, and each minute's changes are saved on
+this PC.
+
+* Rows: the 4d rules on today's trades, with one change: today's own expiry is kept (until 15 minutes before it
+  expires). T runs from the trade to the expiry (`marketcal.option_expiry_time`: AM-settled SPX/NDX monthlies at
+  09:30, the rest at the close).
+* Cross-check: each row's IV is solved again from its price; a row more than 5 vol points from LSE's is dropped and
+  counted.
+* Fit: 4d's bins, screen and PCHIP, on the last 30 minutes' trades, the session when that is too few.
+* Each contract's IV, in order: its expiry's fresh fit (a trade within 30 minutes); yesterday's shape at today's
+  at-the-money level; for 0DTE, today's neighbouring fits; yesterday's surface; live fits interpolated in total
+  variance; the VIX-family curve.
+* The levels then come from section 5 on, unchanged, with OCC open interest. Plans graded in the track record freeze
+  before 09:30 and never use live trades.
+
+Recounted independently from the saved minutes by `tools/verify_livevol.py` (tolerances: IVs 1e-6, GEX 1e-6
+relative, walls identical, zero gamma 0.01 points).
+
 ### 4c. Independent check (2026-10-23, live Cboe data)
 
 A separate script recomputed everything from the raw Cboe responses with its own OCC parsing, expiry
