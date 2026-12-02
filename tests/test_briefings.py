@@ -198,6 +198,15 @@ class TestSchedule(unittest.TestCase):
         self.assertIsNone(sch.due("nyam", et(2026, 10, 24, 10), is_trading_day))                           # Saturday
         self.assertEqual(sch.next_slot("nyam", et(2026, 10, 23, 10), is_trading_day), et(2026, 10, 26, 9))
 
+    def test_nyam_window_ends_at_an_early_close(self):
+        # defect 27 (1 Dec): the window ended at 16:00 even on the day after Thanksgiving, which closes at 13:00
+        from gexsys import marketcal
+        close = lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY)
+        self.assertEqual(sch.due("nyam", et(2026, 11, 27, 12, 59), is_trading_day, close)[1], date(2026, 11, 27))
+        self.assertIsNone(sch.due("nyam", et(2026, 11, 27, 13, 30), is_trading_day, close))         # after the close
+        self.assertIsNotNone(sch.due("nyam", et(2026, 11, 27, 13, 30), is_trading_day))             # without it: 16:00
+        self.assertIsNone(sch.due("nyam", et(2026, 10, 20, 16, 0), is_trading_day, close))          # a full day: 16:00
+
     def test_asia(self):
         self.assertEqual(sch.due("asia", et(2026, 10, 22, 19, 30), is_trading_day), (et(2026, 10, 22, 19), date(2026, 10, 23)))
         self.assertEqual(sch.due("asia", et(2026, 10, 23, 8, 59), is_trading_day)[1], date(2026, 10, 23))  # valid until 09:00
