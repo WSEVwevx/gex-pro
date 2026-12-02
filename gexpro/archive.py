@@ -37,7 +37,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import marketcal
+from gexsys import atomic, marketcal
 
 log = logging.getLogger("gexpro.archive")
 NY = marketcal.NY
@@ -404,10 +404,10 @@ def run(state: Path, now: Optional[datetime] = None, push: bool = True, get: Cal
         log.exception("archive step failed")
         error = f"{type(e).__name__}: {e}"[:300]
     state.mkdir(parents=True, exist_ok=True)
-    cache_f.write_text(json.dumps(manifests), encoding="utf-8")
+    atomic.write_text(cache_f, json.dumps(manifests))
     idx = index_record(manifests, now, error, (load_index(state) or {}).get("last_ok"), pending)
     idx["wrote"] = wrote
-    index_f.write_text(json.dumps(idx), encoding="utf-8")
+    atomic.write_text(index_f, json.dumps(idx))
     return idx
 
 

@@ -70,6 +70,15 @@ class Atomic(unittest.TestCase):
                 self.assertNotIn('with_suffix(".tmp")', text, p)
                 self.assertNotIn('path.suffix + ".tmp"', text, p)
 
+    def test_state_files_a_request_can_write_are_atomic(self):
+        """2 Dec: /api/studies recomputes inside the request and wrote studies.json in place, as did the archive step's
+        cache and index; two requests at once could leave half a file. Each now goes through gexsys/atomic.py."""
+        import inspect
+        from gexpro import archive, studies
+        for fn in (studies.current, archive.run):
+            src = inspect.getsource(fn)
+            self.assertNotIn(".write_text(", src.replace("atomic.write_text(", ""), fn.__qualname__)
+
 
 if __name__ == "__main__":
     unittest.main()
