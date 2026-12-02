@@ -38,7 +38,8 @@ below).
 **What the badge under the price means:**
 * `Estimate · OCC OI (end of day) + VIX-family vols`: open interest from the last close, one implied vol per expiry;
 * `… + LSE live smile (10:42:05 AM ET)`: in session, each strike's vol from today's option trades, 0DTE included,
-  with the time of the newest trade (this PC only, with an LSE key). The chip "Vol live" says the same;
+  with the time of the newest trade (this PC only, with an LSE key). The chip "Vol live" says the same; once the
+  newest trade is 5 minutes older than the calculation it reads "Vol from HH:MM ET (stream quiet)" in amber;
 * `… + LSE smile (Nov 27)`: outside the session, or before today's trades fit, each strike's vol from that
   session's smile (this PC only, with an LSE key);
 * `Rebuilt 2:02 PM ET`: this PC was off that morning, so the levels were rebuilt later from GitHub's save made before

@@ -62,7 +62,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `feeds/component.py` | routes `/api/news` `/api/posts` `/api/quotes` `/api/screener` `/api/positioning`; hosted `news.json` `posts.json` `quotes.json` `screener.json` `screener-charts.json` `positioning.json` |
 | `feeds/drivers.py` | Screener: the stocks that move NQ and ES |
 | `feeds/forexfactory.py` | the economic calendar |
-| `feeds/hostswitch.py` | `GEX_OFF_HOSTS`: keep this PC off named hosts |
+| `feeds/hostswitch.py` | `GEX_OFF_HOSTS`: keep this PC off named hosts (`install()` refuses them at name lookup for every fetch once the app serves) |
 | `feeds/positioning.py` | CFTC Traders in Financial Futures |
 | `feeds/quotes.py` | ticker quotes (Yahoo) |
 | `feeds/truthsocial.py` | Truth Social posts (refuses GitHub; see Data health) |
