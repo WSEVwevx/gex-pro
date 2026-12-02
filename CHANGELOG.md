@@ -5,6 +5,10 @@ pull request on GitHub (WSEVwevx/gex-pro).
 
 ## [Unreleased]
 
+### Changed
+- The zero gamma help says that today's expiring options count when the live smile is in, and how far they moved
+  it on the one day measured. (#152)
+
 ## [1.0.0rc2] - 2026-12-02
 
 ### Added
