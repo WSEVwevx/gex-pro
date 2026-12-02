@@ -143,27 +143,15 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
     chain="occ+lse": only the smile estimate's snapshots (this PC's separate series, trackrecord/smile_series.py),
     labelled with their chain and without a paste (the paste stays on hold). Otherwise estimates are never used."""
     open_ = marketcal.rth_open_dt(d)
-    # the evening before or later: never the previous MORNING, whose data is a day old (30 h alone reached it)
-    lo = max(open_ - PRE_OPEN_WINDOW, marketcal.rth_close_dt(marketcal.previous_trading_day(d)))
     out: dict = {}
     for w in gex.workers.values():
         m = w.cfg.market
         if out.get(m):
             continue
-        base = w.store.root / w.key
         best = None
-        for day in {lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}:
-            for f in sorted((base / day.strftime("%Y%m%d")).glob("*.json")):
-                if f.name.endswith(".chain.json"):
-                    continue
-                try:
-                    s = json.loads(f.read_text(encoding="utf-8"))
-                    t = datetime.fromisoformat(s["asof"])
-                except (OSError, ValueError, KeyError):
-                    continue
-                usable = s.get("status") != "UNAVAILABLE" and ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points")                     and (s.get("chain") == chain if chain else not s.get("backup"))
-                if lo <= t < open_ and usable and (best is None or t > best[0]):
-                    best = (t, s)
+        for t, s in _before_open(w, d):
+            if (s.get("chain") == chain if chain else not s.get("backup")) and (best is None or t > best[0]):
+                best = (t, s)
         if best:
             s = best[1]
             inp = plan_input(m, s, bias.compute(s, open_ - timedelta(minutes=1)))
@@ -171,3 +159,34 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
         else:
             out.setdefault(m, None)
     return out
+
+
+def _before_open(w, d: date):
+    """(asof, summary) of every usable calculation a worker saved in the pre-open window of session d."""
+    open_ = marketcal.rth_open_dt(d)
+    # the evening before or later: never the previous MORNING, whose data is a day old (30 h alone reached it)
+    lo = max(open_ - PRE_OPEN_WINDOW, marketcal.rth_close_dt(marketcal.previous_trading_day(d)))
+    base = w.store.root / w.key
+    for day in sorted({lo.astimezone(timezone.utc).date() + timedelta(days=i) for i in range(3)}):
+        for f in sorted((base / day.strftime("%Y%m%d")).glob("*.json")):
+            if f.name.endswith(".chain.json"):
+                continue
+            try:
+                s = json.loads(f.read_text(encoding="utf-8"))
+                t = datetime.fromisoformat(s["asof"])
+            except (OSError, ValueError, KeyError):
+                continue
+            if lo <= t < open_ and s.get("status") != "UNAVAILABLE" \
+                    and ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points"):
+                yield t, s
+
+
+def estimates_only(gex, d: date, market: str) -> str | None:
+    """Why the main record has no plan for (d, market) when calculations were saved before the open but every one was
+    an estimate (OCC open interest with modeled vols): it grades full quoted chains only (defect 37, 2 Dec). None
+    when that is not the reason."""
+    seen = [s for w in gex.workers.values() if w.cfg.market == market for _, s in _before_open(w, d)]
+    if seen and all(s.get("backup") for s in seen):
+        return ("only estimates were saved before the open (OCC open interest with modeled vols); this record grades "
+                "full quoted option chains only, which the app no longer has: see the OCC and smile records")
+    return None

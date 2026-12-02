@@ -28,7 +28,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
 - The Levels vol chip reads "Vol from HH:MM ET (stream quiet)" once the newest trade is 5 minutes older than the
   calculation, instead of still saying "live". (#150)
 - A missed track-record day says why: the app started after the open, was not running that day, or ran without a
-  usable calculation. (#150)
+  usable calculation. On the main record, a day with only estimates saved says that it grades full quoted chains
+  only. (#150)
 - The daily expected range names its vol source and expiry behind its "?". (#150)
 - `GEX_OFF_HOSTS` now keeps the app off a host for every fetch, not only the few that checked it. (#150)
 - A crash inside the market worker, the live stream, keep-awake or the idle check no longer ends that thread for

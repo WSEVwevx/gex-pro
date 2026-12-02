@@ -289,6 +289,36 @@ class PreOpenWindow(unittest.TestCase):
             self.assertEqual(pre_open(gex, TUE)["ES"]["ref"], 7300.0)
             self.assertEqual(pre_open(gex, TUE, chain="occ+lse")["ES"]["ref"], 7301.0)
 
+    def test_a_main_record_miss_with_only_estimates_says_so(self):
+        # defect 37 (2 Dec): the main record grades full chains only; with nothing but estimates saved before the
+        # open, its missed day names that, not the app's uptime
+        from gexpro.context import estimates_only
+        from trackrecord.component import TrackRecordComponent
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SnapshotStore(tmp)
+            w = Worker(cfgmod.load(ROOT / "configs/free_es.json"), store, None)
+            w.key = "ES-OCC"
+            gex = type("G", (), {"workers": {"ES": w}})()
+            self.assertIsNone(estimates_only(gex, TUE, "ES"))                     # nothing saved: not this reason
+            base = {"status": "OK", "underlying": "SPX", "extras": {"expected_move": {"daily_points": 60.0}}}
+            store.save("ES-OCC", dict(base, asof=SAVE[TUE].isoformat(), ref_price=7300.0, chain="occ+lse", backup="x"))
+            self.assertIn("only estimates were saved before the open", estimates_only(gex, TUE, "ES"))
+            self.assertIsNone(estimates_only(gex, TUE, "NQ"))                     # another market: nothing seen
+            track = TrackRecordComponent(pre_open=lambda d: pre_open(gex, d), is_trading_day=marketcal.is_trading_day,
+                                         session_close=lambda d: marketcal.rth_close_dt(d), store_dir=Path(tmp) / "tr",
+                                         clock=lambda: NOW, source=mock.Mock(),
+                                         missed_why=lambda d, m: estimates_only(gex, d, m))
+            track.up_since = datetime(2026, 11, 1, tzinfo=timezone.utc)
+            track._started = lambda: "2026-11-01"
+            track.tick()
+            got = {s["session"]: s for s in track.sessions() if s["market"] == "ES"}
+            self.assertEqual(got["2026-12-01"]["status"], "missed")
+            self.assertIn("full quoted option chains only", got["2026-12-01"]["why"])
+            self.assertNotIn("only estimates", got["2026-11-30"]["why"])          # Monday: nothing saved at all
+            later = SAVE[TUE] + timedelta(minutes=5)
+            store.save("ES-OCC", dict(base, asof=later.isoformat(), ref_price=7301.0, backup=None))
+            self.assertIsNone(estimates_only(gex, TUE, "ES"))                     # a full chain was there
+
 
 if __name__ == "__main__":
     unittest.main()

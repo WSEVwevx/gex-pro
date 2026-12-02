@@ -29,7 +29,7 @@ from trackrecord.smile_series import SmileTrackRecord
 from .about import AboutComponent
 from .archive import ArchiveComponent
 from .catchup import CatchUpComponent
-from .context import pre_open, snapshot, week_data
+from .context import estimates_only, pre_open, snapshot, week_data
 from .health import HealthComponent
 from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
@@ -54,7 +54,8 @@ def default_components(gex_configs) -> list:
                                    record=lambda: track.sessions())      # graded sessions: the brief's history and its grades
     track = TrackRecordComponent(pre_open=lambda d: pre_open(gex, d), is_trading_day=marketcal.is_trading_day,
                                  session_close=lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY),
-                                 proof_url=PROOF_URL)   # the local copy mirrors the hosted record: same proof
+                                 proof_url=PROOF_URL,   # the local copy mirrors the hosted record: same proof
+                                 missed_why=lambda d, m: estimates_only(gex, d, m))
     arc = ArchiveComponent()
     st = StudiesComponent()
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,
