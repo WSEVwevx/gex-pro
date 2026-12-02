@@ -94,13 +94,14 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     if snap.source == "occ+vix":
         backup_trim(summary)
     elif snap.source == "occ+lse":
-        # the same levels and the same hold (no plan, no paste) until the accuracy study (rework workstream 7) says
-        # what the per-strike smile improves; its own note, and the smile's fit report, local only
+        # the full ladder (C1-C7, P1-P7, Ab1-Ab3, the 0DTE flip, the largest -GEX): each strike has its own vol here,
+        # unlike the VIX-family curve that the trim was set for (owner, 2 Dec 2026: "get my levels back"). Still an
+        # estimate: the note marks it, and the paste says prov=OCCLSE and zgs=E. The smile's fit report stays local.
         info = getattr(provider, "smile_info", None) or None
         live = (info or {}).get("live")
-        backup_trim(summary, "OCC open interest + today's live per-strike smile (LSE trades): an estimate"
-                    + ("" if live["zero_dte"] else " (no 0DTE smile yet)") if live else
-                    "OCC open interest + the previous session's per-strike smile: an estimate (0DTE left out)")
+        summary["backup"] = ("OCC open interest + today's live per-strike smile (LSE trades): an estimate"
+                             + ("" if live["zero_dte"] else " (no 0DTE smile yet)") if live else
+                             "OCC open interest + the previous session's per-strike smile: an estimate (0DTE left out)")
         summary["smile"] = info
     summary["chain"] = snap.source
     summary["market"] = cfg.market

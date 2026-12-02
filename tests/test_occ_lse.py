@@ -149,8 +149,11 @@ class Smile(unittest.TestCase):
             r = run_once(cfg, prov)
         s = r["summary"]
         self.assertEqual((s["chain"], s["provider"]), ("occ+lse", "OCCLSE"))     # the store key: NQ-OCCLSE
-        self.assertIn("per-strike smile", s["backup"])                     # no plan, no paste until workstream 7
+        self.assertIn("per-strike smile", s["backup"])                     # still marked an estimate
         self.assertEqual(s["smile"]["credit"], CREDIT)
+        # the full ladder (owner, 2 Dec 2026): not trimmed to C1 / P1 like the one-vol-per-expiry curve
+        self.assertGreater(max(len(v) for v in s["ranked"].values()), 1, s["ranked"])
+        self.assertGreater(len(r["pine"].split(";R=")[1].split(";")[0].split(",")), 3, r["pine"][:400])
 
 
 class HealthRow(unittest.TestCase):
@@ -168,8 +171,8 @@ class HealthRow(unittest.TestCase):
         r = self.row({"backup": "x", "chain": "occ+lse",
                       "smile": {"session": "2026-11-19", "credit": CREDIT, "fits": {"NDX": [{}, {}], "QQQ": [{}]}}})
         self.assertEqual(r["provider"], f"OCC open interest + the previous session's smile ({CREDIT}) + Yahoo prices (NDX)")
-        self.assertEqual(r["detail"], "each strike's vol from the 2026-11-19 session's smile (3 expiries fitted): walls, "
-                                      "zero gamma, C1 and P1 only, 0DTE left out")
+        self.assertEqual(r["detail"], "each strike's vol from the 2026-11-19 session's smile (3 expiries fitted): every "
+                                      "level, 0DTE left out")
 
     def test_a_fallback_says_why_the_smile_was_not_used(self):
         r = self.row({"backup": "x", "chain": "occ+vix",

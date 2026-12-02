@@ -200,12 +200,12 @@ class GexComponent:
             why_not = next((x.split(": ", 1)[1] for x in summ.get("warnings") or [] if x.startswith("smile unavailable")), None)
             lv = sm.get("live")
             detail = (f"each strike's vol from today's live trades (newest {datetime.fromisoformat(lv['newest']).astimezone(marketcal.NY):%H:%M:%S} ET, {lv['contracts']} "
-                      f"contracts, {lv['fitted']} expiries fitted, LSE vs own IV median gap {lv['gap_pts']} vol pts): walls, "
-                      f"zero gamma, C1 and P1 only, 0DTE {'in' if lv['zero_dte'] else 'left out (too few trades yet)'}"
+                      f"contracts, {lv['fitted']} expiries fitted, LSE vs own IV median gap {lv['gap_pts']} vol pts): every "
+                      f"level, 0DTE {'in' if lv['zero_dte'] else 'left out (too few trades yet)'}"
                       if lse_on and lv else
                       f"each strike's vol from the {sm.get('session', '')} session's smile "
-                      f"({sum(len(v) for v in (sm.get('fits') or {}).values())} expiries fitted): walls, zero gamma, C1 and "
-                      f"P1 only, 0DTE left out" if lse_on else
+                      f"({sum(len(v) for v in (sm.get('fits') or {}).values())} expiries fitted): every level, "
+                      f"0DTE left out" if lse_on else
                       "one implied vol per expiry (no skew): walls, zero gamma, C1 and P1 only, no 0DTE flip" if est else None)
             if why_not and not lse_on:
                 detail = f"{detail}; the smile was not used: {why_not}" if detail else f"the smile was not used: {why_not}"
