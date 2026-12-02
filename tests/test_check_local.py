@@ -20,6 +20,22 @@ class Local(unittest.TestCase):
         self.assertIn(f'set "GEX_OFF_HOSTS={",".join(check.LOCAL_OFF)}"', bat)
 
 
+class FuturesHours(unittest.TestCase):
+    """Defect 26: the site step's own weekday rule called the day after Thanksgiving open at 14:00 (Globex closed at
+    13:15 ET), so a slow build then failed against the 30-minute bar. It now asks the market calendar."""
+
+    def test_from_the_market_calendar(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        ny = ZoneInfo("America/New_York")
+        at = lambda *t: datetime(*t, tzinfo=ny)
+        self.assertFalse(check.futures_open(at(2026, 11, 27, 14, 0)))       # early close day, after Globex closed
+        self.assertFalse(check.futures_open(at(2026, 11, 28, 12, 0)))       # Saturday
+        self.assertFalse(check.futures_open(at(2026, 12, 4, 17, 30)))       # Friday after 17:00
+        self.assertTrue(check.futures_open(at(2026, 11, 29, 19, 0)))        # Sunday evening
+        self.assertTrue(check.futures_open(at(2026, 12, 2, 10, 0)))         # in session
+
+
 class Paste(unittest.TestCase):
     """The site step's paste rule. Audit 1 Dec 2026: it failed while the paste was on hold by design (the levels
     were an estimate, so gexsys/service.py does not publish them)."""

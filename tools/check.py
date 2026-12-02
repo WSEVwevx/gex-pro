@@ -47,6 +47,12 @@ def run(args: list[str], ok_text: str | None = None) -> tuple[bool, str]:
     return ok, out
 
 
+def futures_open(now: datetime) -> bool:
+    """Futures trading now (Globex, holidays and early closes included), from the market calendar. Defect 26: this
+    step had its own weekday rule, which called Thanksgiving and other holidays open."""
+    return marketcal.session_state(now) in ("RTH", "ETH")
+
+
 def paste_line(w: dict, now: datetime) -> tuple[bool, str]:
     """One market's TradingView paste while the futures trade: a new one within the hour. Levels that are an
     estimate (summary.backup) are held back on purpose (gexsys/service.py _maybe_publish), so a paste on hold
@@ -70,9 +76,7 @@ def site() -> tuple[bool, str]:
     try:
         all_ = get("all.json")
         # the build chain runs every 3-6 min while futures trade (Sun 18:00 - Fri 17:00 ET), hourly otherwise
-        from zoneinfo import ZoneInfo
-        et = datetime.now(ZoneInfo("America/New_York"))
-        open_ = (et.weekday() == 6 and et.hour >= 18) or et.weekday() <= 3 or (et.weekday() == 4 and et.hour < 17)
+        open_ = futures_open(datetime.now(timezone.utc))
         built_min = (datetime.now(timezone.utc) - datetime.fromisoformat(all_["now"])).total_seconds() / 60
         good = built_min < (30 if open_ else 120)
         ok &= good
