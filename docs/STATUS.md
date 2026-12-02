@@ -2,7 +2,7 @@
 
 ## GEX PRO 1.0: the six claims (docs/decisions/005-gex-pro-1.0.md), as of 29 Nov 2026
 
-1.0.0 ships when all six hold. Version now: 1.0.0rc1.
+1.0.0 ships when all six hold. Version now: 1.0.0rc2 (2 Dec 2026; 1.0.0 after 3 clean live sessions on it, Mon 7 Dec at the earliest).
 
 | Claim | Proof | n | State |
 |---|---|---|---|
@@ -13,19 +13,19 @@
 | 5. One finished product | design tests (`tests/test_design_tokens.py`, `tests/test_type_scale.py`), the 29 Nov overflow sweep | 13 pages x 2 markets x 2 themes x 4 widths | **Partial**: the level colours miss WCAG AA on raised surfaces; about 260 spacing values are off the grid; the full L1 sweep, L4 and L5 are open |
 | 6. A real release | version, CHANGELOG.md, About card, README user guide | 0 of 3 live sessions | **Open**: tag `v1.0.0-rc1`, then 3 live sessions |
 
-## Since 29 Nov (as of 1 Dec 2026)
+## Since 29 Nov (as of 2 Dec 2026, after the first full live session)
 
 | Area | Feature | Status |
 |---|---|---|
-| Data | Today's live smile from LSE's trade stream, 0DTE included (this PC only, `gexsys/livevol.py`, `gexsys/providers/lse_stream.py`) | **Partial**: built and unit-tested (#133); the independent recount `tools/verify_livevol.py` printed ALL MATCH on a sandbox capture of 1,606 contracts (1 Dec 15:44:45 ET). The app's own stream has not run a full session yet: the first is 2 Dec |
-| Service | Session hold: the service stays up from 05:00 ET (35 min before the open until 1 Dec night) to 30 min after the close with no window open (#140) | Working: tests; first full session 2 Dec |
-| Service | Keep-awake: the PC and screen are kept from idle sleep from 05:00 ET to close+30 on trading days (#143) | Working: tests, and Windows' execution state read back on this PC; a whole session not yet seen |
+| Data | Today's live smile from LSE's trade stream, 0DTE included (this PC only, `gexsys/livevol.py`, `gexsys/providers/lse_stream.py`) | **Working, 1 session**: the app's own stream ran the whole 2 Dec session (connected 09:25, disconnected 16:05, ~1.3 GiB); 0DTE in from the first live smile; `tools/verify_livevol.py` ALL MATCH at 14 minutes through the day and at 10:00, 12:00 and 15:30 (up to 21,943 contracts, 0DTE included). 2 more sessions to prove |
+| Service | Session hold: the service stays up from 05:00 ET (35 min before the open until 1 Dec night) to 30 min after the close with no window open (#140) | Working, 1 session: 2 Dec, 96 samples 08:34-16:29 ET, no gap; 4 minutes with no window, still serving and streaming |
+| Service | Keep-awake: the PC and screen are kept from idle sleep from 05:00 ET to close+30 on trading days (#143) | Working, 1 session: on in every 2 Dec sample |
 | Data | Morning save in the self-starting cloud chain (#131, #137), replacing `morning.yml` | Working in tests and in the chain's runs; no morning saved by it yet (first: 2 Dec) |
 | Data | One temporary file per writer (`gexsys/atomic.py`, #136, #138) | Working: tests; ended the "ES options chain failing" errors of 1 Dec |
 | Testing | `tools/session_watch.py` (records a session), `tools/check.py` runs the live recount (SKIP, not PASS, with no saved day) | Working: tests |
 
 Claim 4 (above): the cloud chain now makes the morning save; the catch-up has 0 live mornings so far. Claim 6: version
-still 1.0.0rc1; the changelog's Unreleased section lists #120-#143; 0 of 3 live sessions on a release candidate.
+1.0.0rc2 (2 Dec); the changelog lists #120-#150 under it; 0 of 3 live sessions on rc2 so far (2 Dec ran before it existed).
 
 ## Earlier rows
 

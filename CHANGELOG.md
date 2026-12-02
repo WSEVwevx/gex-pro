@@ -5,6 +5,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
 
 ## [Unreleased]
 
+## [1.0.0rc2] - 2026-12-02
+
 ### Added
 - Live implied vol (this PC only): in session each strike's vol comes from today's option trades on LSE's stream,
   0DTE included. The Levels page shows "Vol live HH:MM:SS ET" and whether 0DTE is in; Data health has a stream row.
