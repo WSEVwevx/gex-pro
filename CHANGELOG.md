@@ -5,6 +5,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-02
+
 ### Changed
 - The pages are back in a sidebar on the left, grouped (Market, Insight, Resources) with their icons and keys, and
   the ticker strip with both markets is back under the top bar (owner, 2 Dec 2026). (#153)

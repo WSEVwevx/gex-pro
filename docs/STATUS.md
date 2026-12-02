@@ -2,7 +2,8 @@
 
 ## GEX PRO 1.0: the six claims (docs/decisions/005-gex-pro-1.0.md), as of 29 Nov 2026
 
-1.0.0 ships when all six hold. Version now: 1.0.0rc2 (2 Dec 2026; 1.0.0 after 3 clean live sessions on it, Mon 7 Dec at the earliest).
+Version now: **1.0.0** (2 Dec 2026). The owner released it that evening without the 3 live sessions on rc2 that 005
+asked for (docs/decisions/006-v1-finish.md, "1.0.0 ships today"); claims 4 and 5 stay partial, as the table says.
 
 | Claim | Proof | n | State |
 |---|---|---|---|
@@ -11,7 +12,7 @@
 | 3. Every failure ends in a named state | `tests/test_lse_faults.py`, `tests/test_hard_days.py`, mutation score (JOURNAL.md 29 Nov) | 16 faults, 8 hard days, 111 of 111 non-equivalent mutants | **Holds** |
 | 4. It runs without the PC on at 09:30 and without the public site | `gexpro/catchup.py` + `tests/test_catchup.py` | 0 live mornings | **Partial**: tested on a local git fixture. The `raw` branch gets its first save before Mon 30 Nov's open. Running without the public site needs the workflow change the owner approves |
 | 5. One finished product | design tests (`tests/test_design_tokens.py`, `tests/test_type_scale.py`), the 29 Nov overflow sweep | 13 pages x 2 markets x 2 themes x 4 widths | **Partial**: the level colours miss WCAG AA on raised surfaces; about 260 spacing values are off the grid; the full L1 sweep, L4 and L5 are open |
-| 6. A real release | version, CHANGELOG.md, About card, README user guide | 0 of 3 live sessions | **Open**: tag `v1.0.0-rc1`, then 3 live sessions |
+| 6. A real release | version, CHANGELOG.md, About card, README user guide, tag `v1.0.0` | 1 full live session (2 Dec, on the code that became rc2) | **Holds by the owner's decision** (2 Dec): 1.0.0 released without the 3 sessions on rc2 |
 
 ## Since 29 Nov (as of 2 Dec 2026, after the first full live session)
 
@@ -25,7 +26,7 @@
 | Testing | `tools/session_watch.py` (records a session), `tools/check.py` runs the live recount (SKIP, not PASS, with no saved day) | Working: tests |
 
 Claim 4 (above): the cloud chain now makes the morning save; the catch-up has 0 live mornings so far. Claim 6: version
-1.0.0rc2 (2 Dec); the changelog lists #120-#150 under it; 0 of 3 live sessions on rc2 so far (2 Dec ran before it existed).
+1.0.0 (2 Dec, the owner's release; rc2 lists #120-#150, 1.0.0 adds #152-#153).
 
 ## Earlier rows
 

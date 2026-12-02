@@ -9,4 +9,4 @@ The shell owns no market logic. Each feature package provides a component (see c
   briefings -> BriefingsComponent  NY AM and Asia session briefings (reads a snapshot from gexpro/context.py)
 """
 
-__version__ = "1.0.0rc2"   # the one version (pyproject.toml matches it: tests/test_about.py)
+__version__ = "1.0.0"   # the one version (pyproject.toml matches it: tests/test_about.py)
