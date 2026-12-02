@@ -226,11 +226,10 @@ class GexComponent:
             trading = marketcal.session_state(datetime.now(timezone.utc)) in ("RTH", "ETH")
             rows.append({"name": f"{w.cfg.market} TradingView paste", "provider": "GEX PRO (every 30 min and 09:45 ET, from the options chain)",
                          "pages": ["Copy for TradingView", "Indicator"], "last_ok": pub.get("published_at"),
-                         "error": None, "fresh_h": 1 if trading and not est else None,
-                         # on hold while the levels are an estimate (not pasted): "partly", not "Working"
-                         "note": (f"on hold: estimates are not pasted; the paste on the site is still the {pub['slot_et']} ET one"
-                                  if pub.get("slot_et") else "on hold: estimates are not pasted") if est else None,
-                         "detail": f"the paste on the site is the {pub['slot_et']} ET one" if pub.get("slot_et") else None})
+                         "error": None, "fresh_h": 1 if trading else None,
+                         "note": None,
+                         "detail": "; ".join(x for x in (f"the paste on the site is the {pub['slot_et']} ET one" if pub.get("slot_et") else None,
+                                                        "from the OCC estimate (the paste marks it)" if est else None) if x) or None})
             # the website's index -> futures conversion: the measured NQ=F / ^NDX basis, or the carry model when
             # Yahoo's minute bars fail (that model sat ~20 NQ / 6 ES points below the market, stress test C1)
             mapping = ((getattr(w, "result", None) or {}).get("mapped") or {}).get("mapping") or {}
@@ -247,12 +246,12 @@ class GexComponent:
             s = self.heat.status.get(m) or {}
             rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance", "pages": ["Heatmap"],
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
-                         "note": None if s else "checked the first time the Heatmap opens"})
+                         "note": None if s else "checked a few minutes after the app starts"})
             if not os.environ.get("GITHUB_ACTIONS"):          # the local heatmap's fill for when this PC was off
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}
                 rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "GEX PRO hosted site", "pages": ["Heatmap"],
                              "last_ok": h.get("ok"), "error": h.get("error"), "fresh_h": 24,
-                             "note": None if h else "checked the first time the Heatmap opens"})
+                             "note": None if h else "checked a few minutes after the app starts"})
         if not os.environ.get("GITHUB_ACTIONS"):
             rows.append(hosted.SHARED.health_row())
         rows += self._lse_rows()

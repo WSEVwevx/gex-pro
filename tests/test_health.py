@@ -167,12 +167,16 @@ class TestPasteRow(unittest.TestCase):
                             published={"slot_et": "2026-11-19 16:30", "published_at": (datetime.now(timezone.utc) - timedelta(hours=29)).isoformat()})
         g = GexComponent([])
         g.workers = {"NQ-OCC": w}
-        for state in ("CLOSED", "ETH"):                  # never "late" for a paste that is on hold by design
+        for state in ("CLOSED",):                         # outside trading an old paste is not late
             with mock.patch("gexsys.marketcal.session_state", return_value=state):
                 rows = {r["name"]: r for r in g.sources()}
             paste = rows["NQ TradingView paste"]
-            self.assertEqual(status(paste, datetime.now(timezone.utc)), "partial", state)
-        self.assertEqual(paste["note"], "on hold: estimates are not pasted; the paste on the site is still the 2026-11-19 16:30 ET one")
+            self.assertEqual(status(paste, datetime.now(timezone.utc)), "ok", state)
+        self.assertIsNone(paste["note"])
+        self.assertEqual(paste["detail"], "the paste on the site is the 2026-11-19 16:30 ET one; from the OCC estimate (the paste marks it)")
+        with mock.patch("gexsys.marketcal.session_state", return_value="ETH"):   # trading: 29 h old is late, estimate or not
+            paste = {r["name"]: r for r in g.sources()}["NQ TradingView paste"]
+        self.assertEqual(status(paste, datetime.now(timezone.utc)), "late")
         self.assertIn("Heatmap", rows["NQ options chain"]["pages"])                   # every snapshot is saved, so drawn there
         self.assertIn("Heatmap", rows["NQ options chain"]["pages"])
 

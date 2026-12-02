@@ -75,7 +75,7 @@ class Series(unittest.TestCase):
             self.assertIn(f"{D}_NQ frozen", c.tick())
             s = json.loads((Path(tmp) / "sessions" / f"{D}_NQ.json").read_text(encoding="utf-8"))
             self.assertEqual((s["status"], s["plan"]["chain"]), ("pending", "occ+lse"))
-            self.assertFalse((Path(tmp) / "pastes").exists())             # the paste stays on hold
+            self.assertFalse((Path(tmp) / "pastes").exists())             # the series keeps no pastes
             p = c.payload()
             self.assertEqual((p["series"], p["started"], p["stats"]["ALL"]["sessions"]), ("occ+lse", "2026-11-30", 0))
             self.assertIn("London Strategic Edge", p["label"])

@@ -46,8 +46,9 @@ below).
   the open, using only data from before the open.
 
 **Copy the paste.** "Copy for TradingView" puts the levels on the clipboard for the Pine indicator
-([setup](docs/TRADINGVIEW_SETUP.md)). While the levels are an estimate, the paste stays on hold with its last
-published levels, and the button says when they are from.
+([setup](docs/TRADINGVIEW_SETUP.md)). A new paste comes every 30 minutes (and at 09:45 ET) from the same calculation
+as the Levels page; the paste marks its provider and that the levels are an estimate, and the button says when
+they are from.
 
 **When something looks old,** open **Data health**: every source, when it last worked, and why it failed. **Math check**
 there re-derives today's numbers independently. **About** shows the version, and whether GitHub has a newer one (then

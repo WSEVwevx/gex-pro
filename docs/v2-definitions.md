@@ -29,7 +29,7 @@ Prices are futures points unless marked. v2 is built against this table; a numbe
 | 15 | Backup flag | highlight | true when `m.provider` != "CBOE" or `m.backup` is set | — | — |
 | 16 | Paste time | ET | `w.published.published_at`, slot `w.published.slot_et` | itself | "No paste published yet" |
 | 17 | Paste age | "N d N h" | `now - w.published.published_at` | `all.json.now` | — |
-| 18 | Paste on hold | highlight | while the reading is the backup estimate (backup estimates are not pasted); next slot `w.health.next_publish_et` | `all.json.now` | — |
+| 18 | Next paste | highlight | next slot `w.health.next_publish_et`; the OCC estimate is pasted like any calculation since 2 Dec 2026 (it was held before) | `all.json.now` | — |
 | 19 | Paste zero gamma | futures pts | `w.published.zero_gamma` (space = `w.published.space`) | `published_at` | omitted |
 
 ## Open points (engine side: v2 shows the engine's values and computes none)

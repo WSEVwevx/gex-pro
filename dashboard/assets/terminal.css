@@ -22,7 +22,7 @@
   --code-ln:#353d49; --code-ink:#cfd6e0; --code-c:#5f6b7c; --code-s:#8fd1b0; --code-n:#e0a85c; --code-k:#b59cf5; --code-f:#7fb2f0; --code-ns:#8ab4c8;   /* the indicator source, a dark editor in both themes */
   --sans:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:"Cascadia Mono","JetBrains Mono","SF Mono",ui-monospace,Consolas,monospace;
-  --top:52px; --nav:42px; --mq:26px;
+  --top:52px; --nav:42px; --mq:26px; --side:196px; --tick:34px;
   /* MOTION: the only durations and curves anything on the site may use (tests/test_site_motion.py).
      fast = hover and press feedback; std = a control or a page changing state; slow = a value or a level that changed.
      ease = movement between two states; ease-out = something arriving. */
@@ -111,6 +111,27 @@ a{color:var(--ink2)}
 /* a narrow desktop window (900-1180 px): every page tab fits without scrolling the bar (live sweep 2026-11-30: Data health was off-screen at 900) */
 @media(min-width:821px) and (max-width:1180px){.side{padding:0 var(--sp-2);gap:0}.side button{padding:0 var(--sp-1);font-size:var(--fs-base)}.side-label~.side-label{margin:0 var(--sp-1)}}   /* a hairline between the groups */
 .ticker{display:none}                     /* the market strip repeated the key levels; the market switch is beside the page title */
+/* desktop (821 px and up): the pages are a rail down the left side again, under the market strip (the owner, 2 Dec:
+   "the og where the tabs are on the side"); phones keep the row above */
+@media(min-width:821px){
+  .term{grid-template-columns:var(--side) minmax(0,1fr);grid-template-rows:var(--mq) var(--top) var(--tick) minmax(0,1fr);
+    grid-template-areas:"mq mq" "top top" "tick tick" "side area"}
+  .ticker{display:flex}
+  .brand{width:calc(var(--side) - 28px);margin-right:0}
+  .side{flex-direction:column;align-items:stretch;gap:0;padding:var(--sp-2);border-bottom:0;border-right:1px solid var(--line);overflow-x:hidden;overflow-y:auto;white-space:normal}
+  .side button{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:var(--sp-3);border-bottom:0;border-radius:var(--r-2);padding:var(--sp-2) var(--sp-3);font-weight:600;font-size:var(--fs-base);text-align:left}
+  .side button svg{display:block}
+  .side button kbd{display:inline;font:600 var(--fs-xs) var(--mono);color:var(--ink4);letter-spacing:.04em}
+  .side button:hover{background:rgba(var(--fg-rgb),.03)}
+  .side button[aria-selected=true]{font-weight:600;background:var(--raise);box-shadow:inset 2px 0 0 var(--pos)}
+  .side button[aria-selected=true] kbd{color:var(--prompt)}
+  .side .side-help{margin-top:var(--sp-2)}
+  .side .side-help span{display:inline}
+  .side-label,.side-label~.side-label{display:block;align-self:auto;width:auto;height:auto;margin:0;background:none;
+    font:650 var(--fs-xs) var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--ink4);padding:var(--sp-3) var(--sp-3) var(--sp-1)}
+  .side-label:first-child{padding-top:var(--sp-1)}
+}
+@media(min-width:821px) and (max-width:1180px){.term{grid-template-columns:172px minmax(0,1fr)}.brand{width:144px}.side button{gap:var(--sp-2);padding:var(--sp-2)}}
 
 /* main area */
 .area{grid-area:area;overflow-y:auto;padding:0 var(--sp-5) 48px;min-width:0;

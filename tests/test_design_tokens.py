@@ -100,7 +100,7 @@ class DesignTokens(unittest.TestCase):
 
     def test_every_colour_token_parses(self):
         # a colour token is hex, rgb()/rgba() or oklch(), or built from other tokens: nothing the contrast test can't read
-        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--top", "--nav", "--mq", "--card-shadow", "--fg-rgb")
+        skip = ("--fs-", "--sp-", "--r-", "--t-", "--ease", "--sans", "--mono", "--top", "--nav", "--mq", "--side", "--tick", "--card-shadow", "--fg-rgb")
         for block in (m.group(0) for m in TOKEN_BLOCKS.finditer(CSS)):
             for name, v in re.findall(r"(--[a-z0-9-]+):([^;]+);", block):
                 if not name.startswith(skip):

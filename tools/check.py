@@ -54,12 +54,9 @@ def futures_open(now: datetime) -> bool:
 
 
 def paste_line(w: dict, now: datetime) -> tuple[bool, str]:
-    """One market's TradingView paste while the futures trade: a new one within the hour. Levels that are an
-    estimate (summary.backup) are held back on purpose (gexsys/service.py _maybe_publish), so a paste on hold
-    then passes; the audit of 1 Dec 2026 found this step failing on that hold."""
+    """One market's TradingView paste while the futures trade: a new one within the hour. Since 2 Dec 2026 the OCC
+    estimate is pasted like any calculation (gexsys/service.py _maybe_publish), so there is no hold to excuse."""
     pub = w.get("published") or {}
-    if w["result"]["summary"].get("backup"):
-        return True, f"OK   paste {w['market']}: on hold while the levels are an estimate (last slot {pub.get('slot_et') or 'none'} ET)"
     at = pub.get("published_at")
     p_h = (now - datetime.fromisoformat(at)).total_seconds() / 3600 if at else 99
     good = p_h < 1

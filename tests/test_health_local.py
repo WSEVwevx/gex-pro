@@ -54,8 +54,9 @@ class CatchupRow(unittest.TestCase):
         old = (today - timedelta(days=20)).isoformat()
         r = self.row({f"{today.isoformat()} NQ": "no morning save before the open on the raw branch",
                       f"{old} ES": "no morning save before the open on the raw branch"})
-        self.assertIn(f"{today.isoformat()} NQ", r["note"])
-        self.assertNotIn(old, r["note"])
+        self.assertIn(f"no GitHub save for {today.isoformat()} NQ", r["detail"])       # recent ones named; history stays in the list
+        self.assertNotIn(f"no GitHub save for {old}", r["detail"])
+        self.assertIsNone(r["note"])                                                     # past mornings never make the row "partly"
 
 
 class Refresh(unittest.TestCase):

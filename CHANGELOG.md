@@ -6,6 +6,14 @@ pull request on GitHub (WSEVwevx/gex-pro).
 ## [Unreleased]
 
 ### Changed
+- The pages are back in a sidebar on the left, grouped (Market, Insight, Resources) with their icons and keys, and
+  the ticker strip with both markets is back under the top bar (owner, 2 Dec 2026). (#153)
+- The TradingView paste is published again: the OCC estimate (with the live smile on this PC) is pasted every 30
+  minutes and at 09:45 ET like any calculation. Cboe is gone for good, so holding estimates back left the
+  indicator on 16 Nov levels. The paste marks its provider and that zero gamma is an estimate. (#153)
+- Data health: a row that works now is "Working" even when it has history (past days saved with gaps, past
+  mornings without a GitHub save, the live stream outside the session); that history moves to the row's details.
+  Real errors still show. `tools/check.py` no longer excuses an old paste. (#153)
 - The zero gamma help says that today's expiring options count when the live smile is in, and how far they moved
   it on the one day measured. (#152)
 
