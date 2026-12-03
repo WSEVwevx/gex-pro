@@ -274,6 +274,7 @@ type Snap
     string hist = ""
     string bt = ""
     string wk = ""
+    float  nx = na
     bool   complete = false
 
 strOf(map<string, string> m, string k) =>
@@ -304,7 +305,7 @@ parseOne(string txt) =>
              vc = numOf(m, "vc"), vp = numOf(m, "vp"), oc = numOf(m, "oc"), op = numOf(m, "op"), xp = strOf(m, "xp"),
              ema = numOf(m, "ema"), emd = numOf(m, "emd"), emw = numOf(m, "emw"), emx = strOf(m, "emx"), emm = numOf(m, "emm"), emmx = strOf(m, "emmx"),
              ivd = numOf(m, "ivd"), ivw = numOf(m, "ivw"), ivm = numOf(m, "ivm"),
-             prof = strOf(m, "P"), ag = numOf(m, "ag"), vxm = numOf(m, "vxm"), chm = numOf(m, "chm"), rk = strOf(m, "R"), rk0 = strOf(m, "R0"), rk0e = strOf(m, "R0e"), g0e = numOf(m, "g0e"), x0d = strOf(m, "x0d"), sstat = strOf(m, "S"), opn = strOf(m, "O"), hist = strOf(m, "H"), bt = strOf(m, "bt"), wk = strOf(m, "W"), complete = str.trim(array.get(toks, array.size(toks) - 1)) == "END")
+             prof = strOf(m, "P"), ag = numOf(m, "ag"), vxm = numOf(m, "vxm"), chm = numOf(m, "chm"), rk = strOf(m, "R"), rk0 = strOf(m, "R0"), rk0e = strOf(m, "R0e"), g0e = numOf(m, "g0e"), x0d = strOf(m, "x0d"), sstat = strOf(m, "S"), opn = strOf(m, "O"), hist = strOf(m, "H"), bt = strOf(m, "bt"), wk = strOf(m, "W"), nx = numOf(m, "nx"), complete = str.trim(array.get(toks, array.size(toks) - 1)) == "END")
     s
 
 fam(string s) =>
@@ -579,8 +580,15 @@ tagMode = lblMode == "Tags + hover info"
 // that bar's history, which overflows the history buffer on low timeframes (e.g. 1-minute charts).
 var int sessStartTime = time
 var int firstTime = time                    // the chart's first loaded bar: where "across the chart" lines start
+var float dayHi = high
+var float dayLo = low
 if timeframe.change("D")
     sessStartTime := time
+    dayHi := high
+    dayLo := low
+else
+    dayHi := math.max(dayHi, high)
+    dayLo := math.min(dayLo, low)
 
 lnStyle(string s) =>
     s == "╌╌╌╌" or s == "Dashed" ? line.style_dashed : s == "┈┈┈┈" or s == "Dotted" ? line.style_dotted : line.style_solid
@@ -1199,7 +1207,7 @@ if barstate.islast
 // =====================================================================================================
 tPos = tabPos == "Top right" ? position.top_right : tabPos == "Top left" ? position.top_left : tabPos == "Bottom right" ? position.bottom_right : position.bottom_left
 tSz  = tabSize == "Tiny" ? size.tiny : tabSize == "Small" ? size.small : size.normal
-var table tab = showTab ? table.new(tPos, 3, 18, bgcolor = color.new(isLight ? #ffffff : #0b0e13, 10), frame_color = color.new(isLight ? #d5dbe5 : #232a35, 0), frame_width = 1, border_width = 0) : table(na)
+var table tab = showTab ? table.new(tPos, 3, 19, bgcolor = color.new(isLight ? #ffffff : #0b0e13, 10), frame_color = color.new(isLight ? #d5dbe5 : #232a35, 0), frame_width = 1, border_width = 0) : table(na)
 cTxt  = color.new(isLight ? #0f172a : #e3e7ee, 0)
 cDim  = color.new(isLight ? #5b6779 : #838d9b, 0)
 cWarn = color.new(isLight ? #8f6a00 : #e6c35c, 0)
@@ -1231,8 +1239,8 @@ srcTxt(Snap s) =>
 cell(int c, int r, string t, color col, color bg = na) =>
     table.cell(tab, c, r, t, text_color = col, text_halign = c == 0 ? text.align_left : text.align_right, text_size = tSz, bgcolor = bg)
 
-var rowKeys = isMin or tabDetail == "Minimal" ? array.from("reg", "prs", "zg", "data") : tabDetail == "Compact" ? array.from("reg", "prs", "zg", "cw", "pw", "near", "data")
-     : array.from("reg", "prs", "net", "hedge", "charm", "zg", "cw", "pw", "near", "ag", "mx", "x0", "vol", "mp", "em", "map", "data")
+var rowKeys = isMin or tabDetail == "Minimal" ? array.from("reg", "prs", "zg", "data") : tabDetail == "Compact" ? array.from("reg", "prs", "zg", "cw", "pw", "near", "used", "data")
+     : array.from("reg", "prs", "net", "hedge", "charm", "zg", "cw", "pw", "near", "used", "ag", "mx", "x0", "vol", "mp", "em", "map", "data")
 
 rowName(string k) =>
     switch k
@@ -1243,6 +1251,7 @@ rowName(string k) =>
         "cw"   => "Call wall"
         "pw"   => "Put wall"
         "near" => "Next levels"
+        "used" => "Day vs ±1σ"
         "mx"   => "+GEX / -GEX"
         "x0"   => (hasA and sA.x0 != "" ? sA.x0 : "0DTE") + " ZG/CW/PW"
         "vol"  => "Vol walls C/P"
@@ -1262,7 +1271,14 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
         bool bad = staleOf(s) or not s.complete or (s.st != "OK" and s.st != "") or aheadOf(s)
         t := s.wk != "" ? "Backtest week " + wkSpan(s) : s.bt != "" ? "Backtest " + btDay(s) + " 9:30" : (s.q == "RT" ? "RT " : s.q == "SYN" ? "SYN " : "DL ") + ageTxt(ageOf(s)) + (staleOf(s) ? " STALE" : "") + (s.complete ? "" : " CUT OFF") + (s.st != "OK" and s.st != "" ? " " + s.st : "")
         t := t + (aheadOf(s) ? " NEWER THAN CHART" : "")
-        c := bad ? cWarn : cDim
+        // when the next paste comes (nx, from the service's calendar); past it, a fresh paste is waiting on the website
+        bool due = false
+        if s.bt == "" and s.wk == "" and not na(s.nx)
+            float mins = (s.nx - timenow) / 60000.0
+            due := mins <= 0
+            t := t + (due ? " · NEW PASTE READY" : mins < 60 ? " · next " + str.tostring(math.ceil(mins)) + "m"
+                 : " · next " + str.format_time(int(s.nx), "EEE HH:mm", "America/New_York") + " ET")
+        c := bad or due ? cWarn : cDim
     else if not ok
         t := k == "reg" ? "BLOCKED" : "-"
         c := k == "reg" ? cWarn : cDim
@@ -1329,6 +1345,16 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
                         dn := q
                         dnN := n1
                 t := (na(up) ? "▲ -" : "▲ " + upN + " +" + str.tostring(up - close, "#,##0")) + "   " + (na(dn) ? "▼ -" : "▼ " + dnN + " -" + str.tostring(close - dn, "#,##0"))
+            "used" =>
+                // how much of today's expected move is spent: the day's high and low against the ±1σ band around the
+                // previous close (the D±1σ lines); 100% = price has reached the band on that side
+                float anc = mapP(s.ema, f, o)
+                if not na(anc) and not na(s.emd) and not na(f) and s.emd > 0
+                    float e1 = s.emd * f
+                    int pu = math.round(math.max(0.0, dayHi - anc) / e1 * 100)
+                    int pd = math.round(math.max(0.0, anc - dayLo) / e1 * 100)
+                    t := "▲ " + str.tostring(pu) + "%   ▼ " + str.tostring(pd) + "%"
+                    c := math.max(pu, pd) >= 100 ? cWarn : cTxt
             "mx" =>
                 t := ps(mapP(s.mp, f, o)) + " / " + ps(mapP(s.mn, f, o))
             "x0" =>
@@ -1347,7 +1373,7 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
     [t, c]
 
 if showTab and barstate.islast
-    table.clear(tab, 0, 0, 2, 17)
+    table.clear(tab, 0, 0, 2, 18)
     if not hasA
         cell(0, 0, "GEX PRO", cDim, cHead)
         bool typed = str.length(str.trim(payload)) > 0
