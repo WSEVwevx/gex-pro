@@ -59,3 +59,5 @@ session,market,status,data_asof,frozen_at,ref,em,regime,zero_gamma,call_wall,put
 2026-12-01,NQ,missed,,,,,,,,,,,,,,,,,,,,,,,no GEX PRO calculation from before this session's open was saved
 2026-12-02,ES,missed,,,,,,,,,,,,,,,,,,,,,,,no GEX PRO calculation from before this session's open was saved
 2026-12-02,NQ,missed,,,,,,,,,,,,,,,,,,,,,,,no GEX PRO calculation from before this session's open was saved
+2026-12-03,ES,missed,,,,,,,,,,,,,,,,,,,,,,,"only estimates were saved before the open (OCC open interest with modeled vols); this record grades full quoted option chains only, which the app no longer has: see the OCC and smile records"
+2026-12-03,NQ,missed,,,,,,,,,,,,,,,,,,,,,,,"only estimates were saved before the open (OCC open interest with modeled vols); this record grades full quoted option chains only, which the app no longer has: see the OCC and smile records"
