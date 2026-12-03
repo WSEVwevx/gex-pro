@@ -87,6 +87,10 @@ class MarketWorker(threading.Thread):
         self.candles_fn = None if getattr(self.provider, "name", "") == "synthetic" else _futures_candles   # reaction stats
         self.published: Optional[dict] = None
         self.published_slot: Optional[datetime] = None
+        # the first fresh calculation after a start replaces the current slot's paste on this PC: a restart after an
+        # update must not leave the older code's paste on the Copy button until the next slot (2 Dec 2026: NQ kept a
+        # trimmed 19:00 paste for half an hour). Only the app's running worker (run()), not a hosted build's one step.
+        self._republish = False
         self.notify_desktop = publish.notify_desktop
         self.send_webhook = publish.send_webhook
         self._stop = threading.Event()
@@ -211,6 +215,7 @@ class MarketWorker(threading.Thread):
         return stats
 
     def run(self) -> None:
+        self._republish = not os.environ.get("GITHUB_ACTIONS")
         while not self._stop.is_set():
             try:
                 self.step()
@@ -223,6 +228,8 @@ class MarketWorker(threading.Thread):
         slot = publish.due(self.published_slot, now, self.cfg.publish)
         if slot is None and self.published and self.result and self.result.get("pine")                 and _fv(self.result["pine"]) != _fv(self.published["payload"]):
             slot = self.published_slot        # a new paste format (an update): republish now, not at the next slot
+        if slot is None and getattr(self, "_republish", False) and self.published and self.result and self.result.get("pine")                 and self.published_slot == publish.latest_slot(now, self.cfg.publish):
+            slot = self.published_slot        # the first calculation since this start: the current slot, now
         if slot is None or not self.result or not self.result.get("pine"):
             return
         # an OCC estimate is pasted like any calculation (owner, 2 Dec 2026: Cboe is gone for good, so every level is
@@ -233,6 +240,7 @@ class MarketWorker(threading.Thread):
                 "regime": s.get("regime"), "zero_gamma": zg, "status": s.get("status"), "provider": self.label,
                 "space": "futures" if self.result["mapped"] else "options-underlying"}
         self.published = dict(info, payload=self.result["pine"])
+        self._republish = False
         self.published_slot = slot
         self._save_published()
         log.info("published %s payload for slot %s", self.key, info["slot_et"])

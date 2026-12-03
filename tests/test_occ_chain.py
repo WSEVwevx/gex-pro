@@ -364,6 +364,30 @@ class TestNeverPastedNorGraded(unittest.TestCase):
             w._maybe_publish(datetime(2026, 11, 19, 15, 1, tzinfo=timezone.utc))
         self.assertEqual((w.published["slot_et"], saved), ("2026-11-19 10:00", [1]))
 
+    def test_a_restart_republishes_the_current_slot_once(self):
+        """2 Dec 2026: after an update the app kept the older code's 19:00 paste until 19:30. The first calculation
+        after a start replaces the current slot's paste (this PC only); later ones wait for the next slot."""
+        from gexsys import publish
+        from gexsys.service import MarketWorker
+        w = MarketWorker.__new__(MarketWorker)
+        w.cfg = cfgmod.load(ROOT / "configs/free_nq.json")
+        now = datetime(2026, 11, 19, 15, 8, tzinfo=timezone.utc)                      # 10:08 ET; the slot is 10:00
+        w.published_slot = publish.latest_slot(now, w.cfg.publish)
+        w.published = {"slot_et": "2026-11-19 10:00", "payload": "GEX1;fv=5;R0=C1:1;END"}
+        w.result = {"summary": {}, "mapped": None, "pine": "GEX1;fv=5;R0=C1:1,C2:1;END"}
+        w.label, w.key, w.gate = "OCC", "NQ-OCC", SimpleNamespace(first=lambda slot: False)
+        w._save_published = lambda: None
+        w._republish = True
+        with mock.patch.dict("os.environ", {}, clear=True):
+            w._maybe_publish(now)
+            self.assertEqual((w.published["slot_et"], w.published["payload"]), ("2026-11-19 10:00", w.result["pine"]))
+            w.result = dict(w.result, pine="GEX1;fv=5;R0=C9:1;END")
+            w._maybe_publish(now + timedelta(minutes=5))                              # not again before 10:30
+        self.assertNotIn("C9", w.published["payload"])
+        with tempfile.TemporaryDirectory() as tmp:
+            w.cfg.storage = {"root": tmp}
+            self.assertFalse(MarketWorker(w.cfg)._republish)          # a hosted build's single step keeps its paste
+
     def test_the_open_plan_skips_estimate_snapshots(self):
         from gexpro.context import pre_open
         with tempfile.TemporaryDirectory() as tmp:
