@@ -960,7 +960,7 @@ renderTags() =>
         string ageS = na(a) ? "?" : a < 60 ? str.tostring(math.round(a)) + "m" : str.tostring(math.floor(a / 60)) + "h " + str.tostring(math.round(a % 60)) + "m"
         foot := (s.bt != "" ? "🗓 Backtest: the levels at the 9:30 open on " + btDay(s) + ". Alerts are off; paste a current update to trade live."
              : "⏳ Updated " + ageS + " ago " + (staleOf(s) ? "⚠ STALE: copy a fresh paste from the GEX PRO website." : "✓"))
-             + "\nRegime: " + (s.reg == "POS" ? "positive" : s.reg == "NEG" ? "negative" : "mixed") + " gamma, net " + (s.net >= 0 ? "+$" : "-$") + str.tostring(math.abs(s.net), "0.00") + "B per 1% move."
+             + "\nRegime: " + (s.reg == "POS" ? "positive" : s.reg == "NEG" ? "negative" : "mixed") + " gamma" + (na(s.net) ? "." : ", net " + (s.net >= 0 ? "+$" : "-$") + str.tostring(math.abs(s.net), "0.00") + "B per 1% move.")
              + "\n" + s.prov + " " + s.src + (s.etf != "" ? "+" + s.etf : "") + " options, 15-min delayed. The website publishes a new paste every 30 minutes, plus 9:45 ET; paste it again for fresher levels."
     string rule = "\n━━━━━━━━━━━━━━━━━━━━\n"
     // lowest price first, so a tag knows the one just below it
@@ -1231,8 +1231,8 @@ srcTxt(Snap s) =>
 cell(int c, int r, string t, color col, color bg = na) =>
     table.cell(tab, c, r, t, text_color = col, text_halign = c == 0 ? text.align_left : text.align_right, text_size = tSz, bgcolor = bg)
 
-var rowKeys = isMin or tabDetail == "Minimal" ? array.from("reg", "prs", "zg", "data") : tabDetail == "Compact" ? array.from("reg", "prs", "zg", "cw", "pw", "data")
-     : array.from("reg", "prs", "net", "hedge", "charm", "zg", "cw", "pw", "ag", "mx", "x0", "vol", "mp", "em", "map", "data")
+var rowKeys = isMin or tabDetail == "Minimal" ? array.from("reg", "prs", "zg", "data") : tabDetail == "Compact" ? array.from("reg", "prs", "zg", "cw", "pw", "near", "data")
+     : array.from("reg", "prs", "net", "hedge", "charm", "zg", "cw", "pw", "near", "ag", "mx", "x0", "vol", "mp", "em", "map", "data")
 
 rowName(string k) =>
     switch k
@@ -1242,6 +1242,7 @@ rowName(string k) =>
         "zg"   => "Zero gamma"
         "cw"   => "Call wall"
         "pw"   => "Put wall"
+        "near" => "Next levels"
         "mx"   => "+GEX / -GEX"
         "x0"   => (hasA and sA.x0 != "" ? sA.x0 : "0DTE") + " ZG/CW/PW"
         "vol"  => "Vol walls C/P"
@@ -1313,6 +1314,21 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
             "pw" =>
                 t := lvl(mapP(s.pw, f, o))
                 c := cNeg
+            "near" =>
+                // the nearest drawn level above and below price (any kind, either source) and how far: what's next either way
+                float up = na
+                float dn = na
+                string upN = ""
+                string dnN = ""
+                for [i, q] in gPrices
+                    string n1 = array.get(str.split(array.get(gBodies, i), " · "), 0)
+                    if q > close and (na(up) or q < up)
+                        up := q
+                        upN := n1
+                    else if q < close and (na(dn) or q > dn)
+                        dn := q
+                        dnN := n1
+                t := (na(up) ? "▲ -" : "▲ " + upN + " +" + str.tostring(up - close, "#,##0")) + "   " + (na(dn) ? "▼ -" : "▼ " + dnN + " -" + str.tostring(close - dn, "#,##0"))
             "mx" =>
                 t := ps(mapP(s.mp, f, o)) + " / " + ps(mapP(s.mn, f, o))
             "x0" =>
@@ -1356,14 +1372,16 @@ if showTab and barstate.islast
 // Alerts (real-time only, per-type cooldown) on the first drawable source.
 // Level shifts / regime changes between updates are alerted by the gexsys service instead.
 // =====================================================================================================
-var int lastAp = 0
-var int lastCr = 0
-var int lastZg = 0
-var int lastSt = 0
-var int lastRk = 0
-var int lastZn = 0
-var int lastBd = 0
-var string lastZone = ""
+// varip: on a live bar Pine rolls `var` back before every tick, so a cooldown set mid-bar was lost and a touch alert
+// could repeat on every bar while price sat at a level; varip keeps it across ticks
+varip int lastAp = 0
+varip int lastCr = 0
+varip int lastZg = 0
+varip int lastSt = 0
+varip int lastRk = 0
+varip int lastZn = 0
+varip int lastBd = 0
+varip string lastZone = ""
 cool(int last) =>
     timenow - last >= alCooldownMin * 60000
 

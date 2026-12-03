@@ -6,6 +6,7 @@ pull request on GitHub (WSEVwevx/gex-pro).
 ## [Unreleased]
 
 ### Changed
+- Indicator: a "Next levels" row in the info panel (Compact and Full): the nearest level above and below price and how far. (#161)
 - The Data chip says "OCC + LSE" on your own PC (the public site, which has no LSE data, keeps "OCC"). (#159)
 - No yellow estimate banner: the tag under the price names the source and now also whether 0DTE is in. (#158)
 - Today's plan lists the three levels nearest above and below the price, with their distance. (#158)
@@ -14,6 +15,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
 - Data health checks the Heatmap's sources seconds after the first levels, not minutes later. (#158)
 
 ### Fixed
+- Indicator: alert cooldowns now hold on a live bar (they were reset between ticks, so a touch alert could
+  repeat every bar); no "-$NaN" in the hover text when a paste has no net GEX. (#161)
 - News: the week strip's release dots were invisible (zero size); they show now. (#160)
 - After midnight the first expiry (today's) has no vols in the previous session's smile; the next expiry now stands
   in, so the plan and the paste keep C1-C7, P1-P7 and Ab before the open. (#158)
