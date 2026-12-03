@@ -27,31 +27,32 @@ def badge(summary, short=False):
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class Badge(unittest.TestCase):
     def test_the_vix_curve(self):
-        self.assertEqual(badge({"backup": "x", "chain": "occ"}), "Estimate · OCC OI (end of day) + VIX-family vols")
-        self.assertEqual(badge({"backup": "x", "chain": "occ"}, True), "Estimate · OCC + VIX vols")
+        self.assertEqual(badge({"backup": "x", "chain": "occ"}), "Estimate · OCC OI (end of day) + VIX-family vols · no 0DTE, top levels only (one vol per expiry)")
+        self.assertEqual(badge({"backup": "x", "chain": "occ"}, True), "Estimate · OCC + VIX vols · no 0DTE, top levels only (one vol per expiry)")
 
     def test_the_smile_names_its_session(self):
         s = {"backup": "x", "chain": "occ+lse", "smile": {"session": "2026-11-27"}}
-        self.assertEqual(badge(s), "Estimate · OCC OI (end of day) + LSE smile (Nov 27)")
-        self.assertEqual(badge(s, True), "Estimate · OCC + smile Nov 27")
+        self.assertEqual(badge(s), "Estimate · OCC OI (end of day) + LSE smile (Nov 27) · 0DTE out (yesterday's smile)")
+        self.assertEqual(badge(s, True), "Estimate · OCC + smile Nov 27 · 0DTE out (yesterday's smile)")
 
     def test_a_rebuilt_morning_says_when_in_et(self):
         s = {"backup": "x", "chain": "occ", "rebuilt": {"built_at": "2026-11-30T19:02:00Z"}}
-        self.assertEqual(badge(s), "Estimate · OCC OI (end of day) + VIX-family vols · Rebuilt 2:02 PM ET")
+        self.assertEqual(badge(s), "Estimate · OCC OI (end of day) + VIX-family vols · no 0DTE, top levels only (one vol per expiry) · Rebuilt 2:02 PM ET")
 
     def test_a_full_chain_needs_no_badge(self):
         self.assertEqual(badge({"chain": "cboe"}), "")
 
     def test_a_live_smile_names_its_newest_trade_in_et(self):
         s = {"backup": "x", "chain": "occ+lse", "smile": {"session": "2026-11-30", "live": {"newest": "2026-12-01T19:48:48+00:00"}}}
-        self.assertEqual(badge(s), "Estimate · OCC OI (end of day) + LSE live smile (2:48:48 PM ET)")
-        self.assertEqual(badge(s, short=True), "Estimate · OCC + live smile")
+        self.assertEqual(badge(s), "Estimate · OCC OI (end of day) + LSE live smile (2:48:48 PM ET) · 0DTE out (too few trades yet)")
+        self.assertEqual(badge(s, short=True), "Estimate · OCC + live smile · 0DTE out (too few trades yet)")
 
 
 class Page(unittest.TestCase):
-    def test_the_banner_names_the_smile_before_the_no_skew_line(self):
-        smile, curve = JS.index('s && s.backup && s.chain === "occ+lse" ?'), JS.index("One implied vol per expiry (no skew)")
-        self.assertLess(smile, curve)
+    def test_no_estimate_banner_the_tag_says_it(self):
+        # owner, 3 Dec 2026: no yellow banner; the price's tag keeps what it said (source, smile, 0DTE in or out)
+        self.assertNotIn('<div class="banner backup">', JS)
+        self.assertIn('lv.zero_dte ? "0DTE in" : "0DTE out (too few trades yet)"', JS)
 
     def test_the_badge_sits_with_the_key_number(self):
         self.assertIn('<div class="lvh-big">${num(ref)}</div>', JS)

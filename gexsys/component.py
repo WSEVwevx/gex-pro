@@ -122,7 +122,7 @@ class GexComponent:
         """A refresh is running (it may be writing a snapshot): the window's idle stop waits for it."""
         return any(getattr(w, "stepping", False) for w in self.workers.values())
 
-    HEAT_FIRST_S, HEAT_EVERY_S = 120, 1800
+    HEAT_FIRST_S, HEAT_EVERY_S = 15, 1800      # owner, 3 Dec 2026: Data health green on open, not after minutes
 
     def start(self) -> None:
         if not self.workers:
@@ -139,15 +139,21 @@ class GexComponent:
         threading.Thread(target=self._keep_heat, name="heatmap-refresh", daemon=True).start()
 
     def _keep_heat(self) -> None:
-        wait = self.HEAT_FIRST_S
+        wait, checked, full_at = self.HEAT_FIRST_S, set(), 0.0
         while not self._heat_stop.wait(wait):
-            wait = self.HEAT_EVERY_S
+            # each market is checked seconds after its first levels, then all of them every 30 minutes
+            full = bool(full_at) and time.time() - full_at >= self.HEAT_EVERY_S - 1
             for w in list(self.workers.values()):
-                if getattr(w, "result", None):
+                if getattr(w, "result", None) and (full or w.key not in checked):
+                    checked.add(w.key)
                     try:
                         self.heat.get(w, "5m")
                     except Exception:                     # noqa: BLE001 - the row shows the failure
                         log.exception("heatmap refresh %s failed", w.key)
+            done = checked >= {w.key for w in self.workers.values()}
+            if done and (full or not full_at):
+                full_at = time.time()
+            wait = self.HEAT_EVERY_S if done else self.HEAT_FIRST_S
 
     def stop(self) -> None:
         if getattr(self, "_heat_stop", None):
@@ -247,12 +253,12 @@ class GexComponent:
             s = self.heat.status.get(m) or {}
             rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance", "pages": ["Heatmap"],
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
-                         "note": None if s else "checked a few minutes after the app starts"})
+                         "note": None if s else "checked seconds after the first levels"})
             if not os.environ.get("GITHUB_ACTIONS"):          # the local heatmap's fill for when this PC was off
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}
                 rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "GEX PRO hosted site", "pages": ["Heatmap"],
                              "last_ok": h.get("ok"), "error": h.get("error"), "fresh_h": 24,
-                             "note": None if h else "checked a few minutes after the app starts"})
+                             "note": None if h else "checked seconds after the first levels"})
         if not os.environ.get("GITHUB_ACTIONS"):
             rows.append(hosted.SHARED.health_row())
         rows += self._lse_rows()

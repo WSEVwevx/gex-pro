@@ -60,7 +60,7 @@ class MissingLevels(unittest.TestCase):
         self.assertIn('${lv.Ab1 != null ? p(lv.Ab1) : s.backup ? "not in the backup" : "-"}', JS)
 
     def test_the_banner_matches_what_the_backup_gives(self):
-        self.assertIn("It gives the walls, C1, P1 and zero gamma when price is near a crossing; it has no 0DTE flip and no first-expiry Ab1 or lower ranks.", JS)
+        self.assertIn('"no 0DTE, top levels only (one vol per expiry)"', JS)      # the tag says it now (no banner, 3 Dec 2026)
         self.assertNotIn("Zero gamma, the walls, C1 and P1 are kept", JS)
 
 

@@ -137,7 +137,7 @@ class Labels(unittest.TestCase):
 
     def test_the_page_names_live_vol_from_the_data(self):
         js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
-        for bit in ("const liveVol = s =>", "Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b>", "today's live smile.</b>",
+        for bit in ("const liveVol = s =>", "Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b>", "LSE live smile (${liveAt(lv)} ET)",
                     "Estimate · OCC + live smile"):
             self.assertIn(bit, js)
 

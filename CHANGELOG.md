@@ -5,7 +5,16 @@ pull request on GitHub (WSEVwevx/gex-pro).
 
 ## [Unreleased]
 
+### Changed
+- No yellow estimate banner: the tag under the price names the source and now also whether 0DTE is in. (#158)
+- Today's plan lists the three levels nearest above and below the price, with their distance. (#158)
+- News: a "Next up" card (the next high-impact US release, countdown, forecast and previous, today's priced-in
+  move for NQ and ES) and the week's US releases at a glance. (#158)
+- Data health checks the Heatmap's sources seconds after the first levels, not minutes later. (#158)
+
 ### Fixed
+- After midnight the first expiry (today's) has no vols in the previous session's smile; the next expiry now stands
+  in, so the plan and the paste keep C1-C7, P1-P7 and Ab before the open. (#158)
 - The full ladder is back on the OCC + LSE smile chain: C1-C7, P1-P7, Ab1-Ab3, the 0DTE flip and the largest -GEX
   are in the TradingView paste and on the site again (1.0.0 still trimmed them to C1 and P1). The VIX-family fallback
   keeps only the levels that matched a full chain. (#155)

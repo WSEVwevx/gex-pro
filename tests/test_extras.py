@@ -84,6 +84,18 @@ class TestNearest(unittest.TestCase):
         res2 = eng.compute(snap, eng.EngineConfig(include_0dte=False))
         self.assertTrue(ex.nearest_expiry_levels(snap, eng.EngineConfig(include_0dte=False), res2)["label"].startswith("next "))
 
+    def test_a_first_expiry_without_vols_gives_way_to_the_next(self):
+        # 2 Dec 2026, after midnight: the previous session's smile leaves today's expiry without vols; the next one
+        # stands in (labelled with its date) instead of the plan and the paste losing every C / P / Ab
+        today = ASOF.replace(hour=20)
+        cs = [contract(100, "C", oi=500, iv=None, exp=today), contract(100, "P", oi=500, iv=None, exp=today),
+              contract(100, "C", oi=500, iv=0.2, days=7), contract(95, "P", oi=500, iv=0.2, days=7)]
+        snap = chain(cs)
+        n = ex.nearest_expiry_levels(snap, eng.EngineConfig(), eng.compute(snap))
+        self.assertTrue(n["label"].startswith("next "), n)
+        self.assertEqual(n["skipped"], [today.date().isoformat()])
+        self.assertTrue(n["ranked"]["call"])
+
     def test_first_expiry_rankings_index_and_etf(self):
         today = ASOF.replace(hour=20)
         idx = [contract(100, "C", oi=500, iv=0.2, exp=today), contract(100, "P", oi=500, iv=0.2, exp=today)]
