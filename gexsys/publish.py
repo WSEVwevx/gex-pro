@@ -90,6 +90,13 @@ def next_slot(now: datetime, cfg: PublishConfig) -> Optional[datetime]:
     return None
 
 
+def next_token(now: datetime, cfg: PublishConfig) -> str:
+    """The paste's nx field: the next publish slot after `now` in epoch ms ("" when none), so the indicator can say
+    when the next paste comes without knowing the calendar itself."""
+    n = next_slot(now, cfg)
+    return str(int(n.timestamp() * 1000)) if n else ""
+
+
 def due(last_published_slot: Optional[datetime], now: datetime, cfg: PublishConfig) -> Optional[datetime]:
     """Return the slot to publish now, or None if the latest slot was already published."""
     s = latest_slot(now, cfg)

@@ -6,6 +6,9 @@ pull request on GitHub (WSEVwevx/gex-pro).
 ## [Unreleased]
 
 ### Changed
+- Indicator panel: "Day vs ±1σ" (how much of today's expected move the day's high and low have used, up and
+  down) and, in the Data row, when the next paste comes ("next 12m"), or NEW PASTE READY once it is out. The
+  paste carries the next slot from the market calendar (nx; paste format 6). (#162)
 - Indicator: a "Next levels" row in the info panel (Compact and Full): the nearest level above and below price and how far. (#161)
 - The Data chip says "OCC + LSE" on your own PC (the public site, which has no LSE data, keeps "OCC"). (#159)
 - No yellow estimate banner: the tag under the price names the source and now also whether 0DTE is in. (#158)

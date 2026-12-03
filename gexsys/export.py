@@ -34,7 +34,7 @@ from typing import Optional
 
 from .mapping import SOURCES
 
-FORMAT_VERSION = "5"          # bump when the paste gains fields the chart needs: the service republishes at once
+FORMAT_VERSION = "6"          # bump when the paste gains fields the chart needs: the service republishes at once
 UNIT_CODES = {"usd_per_1pct": "USD1PCT", "usd_per_point": "USDPT", "delta_per_point": "DPT"}
 MAX_LEN = 1800
 
