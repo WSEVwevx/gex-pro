@@ -3,7 +3,6 @@ daily closes (Yahoo) + Yahoo prices. The vol date is the last completed session 
 closes and DST weeks never break a market; the levels are an estimate, not pasted to TradingView and not graded."""
 import io
 import json
-import re
 import tempfile
 import unittest
 from unittest import mock
