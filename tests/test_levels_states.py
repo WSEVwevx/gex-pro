@@ -60,7 +60,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_estimate_names_its_source_quietly(self):
         # the owner's call (27 Nov 2026): the levels are known to be an estimate; name the source, no loud label
-        self.assertIn('<div class="banner backup"><b>OCC open interest + VIX-family vols.</b>', JS)
+        self.assertNotIn('<div class="banner backup">', JS)          # 3 Dec 2026: the source is named by the price's tag
         self.assertIn('document.body.classList.remove("backup-data");', JS)
         rule = re.search(r"\.banner\.backup,body\.backup-data \.lvh-say\{([^}]*)\}", CSS).group(1)
         for tok in ("var(--backup-hatch)", "var(--backup-bg)", "color:var(--backup-ink)"):

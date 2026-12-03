@@ -401,7 +401,7 @@ class TestNeverPastedNorGraded(unittest.TestCase):
 
     def test_the_site_names_the_source_quietly(self):
         js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
-        self.assertTrue(re.search(r"s\.backup \?.*OCC open interest \+ VIX-family vols.*TradingView paste carries these levels", js))
+        self.assertIn('"Estimate · OCC OI (end of day) + VIX-family vols"', js)      # the price's tag, not a banner (3 Dec 2026)
         self.assertIn('Options <b>${bk ? "last close OI" : rt ? "real time" : "15-min delayed"}</b>', js)
         self.assertIn(': s.backup ? "OCC open interest, one vol per expiry" : "15-min delayed"}', js)     # after the occ+lse case
         self.assertNotIn('"on hold"', js)                                     # the estimate is pasted (2 Dec 2026)

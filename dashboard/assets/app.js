@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "screenerView", "
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803],briefingsView:[448,292,0,0],newsView:[651,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834],briefingsView:[1029,303,0,0],newsView:[787,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -461,6 +461,23 @@ function nextHighUSD(){
   const now = Date.now(), up = news ? (news.events || []).filter(e => e.country === "USD" && Date.parse(e.time) > now) : [];
   return up.find(e => e.impact === "High") || up.find(e => e.impact === "Medium");
 }
+// News: the next high-impact US release, large, with what the options price in today for scale; then the week at a glance
+function newsHero(nh, now){
+  const em = m => { const w = data && data.workers.find(x => x.market === m && x.result); const M = w && (w.result.mapped || w.result.summary);
+    const e = M && M.extras && M.extras.expected_move; const d = e && (e.daily_points_fut ?? e.daily_points); return d ? `${m} ±${num(d, 0)}` : null; };
+  const move = [em("NQ"), em("ES")].filter(Boolean).join(" · ");
+  const usd = ((news && news.events) || []).filter(e => e.country === "USD" && (e.impact === "High" || e.impact === "Medium"));
+  const days = [...new Set(usd.map(e => new Date(e.time).toLocaleDateString("en-CA", ET)))].sort();
+  const today = new Date(now).toLocaleDateString("en-CA", ET);
+  const week = days.map(d => { const es = usd.filter(e => new Date(e.time).toLocaleDateString("en-CA", ET) === d);
+    const nm = new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", day: "numeric"});
+    return `<div class="${d === today ? "today" : d < today ? "past" : ""}" title="${esc(es.map(e => etTime(e.time) + " " + e.title + " (" + e.impact + ")").join(" · "))}"><b>${esc(nm)}</b><span>${es.map(e => `<i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>`).join("")}</span></div>`; }).join("");
+  const hero = nh ? `<div class="nh-main"><span class="eyebrow">Next up · ${nh.impact === "High" ? "high" : "medium"} impact</span>
+      <div class="nh-title">${esc(nh.title)}</div>
+      <div class="nh-meta"><b class="m">${esc(new Date(nh.time).toLocaleDateString("en-US", {...ET, weekday: "short"}))} ${esc(etTime(nh.time))} ET</b><span class="chip">in ${dur(Date.parse(nh.time) - now)}</span>${nh.forecast ? `<span>Forecast <b class="m">${esc(nh.forecast)}</b></span>` : ""}${nh.previous ? `<span>Previous <b class="m">${esc(nh.previous)}</b></span>` : ""}</div></div>
+      ${move ? `<div class="nh-move"><span class="eyebrow">Priced in today (±1σ)</span><b class="m">${esc(move)}</b><span class="expl">a release can move price this far or more</span></div>` : ""}` : "";
+  return hero || week ? `${hero}${week ? `<div class="nh-week" aria-label="This week's US releases">${week}</div>` : ""}` : "";
+}
 function renderNews(){
   const opt = (id, cur, items, key) => {
     $(id).innerHTML = items.map(([k, t]) => `<button role="tab" aria-selected="${cur === k}" data-k="${k}">${t}</button>`).join("");
@@ -483,6 +500,7 @@ function renderNews(){
   }
   $("news").innerHTML = html || `<div class="expl">No ${impactF === "high" ? "high-impact " : impactF === "med" ? "high- or medium-impact " : ""}${curF === "all" ? "" : curF + " "}events this week. Try a wider filter above.</div>`;
   const nh = nextHighUSD();
+  $("newsHero").innerHTML = newsHero(nh, now);
   $("newsNext").textContent = nh ? `Next ${nh.impact === "High" ? "high" : "medium"}-impact USD: ${nh.title}, ${new Date(nh.time).toLocaleDateString("en-US", {...ET, weekday:"short"})} ${etTime(nh.time)} ET (in ${dur(Date.parse(nh.time) - now)})` : "";
   $("newsFoot").innerHTML = `Source: <a class="c-ink2" href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">ForexFactory calendar</a> (weekly export feed), checked every 30 min${news.fetched_at ? `, last updated ${ago(news.fetched_at)}` : ""}. Times in ET. F = forecast, P = previous; the feed has no actual results - see ForexFactory for those.${news.error ? ` <span class="c-warn">${esc(news.error)}</span>` : ""}`;
 }
@@ -618,9 +636,7 @@ function render(){
     <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(h.next_publish_et.slice(11)) + " ET" : "-"}</b></span>
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
   $("banner").innerHTML = !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`
-    : s && s.backup && liveVol(s) ? `<div class="banner backup"><b>OCC open interest + today's live smile.</b> Each strike's vol from today's option trades (LSE), newest ${esc(liveAt(liveVol(s)))} ET (an estimate); the TradingView paste carries these levels.<span class="bn-more"> It gives every level (C1-C7, P1-P7, Ab1-Ab3, the walls, zero gamma, the 0DTE flip); 0DTE is ${liveVol(s).zero_dte ? "included" : "left out until today's expiry has enough trades"}. Details are on the Data health page.</span></div>`
-    : s && s.backup && s.chain === "occ+lse" ? `<div class="banner backup"><b>OCC open interest + the ${esc(smileDay(s))} session's smile.</b> Each strike's vol from that session's smile (an estimate); the TradingView paste carries these levels.<span class="bn-more"> It gives every level (C1-C7, P1-P7, Ab1-Ab3, the walls, zero gamma); 0DTE is left out. Details are on the Data health page.</span></div>`
-    : s && s.backup ? `<div class="banner backup"><b>OCC open interest + VIX-family vols.</b> One implied vol per expiry (no skew); the TradingView paste carries these levels.<span class="bn-more"> It gives the walls, C1, P1 and zero gamma when price is near a crossing; it has no 0DTE flip and no first-expiry Ab1 or lower ranks. Details are on the Data health page.</span></div>`
+    : s && s.backup ? ""          // the estimate is named by the Data chip and the price's "Estimate ·" tag (owner, 3 Dec 2026: no banner)
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
     : h.last_error && !h.holds_latest ? `<div class="banner" title="${esc(h.last_error)}">The options data source failed on its last try. Showing the last good numbers; retrying by itself. Details are on the Data health page.</div>`
     : lag ? `<div class="banner">The hosted data was built ${ago(data.now)}. GitHub runs the refresh on a schedule that sometimes runs late; this page picks up the next build by itself.</div>` : "";
@@ -672,7 +688,10 @@ function srcText(s, short){
   const what = lv ? (short ? "Estimate · OCC + live smile" : `Estimate · OCC OI (end of day) + LSE live smile (${liveAt(lv)} ET)`)
     : s.chain === "occ+lse" ? (short ? `Estimate · OCC + smile ${smileDay(s)}` : `Estimate · OCC OI (end of day) + LSE smile (${smileDay(s)})`)
     : s.backup ? (short ? "Estimate · OCC + VIX vols" : "Estimate · OCC OI (end of day) + VIX-family vols") : "";
-  return [what, rb].filter(Boolean).join(" · ");
+  // what the removed banner said (owner, 3 Dec 2026): whether today's expiry is in the levels, and why not
+  const z = !s.backup ? "" : lv ? (lv.zero_dte ? "0DTE in" : "0DTE out (too few trades yet)")
+    : s.chain === "occ+lse" ? "0DTE out (yesterday's smile)" : "no 0DTE, top levels only (one vol per expiry)";
+  return [what, z, rb].filter(Boolean).join(" · ");
 }
 // the full words on a wide screen, the short ones in a phone's narrow price column (one line instead of four)
 const srcBadge = s => { const t = srcText(s); return t ? `<div class="src-badge" title="${esc(t)}"><span class="sb-long">${esc(t)}</span><span class="sb-short">${esc(srcText(s, true))}</span></div>` : ""; };
@@ -2916,6 +2935,19 @@ function planHere(ref, C1, P1, F){
 }
 // the outer zones' edges: C1 and P1, or the flip when C1 sits below it (P1 above it), so no two zones overlap
 const planEdges = (C1, P1, F) => [F == null || C1 > F ? C1 : F, F == null || P1 < F ? P1 : F];
+// the three levels nearest above and below price (first expiry's C / P / Ab, zero gamma, the walls), in futures prices
+function nearLevels(w, ref){
+  const M = (w.result.mapped || w.result.summary), n = ((M.extras || {}).nearest || {}), rk = n.ranked || {};
+  const pr = x => x == null ? null : typeof x === "number" ? x : x.price;
+  const all = [["ZG", pr(M.zero_gamma)], ["CW", pr(M.call_wall)], ["PW", pr(M.put_wall)]];
+  [["call", "C"], ["put", "P"], ["abs", "Ab"]].forEach(([k, c]) => (rk[k] || []).forEach((x, i) => all.push([c + (i + 1), pr(x)])));
+  if(ref == null) return "";
+  const lv = all.filter(([, p]) => p != null && isFinite(p));
+  const up = lv.filter(([, p]) => p > ref).sort((a, b) => a[1] - b[1]).slice(0, 3).reverse(), dn = lv.filter(([, p]) => p <= ref).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if(!up.length && !dn.length) return "";
+  const row = ([nm, p]) => `<div><b class="${nm[0] === "C" || nm === "CW" ? "c-pos" : nm[0] === "P" ? "c-neg" : ""}">${esc(nm)}</b><span class="m">${num(p, 2)}</span><span class="m">${signed(p - ref, 0)} pts</span></div>`;
+  return `<div class="plan-near"><span class="eyebrow">Levels near price${n.label ? " · " + esc(n.label) : ""}</span>${up.map(row).join("")}<div class="here"><b>Price</b><span class="m">${num(ref, 2)}</span><span></span></div>${dn.map(row).join("")}</div>`;
+}
 function renderPlan(w){
   const S = w && w.result && w.result.session;
   if(!S || !S.levels){ const why = !w || !w.result ? (w && w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
@@ -2955,6 +2987,7 @@ function renderPlan(w){
     ${usd.length ? `<div class="plan-ev"><span class="eyebrow">Data today (ET)</span>${usd.map(e => `<span class="${e.impact === "High" ? "hi" : ""}">${esc(new Date(e.time).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"}))} ${esc(e.title)}</span>`).join("")}</div>` : ""}
     ${earn.length ? `<div class="plan-ev"><span class="eyebrow">Earnings ahead</span>${earn.map(r => `<span>${esc(r.symbol)} ${esc(earnTxt(r.earnings))}: ±${num(r.earn_move.pct, 1)}% ≈ ±${num(Math.abs(r["earn_pts_" + k]), 0)} ${esc(market)} pts</span>`).join("")}</div>` : ""}
     ${P1 != null && P1 > ref ? `<div class="expl">${old || review ? `P1 ${p(P1)} was above the price: the first expiry's most negative-gamma strike was above it.` : `P1 ${p(P1)} is above the price: the first expiry's most negative-gamma strike is now above it.`}</div>` : ""}${C1 != null && C1 < ref ? `<div class="expl">${old || review ? `C1 ${p(C1)} was below the price: the first expiry's most positive-gamma strike was below it.` : `C1 ${p(C1)} is below the price: the first expiry's most positive-gamma strike is now below it.`}</div>` : ""}
+    ${nearLevels(w, ref)}
     <div class="expl">Levels and zones from the first expiry, the same as the indicator's C / P / Ab; the regime counts every expiry. A plan, not a prediction: news can override any level.</div>`;
   // the change feed
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};

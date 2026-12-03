@@ -34,10 +34,9 @@ class Shell(unittest.TestCase):
         self.assertRegex(PHONE, r"\.area\{[^}]*padding:0 var\(--sp-4\) calc\(88px \+ env\(safe-area-inset-bottom,0px\)\)")   # the last line is never under the bar
 
     def test_the_short_backup_label_keeps_what_matters(self):
-        line = next(l for l in JS.splitlines() if "s && s.backup ?" in l)
-        short = re.sub(r'<span class="bn-more">.*?</span>', "", line)
-        for words in ("OCC open interest + VIX-family vols.", "One implied vol per expiry (no skew)", "the TradingView paste carries these levels."):
-            self.assertIn(words, short)
+        # 3 Dec 2026: no estimate banner; the short tag keeps the source and the 0DTE state
+        for words in ('"Estimate · OCC + VIX vols"', '"no 0DTE, top levels only (one vol per expiry)"'):
+            self.assertIn(words, JS)
         self.assertIn(".banner .bn-more{display:none}", PHONE)
 
 

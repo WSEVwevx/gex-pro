@@ -51,10 +51,20 @@ def _basket_contracts(snap: ChainSnapshot, basket: list[str]) -> list[OptionCont
 def nearest_expiry_levels(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResult) -> Optional[dict]:
     if not res.basket:
         return None
-    exp0 = res.basket[0]
     today = res.asof.astimezone(marketcal.NY).date().isoformat()
+    # the first expiry with usable vols: before the open the previous session's smile leaves today's expiry out
+    # (2 Dec 2026, after midnight: Dec 3 0DTE came back UNAVAILABLE and the plan and the paste lost every C / P / Ab
+    # until the live stream), so the next expiry stands in, labelled with its own date; `skipped` names the one left out
+    skipped = []
+    for exp0 in res.basket[:3]:
+        sub = eng.compute(snap, dataclasses.replace(cfg, expirations=[exp0]), asof=res.asof)
+        if sub.status != "UNAVAILABLE" and sub.by_strike:
+            break
+        skipped.append(exp0)
+    else:
+        exp0, skipped = res.basket[0], []
+        sub = eng.compute(snap, dataclasses.replace(cfg, expirations=[exp0]), asof=res.asof)
     label = "0DTE" if exp0 == today else f"next {exp0[5:]}"
-    sub = eng.compute(snap, dataclasses.replace(cfg, expirations=[exp0]), asof=res.asof)
     s = summarize(sub, LevelConfig(top_n=0))
     # the chart's tags: this expiry's strongest levels close to price (C1-C7, P1-P7, Ab1-Ab3), two ways:
     #   ranked      index + ETF options together, on the index strike grid (neighbours folded together)
@@ -73,7 +83,7 @@ def nearest_expiry_levels(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.G
             "net": s["net"], "regime": s["regime"],
             "ranked": ranked_levels(sub.by_strike, sub.spot, RANK0_WINDOW, RANK0_N) if ok else None,
             "ranked_etf": ranked_levels(etf, sub.spot, RANK0_WINDOW, RANK0_N, banded=False) if ok and etf else None,
-            "etf_share": sum(v["abs"] for v in etf.values()) / total if total else 0.0}
+            "etf_share": sum(v["abs"] for v in etf.values()) / total if total else 0.0, "skipped": skipped}
 
 
 def _argmax_by_strike(contracts, typ: OptionType, attr: str) -> Optional[dict]:
