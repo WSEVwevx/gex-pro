@@ -1,5 +1,5 @@
 """The morning save (gexpro/rawsave.py): GitHub keeps the OCC estimate's raw inputs from before each open, so a
-morning the PC slept through can be rebuilt (docs/prompts/private-app.md, W1). Synthetic data, no network."""
+morning the PC slept through can be rebuilt (notes/prompts/done/private-app.md, private, W1). Synthetic data, no network."""
 import hashlib
 import http.client
 import json

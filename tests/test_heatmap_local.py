@@ -1,4 +1,4 @@
-"""The local heatmap (docs/prompts/heatmap-local.md): every snapshot folder of the market on this PC, plus the hosted
+"""The local heatmap (notes/prompts/done/heatmap-local.md, private): every snapshot folder of the market on this PC, plus the hosted
 build's columns for the times this PC was off; the hosted build itself is unchanged. Synthetic data, no network."""
 import json
 import tempfile

@@ -2,7 +2,7 @@
 
 Why: OCC's series-search shows today's open interest only (no date, no history), so a morning nobody fetched is lost
 for good. With this save, the PC no longer has to be awake before 09:30 ET: it rebuilds a missed morning from these
-exact bytes (the catch-up, W2 of docs/prompts/private-app.md), adding the previous session's smile from LSE locally.
+exact bytes (the catch-up, W2 of notes/prompts/done/private-app.md, private), adding the previous session's smile from LSE locally.
 
 What (the URLs gexsys/providers/occ.py fetches, byte for byte, nothing parsed or changed):
   occ_{NDX|SPX|QQQ|SPY}            OCC series-search (open interest, end of day)
