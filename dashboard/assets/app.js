@@ -627,7 +627,7 @@ function render(){
   const open = sessionLabel(new Date())[0] !== "Futures closed";          // builds every 3-6 min while open, hourly otherwise
   const lag = STATIC && built > (open ? 20 : 90);
   const svc = h.status === "ok" && !lag ? "ok" : h.status === "starting" ? "" : "warn";
-  const used = provName((s && s.provider) || w.provider), rt = s && s.ref_quality === "RT", bk = s && s.backup;
+  const prov = (s && s.provider) || w.provider, used = !STATIC && prov === "OCCLSE" ? "OCC + LSE" : provName(prov), rt = s && s.ref_quality === "RT", bk = s && s.backup;
   const opts = s ? esc(s.options_source || w.source) + (s.etf ? "+" + esc(s.etf) : "") : esc(w.source);
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
     <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real time" : "15-min delayed"}</b></span>
@@ -674,7 +674,7 @@ const slotTxt = slot => slot.slice(0, 10) === new Date().toLocaleDateString("en-
 const refAt = t => t ? ` · ${new Date(t).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})} ET` : "";
 // which math made the numbers: one badge, the same everywhere (banner, key number), from the summary itself
 // the data source as a trader reads it, never the engine's internal name (OCCLSE)
-const provName = p => ({OCCLSE: "OCC", OCC: "OCC"})[p] || p;
+const provName = p => ({OCCLSE: "OCC", OCC: "OCC"})[p] || p;   // the status chip says "OCC + LSE" on the local app only (owner, 3 Dec 2026)
 // today's live smile from LSE's trade stream (gexsys/livevol.py; this PC only): its newest trade, in ET
 const liveVol = s => (s && s.smile && s.smile.live) || null;
 // the stream went quiet: the newest trade is over 5 minutes older than the calculation it fed
