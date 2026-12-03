@@ -60,7 +60,8 @@ class Page(unittest.TestCase):
 
     def test_no_internal_provider_name_on_screen(self):
         self.assertIn('const provName = p => ({OCCLSE: "OCC", OCC: "OCC"})[p] || p;', JS)
-        self.assertIn("const used = provName((s && s.provider) || w.provider)", JS)    # the status chip shows `used`
+        # the status chip shows `used`: "OCC + LSE" on the local app, never on the public site (owner, 3 Dec 2026)
+        self.assertIn('const prov = (s && s.provider) || w.provider, used = !STATIC && prov === "OCCLSE" ? "OCC + LSE" : provName(prov)', JS)
         for line in JS.splitlines():
             if re.search(r"\$\{esc\((?:s\.provider|w\.provider)", line) and "provName" not in line:
                 self.fail(line.strip()[:120])
