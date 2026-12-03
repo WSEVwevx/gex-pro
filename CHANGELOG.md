@@ -9,6 +9,9 @@ pull request on GitHub (WSEVwevx/gex-pro).
 - The full ladder is back on the OCC + LSE smile chain: C1-C7, P1-P7, Ab1-Ab3, the 0DTE flip and the largest -GEX
   are in the TradingView paste and on the site again (1.0.0 still trimmed them to C1 and P1). The VIX-family fallback
   keeps only the levels that matched a full chain. (#155)
+- NQ keeps its smile (and so its full ladder) in the evening: until Yahoo posts the day's VXN close, hours after
+  the VIX family's, the NDX smile is moved by the VIX family's change instead of falling back to the one-vol curve.
+  Data health says so. (#156)
 
 ## [1.0.0] - 2026-12-02
 

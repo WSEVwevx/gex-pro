@@ -205,7 +205,8 @@ class GexComponent:
                       if lse_on and lv else
                       f"each strike's vol from the {sm.get('session', '')} session's smile "
                       f"({sum(len(v) for v in (sm.get('fits') or {}).values())} expiries fitted): every level, "
-                      f"0DTE left out" if lse_on else
+                      f"0DTE left out" + (f"; {(sm.get('proxy') or {}).get(w.cfg.source)}" if (sm.get("proxy") or {}).get(w.cfg.source) else "")
+                      if lse_on else
                       "one implied vol per expiry (no skew): walls, zero gamma, C1 and P1 only, no 0DTE flip" if est else None)
             if why_not and not lse_on:
                 detail = f"{detail}; the smile was not used: {why_not}" if detail else f"the smile was not used: {why_not}"

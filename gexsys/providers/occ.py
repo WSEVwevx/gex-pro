@@ -310,9 +310,14 @@ class OccProvider:
             if not fits:
                 why.append(f"{und}: no expiry of {p:%b %d} had enough traded strikes for a smile")
                 continue
-            anchor = (lambda t: 1.0)
+            anchor, proxy = (lambda t: 1.0), ""
             if p != vd:
                 old, new = self._curve_on(source_key, hist, p), self._curve_on(source_key, hist, vd)
+                if source_key == "NDX" and not (old and new) and vd not in hist.get("VXN", {}):
+                    # VXN posts hours after the VIX family (defect 19): move the NDX smile by the VIX family's own
+                    # change until it does, rather than drop it for the one-vol curve; the warning says so
+                    old, new = self._curve_on("SPX", hist, p), self._curve_on("SPX", hist, vd)
+                    proxy = f" (moved by the VIX family: VXN {vd:%b %d} not posted yet)" if old and new else ""
                 if not (old and new):
                     # name the series Yahoo has not posted: VXN for NDX (it posts later than VIX), else the curve's
                     named = [f"VXN {d:%b %d}" for d in (p, vd) if source_key == "NDX" and d not in hist.get("VXN", {})]
@@ -323,9 +328,12 @@ class OccProvider:
                 anchor = (lambda t, old=old, new=new: new(t) / old(t))
             out[und] = SM.Surface(fits, r, q, anchor)
             used[und] = p
+            if proxy:
+                self.smile_info.setdefault("proxy", {})[und] = proxy.strip(" ()")
             rms = sorted(f.rms for f in fits.values())
             stats.append(f"{und} {len(fits)} of {len(groups)} expiries fitted (median miss {rms[len(rms) // 2]:.2f} vol pts)"
-                         + (f", {thin} interpolated" if thin else "") + (f"; {', '.join(missing)} not landed" if missing else ""))
+                         + (f", {thin} interpolated" if thin else "") + (f"; {', '.join(missing)} not landed" if missing else "")
+                         + proxy)
             self.smile_info.setdefault("fits", {})[und] = [f.info() for f in sorted(fits.values(), key=lambda f: f.expiry)]
         warns = []
         if source_key in out:

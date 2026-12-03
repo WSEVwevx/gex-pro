@@ -36,14 +36,30 @@ class SettleCache(unittest.TestCase):
 
 
 class VxnLate(unittest.TestCase):
-    def test_nq_names_the_missing_vxn_close(self):
-        # Yahoo posts VXN's daily bar later than VIX's: the NDX smile cannot be moved, and the reason says which close
-        vxn = chart({date(2026, 11, 17): 26.0, date(2026, 11, 18): 25.0})             # no Nov 19 bar yet
-        p = OccProvider(cache_dir=None, opener=opener_for(ndx_pages(VXN=vxn)),
+    def snap(self, **pages):
+        p = OccProvider(cache_dir=None, opener=opener_for(ndx_pages(**pages)),
                         clock=datetime(2026, 11, 19, 22, 0, tzinfo=UTC).timestamp, lse=StubLse(landed(WED)))
-        s = p.fetch_snapshot("NDX")
+        return p.fetch_snapshot("NDX")
+
+    def test_nq_moves_the_smile_by_the_vix_family_until_vxn_posts(self):
+        # Yahoo posts VXN's daily bar hours after VIX's (defect 19). Until it does, the NDX smile is moved by the VIX
+        # family's change (2 Dec 2026: NQ lost its ladder to the one-vol curve every evening), and the warning says so
+        vxn = chart({date(2026, 11, 17): 26.0, date(2026, 11, 18): 25.0})             # no Nov 19 bar yet
+        s = self.snap(VXN=vxn)
         text = " ".join(s.warnings)
-        self.assertIn("could not be moved to the Nov 19 vol level (Yahoo has no close yet for VXN Nov 19)", text)
+        self.assertEqual(s.source, "occ+lse", text)
+        self.assertIn("(moved by the VIX family: VXN Nov 19 not posted yet)", text)
+        self.assertNotIn("could not be moved", text)
+
+    def test_with_vxn_posted_no_proxy_is_named(self):
+        s = self.snap()
+        self.assertEqual(s.source, "occ+lse")
+        self.assertNotIn("moved by the VIX family", " ".join(s.warnings))
+
+    def test_without_the_vix_close_either_the_reason_is_named(self):
+        old = chart({date(2026, 11, 17): 20.0, date(2026, 11, 18): 19.0})              # no Nov 19 bar for any index
+        s = self.snap(VXN=old, VIX=old, VIX1D=old, VIX9D=old, VIX3M=old)
+        self.assertIn("could not be moved to the Nov 19 vol level (Yahoo has no close yet for VXN Nov 19)", " ".join(s.warnings))
 
 
 if __name__ == "__main__":

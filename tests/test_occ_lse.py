@@ -174,6 +174,11 @@ class HealthRow(unittest.TestCase):
         self.assertEqual(r["detail"], "each strike's vol from the 2026-11-19 session's smile (3 expiries fitted): every "
                                       "level, 0DTE left out")
 
+    def test_the_chain_row_names_a_vix_family_move(self):
+        r = self.row({"backup": "x", "chain": "occ+lse", "smile": {"session": "2026-12-01", "credit": CREDIT, "fits": {"NDX": [{}]},
+                      "proxy": {"NDX": "moved by the VIX family: VXN Dec 02 not posted yet"}}})
+        self.assertTrue(r["detail"].endswith("0DTE left out; moved by the VIX family: VXN Dec 02 not posted yet"), r["detail"])
+
     def test_a_fallback_says_why_the_smile_was_not_used(self):
         r = self.row({"backup": "x", "chain": "occ+vix",
                       "warnings": ["smile unavailable, the VIX-family curve is used: NDX: no LSE Greeks for Nov 19 or Nov 18 yet"]})
