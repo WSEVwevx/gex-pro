@@ -12,6 +12,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
 - NQ keeps its smile (and so its full ladder) in the evening: until Yahoo posts the day's VXN close, hours after
   the VIX family's, the NDX smile is moved by the VIX family's change instead of falling back to the one-vol curve.
   Data health says so. (#156)
+- After a restart the app replaces the current slot's TradingView paste with its first new calculation, so an update
+  never leaves the older paste on the Copy button until the next slot. (#157)
 
 ## [1.0.0] - 2026-12-02
 
