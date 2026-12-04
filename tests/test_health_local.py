@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -54,9 +54,22 @@ class CatchupRow(unittest.TestCase):
         old = (today - timedelta(days=20)).isoformat()
         r = self.row({f"{today.isoformat()} NQ": "no morning save before the open on the raw branch",
                       f"{old} ES": "no morning save before the open on the raw branch"})
-        self.assertIn(f"no GitHub save for {today.isoformat()} NQ", r["detail"])       # recent ones named; history stays in the list
-        self.assertNotIn(f"no GitHub save for {old}", r["detail"])
+        self.assertIn(f"missed {today:%b} {today.day} (NQ): no morning save", r["detail"])     # recent ones named once
+        self.assertNotIn(old, r["detail"])
+        old_d = date.fromisoformat(old)
+        self.assertNotIn(f"{old_d:%b} {old_d.day} ", r["detail"])
         self.assertIsNone(r["note"])                                                     # past mornings never make the row "partly"
+
+    def test_the_same_reason_is_said_once(self):
+        # owner, 3 Dec 2026: three mornings x two markets printed the same sentence six times, then the dates again
+        from gexpro.catchup import missed_lines
+        why = "no morning save before the open on the raw branch"
+        m = {f"2026-11-{d} {k}": why for d in ("25", "27") for k in ("ES", "NQ")} | {"2026-12-01 ES": why, "2026-12-01 NQ": why}
+        self.assertEqual(missed_lines(m), [f"missed Nov 25, Nov 27, Dec 1 (ES, NQ): {why}"])
+        m["2026-12-02 NQ"] = why
+        self.assertEqual(missed_lines(m), [f"missed Nov 25 ES/NQ, Nov 27 ES/NQ, Dec 1 ES/NQ, Dec 2 NQ: {why}"])
+        self.assertEqual(missed_lines({"2026-12-02 ES": "rebuild failed: X", "2026-12-02 NQ": why}),
+                         ["missed Dec 2 (ES): rebuild failed: X", f"missed Dec 2 (NQ): {why}"])
 
 
 class Refresh(unittest.TestCase):
