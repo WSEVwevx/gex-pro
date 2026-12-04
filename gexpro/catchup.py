@@ -256,19 +256,33 @@ class CatchUpComponent:
             return []                               # the hosted build: no catch-up runs there, so no row
         st = self.state
         last = st["built"][-1] if st["built"] else None
-        missed = sorted(st["missed"].items())
         week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
-        recent = [(k, v) for k, v in missed if k[:10] >= week_ago]
         detail = [f"last morning rebuilt: {last['session']} {last['market']} (built {last['built_at'][:16]} UTC)"
                   if last else "no morning rebuilt yet"]
-        if missed:
-            detail.append("missed: " + "; ".join(f"{k}: {v}" for k, v in missed[-6:]))
+        detail += missed_lines({k: v for k, v in st["missed"].items() if k[:10] >= week_ago})
         detail.append(f"LSE calls for rebuilds: {st['lse_calls']}")
         return [{"name": "Morning catch-up (raw branch)", "provider": "GitHub: the raw branch (git fetch, no key)",
                  "pages": ["Track record"],
                  "last_ok": st["last_run"] if not st["fetch_error"] else None,
                  "error": st["fetch_error"], "detail": "rebuilds a morning this PC slept through from GitHub's save before "
                  "the open. " + "; ".join(detail),
-                 "note": None,                # past mornings without a save are history: listed in the detail
-                 **({"detail": "rebuilds a morning this PC slept through from GitHub's save before the open. "
-                    + "; ".join(detail) + f"; no GitHub save for {', '.join(k for k, _ in recent)}"} if recent else {})}]
+                 "note": None}]               # past mornings without a save are history: listed in the detail
+
+
+def missed_lines(missed: dict) -> list:
+    """The last week's missed mornings, one line per reason (owner, 3 Dec 2026: the row said the same thing six
+    times): {"2026-12-01 ES": why, "2026-12-01 NQ": why} -> ["no GitHub save for Dec 1 (NQ, ES): why"]."""
+    by_why: dict = {}
+    for key, why in sorted(missed.items()):
+        day, _, mkt = key.partition(" ")
+        by_why.setdefault(why, {}).setdefault(day, []).append(mkt)
+    out = []
+    for why, days in by_why.items():
+        mkts = {tuple(sorted(m)) for m in days.values()}
+        label = lambda d: datetime.strptime(d, "%Y-%m-%d").strftime("%b %d").replace(" 0", " ")
+        if len(mkts) == 1:                    # every day missed the same markets: name them once
+            when = ", ".join(label(d) for d in days) + f" ({', '.join(next(iter(mkts)))})"
+        else:
+            when = ", ".join(f"{label(d)} {'/'.join(sorted(m))}" for d, m in days.items())
+        out.append(f"missed {when}: {why}")
+    return out
