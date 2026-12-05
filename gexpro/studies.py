@@ -19,11 +19,18 @@ What the page shows per market:
                                   with that level)
                   splits          per split: 20 x the market's sessions / its smallest group; the smallest
                 (the date is the (need - have)-th trading day after the last data day)
-                  rules           20 training sessions + 30 / (counted touches per track-record session)
+                  rules           20 training sessions + 30 / (counted touches per track-record session); "have" counts
+                                  the track-record sessions that also have 1-minute bars (the ones the rule can use)
+                A study whose series has stopped gets no date: when more than PAUSE_AFTER sessions have closed
+                (marketcal) after the series' newest graded session (history.csv, status "graded"), each row says
+                "paused" with that date and the reason (the newest note of a session that was not graded). The build
+                time is made once in payload(); the viewer's clock is never used.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import logging
 import math
@@ -43,6 +50,8 @@ log = logging.getLogger("gexpro.studies")
 CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py"]
 DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION}
 SHIFT_UP, SHIFT_DOWN = {"NQ": 5.0, "ES": 1.0}, {"NQ": -5.0, "ES": -1.0}
+PAUSE_AFTER = 5                                  # closed sessions with no grade before a series counts as stopped
+SERIES = "main track record"                     # every study reads it today (Phase 0c moves them to a growing one)
 SPLIT_LABEL = {"regime": "gamma regime", "zg_distance": "distance from zero gamma", "vol_tercile": "VIX / VXN third",
                "event_day": "event day", "weekday": "weekday", "opex_week": "opex week", "zero_dte_tercile": "0DTE share third"}
 
@@ -60,7 +69,13 @@ def key() -> str:
         h.update(p.read_bytes())
     for p in sorted(R.BACKFILL.glob("*/*.json")):                 # backfilled bars (committed, so also in HEAD)
         h.update(p.name.encode() + p.read_bytes())
+    h.update(last_close_day(datetime.now(timezone.utc)).encode())   # "paused" counts closes: re-check after each one
     return h.hexdigest()
+
+
+def last_close_day(now: datetime) -> str:
+    """The day of the newest regular-session close at or before now."""
+    return marketcal.last_close(now).astimezone(marketcal.NY).date().isoformat()
 
 
 # ---------------------------------------------------------------- sample needed
@@ -72,23 +87,66 @@ def trading_days_after(d: str, n: int) -> str:
     return day.isoformat()
 
 
-def need_row(study: str, have: int, need: Optional[int], last: str, basis: str) -> dict:
+def closed_since(last: str, now: datetime) -> int:
+    """Sessions after day `last` whose regular-session close is at or before now."""
+    day, end, n = date.fromisoformat(last) + timedelta(days=1), now.astimezone(marketcal.NY).date(), 0
+    while day <= end:
+        n += marketcal.is_trading_day(day) and marketcal.rth_close_dt(day) <= now
+        day += timedelta(days=1)
+    return n
+
+
+def short_note(note: str) -> str:
+    """A track-record note without its pointer to other records (the smile record is local only: never on the site)."""
+    for cut in (": see the ", "; see the "):
+        note = note.split(cut, 1)[0]
+    return note.strip().rstrip(".")
+
+
+def series_state(history: Optional[bytes]) -> dict[str, dict]:
+    """{market: {"graded_through", "reason"}} from a track record's history.csv: its newest graded session and the
+    note of its newest session after that which was not graded (shortened; None when none has a note)."""
+    out: dict[str, dict] = {}
+    if not history:
+        return out
+    notes: dict[str, list[tuple[str, str]]] = {}
+    for r in csv.DictReader(io.StringIO(history.decode("utf-8"))):
+        m, d = r.get("market"), r.get("session") or ""
+        st = out.setdefault(m, {"graded_through": None, "reason": None})
+        if r.get("status") == "graded":
+            st["graded_through"] = max(st["graded_through"] or d, d)
+        elif (r.get("note") or "").strip():
+            notes.setdefault(m, []).append((d, short_note(r["note"])))
+    for m, st in out.items():
+        after = [x for x in notes.get(m, []) if x[0] > (st["graded_through"] or "")]
+        st["reason"] = max(after)[1] if after else None
+    return out
+
+
+def need_row(study: str, have: int, need: Optional[int], last: str, basis: str, now: Optional[datetime] = None,
+             series: Optional[dict] = None) -> dict:
     row = {"study": study, "have": have, "need": need, "basis": basis}
     if need is not None:
         row["reached"] = have >= need
         row["est_date"] = None if have >= need else trading_days_after(last, need - have)
+    g = (series or {}).get("graded_through")
+    if now is not None and g and closed_since(g, now) > PAUSE_AFTER:
+        row.update(est_date=None, paused_since=g, paused_reason=series.get("reason"), series=series.get("name", SERIES))
     return row
 
 
 def needs(m: str, lab_rows: list[dict], split_tests: list[dict], sessions: int, touches_per_session: Optional[float],
-          archive_sessions: int, last: str, d_rules: dict) -> list[dict]:
+          rule_sessions: int, last: str, d_rules: dict, now: Optional[datetime] = None,
+          series: Optional[dict] = None) -> list[dict]:
+    """`rule_sessions`: the sessions the rule tester can use (track-record sessions with 1-minute bars). `now`: the
+    build time; with `series` ({"graded_through", "reason"}) a stopped series gets "paused" instead of a date."""
     lvl = [(math.ceil(20 * r["all"]["sessions"] / r["all"]["touches"]) - r["all"]["sessions"], r) for r in lab_rows
            if r["all"]["touches"]]
     _, r = min(lvl, key=lambda x: x[0]) if lvl else (None, None)
     out = [need_row("level_reaction", r["all"]["sessions"] if r else sessions,
                     math.ceil(20 * r["all"]["sessions"] / r["all"]["touches"]) if r else None, last,
                     f"nearest level type {r['type']}: 20 touches at {r['all']['touches']} in its {r['all']['sessions']} sessions"
-                    if r else "no level touched yet")]
+                    if r else "no level touched yet", now, series)]
     sp = []
     for t in split_tests:
         g = [v["sessions"] for v in t["groups"].values()]
@@ -97,13 +155,13 @@ def needs(m: str, lab_rows: list[dict], split_tests: list[dict], sessions: int, 
     n, t = min(sp, key=lambda x: x[0]) if sp else (None, None)
     out.append(need_row("splits", sessions, n, last, f"nearest split {SPLIT_LABEL.get(t['split'], t['split'])}: 20 sessions in its smallest group; "
                         f"the other {len(split_tests) - 1} need as long or longer" if t
-                        else "every split has an empty group"))
+                        else "every split has an empty group", now, series))
     k0, oos = d_rules["walk_forward"]["min_train_sessions"], d_rules["min_oos_trades"]
     n = k0 + math.ceil(oos / touches_per_session) if touches_per_session else None
-    out.append(need_row("rules", archive_sessions, n, last,
+    out.append(need_row("rules", rule_sessions, n, last,
                         f"sessions with 1-minute futures bars: {k0} to train + {oos} trades at {touches_per_session:.2f} "
                         f"touches per session (best case)"
-                        if touches_per_session else "no level touched yet"))
+                        if touches_per_session else "no level touched yet", now, series))
     return out
 
 
@@ -118,10 +176,13 @@ def _lab_row(r: dict, up: dict, down: dict) -> dict:
     return row
 
 
-def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_days: dict[str, int]) -> dict:
+def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_days: dict[str, int],
+            series: Optional[dict[str, dict]] = None, now: Optional[datetime] = None) -> dict:
+    """`series`: series_state() of the track record the studies read; `now`: the build time (made here once)."""
     main, d_rules = lab["main"], R.definition()[0]
+    now = now or datetime.now(timezone.utc)
     alt = {k: {(x["market"], x["type"]): x["all"] for x in lab[k]["table"]} for k in ("shift_up", "shift_down")}
-    out = {"computed_at": datetime.now(timezone.utc).isoformat(), "hypothetical": True,
+    out = {"computed_at": now.isoformat(), "hypothetical": True,
            "definitions": {"level_reaction": main["definition_sha256"], "splits": splits["definition_sha256"],
                            "rules": rules["definition_sha256"]},
            "seed": main["seed"], "markets": {}}
@@ -149,7 +210,7 @@ def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_
                        "splits_registered": len(tests), "splits_tested": sum(t["status"] == "tested" for t in tests),
                        "oos_trades": rm.get("oos_trades", 0), "oos_needed": d_rules["min_oos_trades"]},
             "needs": needs(m, rows, tests, len(ss), touches / len(ss) if ss and touches else None,
-                           archive_days.get(m, 0), last, d_rules) if last else [],
+                           rm.get("sessions", 0), last, d_rules, now, (series or {}).get(m)) if last else [],
             "level_reaction": lab_rows,
             "splits": [{k: t[k] for k in ("split", "status", "groups", "unavailable", "p_value", "survives", "verdict",
                                            "named_events") if k in t} for t in tests],
@@ -169,7 +230,8 @@ def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_
 
 def compute() -> dict:
     from trackrecord import prices
-    sessions = L.load()
+    files = L.read_branch(want=lambda f: f == "history.csv" or f.startswith(("sessions/", "minutes/", "pastes/")))
+    sessions = L.load(files=files)
     lab = {"main": L.run(sessions), "shift_up": L.run(sessions, SHIFT_UP), "shift_down": L.run(sessions, SHIFT_DOWN)}
     rules_def = L.definition()[0]["rules"]
     real = lab["main"]["levels"]
@@ -182,7 +244,7 @@ def compute() -> dict:
     bars = R.read_bars()
     ru = R.run(sessions, bars)
     days = {m: sum(1 for (_, mm) in bars if mm == m) for m in R.MARKETS}
-    return payload(lab, sp, ru, sessions, days)
+    return payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")))
 
 
 def current(state: Path) -> dict:

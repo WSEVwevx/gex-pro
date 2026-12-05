@@ -201,6 +201,8 @@ a{color:var(--ink2)}
 /* the explain button on every module */
 .ex{position:absolute;top:12px;right:12px;width:22px;height:22px;display:grid;place-items:center;border-radius:var(--r-2);border:1px solid var(--line2);background:var(--panel2);color:var(--ink3);font:700 var(--fs-xs) var(--mono);z-index:2}
 .head .ex{position:static;margin-left:2px}
+td .ex{position:static;display:inline-grid;vertical-align:middle;margin-left:var(--sp-1)}
+.st-paused{white-space:nowrap}
 #planCard .head{padding-right:var(--sp-6)}      /* its ? is placed on the card, over the end of this line */
 .ex:hover,.ex.on{color:var(--prompt);border-color:color-mix(in srgb,var(--prompt) 50%,transparent);background:color-mix(in srgb,var(--prompt) 8%,transparent)}
 
