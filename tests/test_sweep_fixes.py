@@ -68,7 +68,8 @@ class Sweep20261122(unittest.TestCase):
         self.assertEqual(got, "strike 7,017 is 89.8 pts; 25,923; 1,000,000; $1,518M; 0.75")
 
     def test_the_backup_is_not_called_delayed_quotes_and_says_why_a_level_is_gone(self):
-        self.assertIn('s.backup ? "VIX-family volatility, no option quotes" : s.ref_quality === "RT"', JS)
+        self.assertIn('s.backup ? "VIX-family volatility, no option quotes" : s.chain === "tradier" ?', JS)
+        self.assertIn('IV solved from each quote` : s.ref_quality === "RT" ? "real-time quotes" : "15-minute-delayed quotes"', JS)
         self.assertIn('backup === "curve" && missing.includes("Largest -GEX strike")', JS)   # the smile has its own reasons
         self.assertIn('renderLadder(L, X, ref, s.backup ? (s.chain === "occ+lse" ? "smile" : "curve") : "");', JS)
 

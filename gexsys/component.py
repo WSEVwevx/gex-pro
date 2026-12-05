@@ -262,7 +262,19 @@ class GexComponent:
         if not os.environ.get("GITHUB_ACTIONS"):
             rows.append(hosted.SHARED.health_row())
         rows += self._lse_rows()
+        rows += self._tradier_rows()
         return rows
+
+    def _tradier_rows(self) -> list:
+        """The Tradier chain's row, on this computer only (local-only data): one, from the first worker that uses it."""
+        from .providers import tradier
+        if tradier.why_not_here():
+            return []
+        for w in self.workers.values():
+            p = getattr(getattr(w, "provider", None), "primary", None)
+            if isinstance(p, tradier.TradierProvider):
+                return [p.health_row()]
+        return []
 
     def _lse_rows(self) -> list:
         """The LSE client's row, on this computer only: never in the hosted build or on GitHub's servers (local-only
