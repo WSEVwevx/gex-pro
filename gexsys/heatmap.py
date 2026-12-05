@@ -30,7 +30,7 @@ SAME_S = 60            # two sources within a minute: the same moment, the sourc
 GAP_S = 600            # a hosted column fills in only where this PC saved nothing within 10 minutes
 # the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
-                "CBOE": "this PC: full delayed chain"}
+                "CBOE": "this PC: full delayed chain", "TRADIER": "this PC: Tradier full chain"}
 HOSTED_LABEL = "hosted build"
 
 

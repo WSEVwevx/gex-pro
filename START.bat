@@ -9,6 +9,8 @@ rem Hosts this computer never asks (the hosted site still does): feeds/hostswitc
 set "GEX_OFF_HOSTS=api.nasdaq.com"
 rem The OCC chain's per-strike smile from London Strategic Edge (your key in %USERPROFILE%\.lse_key): this PC only
 set "GEX_LSE=1"
+rem Your Tradier full option chain (token in %USERPROFILE%\.tradier_key), read-only, this PC only; OCC if it fails
+set "GEX_TRADIER=1"
 rem The one dependency (time zone data) is installed once; after that GEX PRO starts without the internet.
 "%PY%" -c "import tzdata" >nul 2>&1
 if errorlevel 1 (

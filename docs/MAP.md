@@ -43,6 +43,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
 | `gexsys/providers/lse_stream.py` | LSE's live option-trade WebSocket: one per app, the session only, newest trade per contract, bytes capped at 80% of 50 GiB a month; local only |
+| `gexsys/providers/tradier.py` | the owner's Tradier chain: full quotes, local only (`~/.tradier_key`, `GEX_TRADIER=1`), read-only, OCC fallback |
 | `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices |
 | `gexsys/providers/synthetic.py` | deterministic chains for tests and demos |
 | `gexsys/publish.py` | scheduled TradingView payload publishing |
@@ -186,6 +187,7 @@ One folder per study, with a versioned definition file (`v1.json`, ...) written 
 09:30 (`tools/stress/lookahead_audit.py`).
 
 ## Local only (this PC, never GitHub)
+- Tradier data (the owner's account, read-only, local only): `GEX_TRADIER=1` (START.bat), `~/.tradier_key`; `gexsys/providers/tradier.py`. Never in the main record, the archive or the hosted site.
 - LSE data: `GEX_LSE=1` (START.bat); `gexsys/providers/lse.py`, `gexsys/providers/lse_stream.py`, `gexsys/smile.py`, `gexsys/livevol.py`, `trackrecord/smile_series.py`.
 - The hosted copy fill: `gexsys/hosted.py`, and `gexsys/heatmap.py` for the Heatmap.
 - `GEX_OFF_HOSTS=api.nasdaq.com`: `feeds/hostswitch.py`.

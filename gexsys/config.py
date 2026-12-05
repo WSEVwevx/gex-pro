@@ -125,7 +125,11 @@ def make_provider(cfg: MarketConfig):
         if lse is not None:                  # today's live smiles (gexsys/livevol.py): one stream per app, local only
             from .providers import lse_stream
             stream = lse_stream.shared()
-        return OccProvider(cache_dir=str(root.parent / "occ_cache"), lse=lse, stream=stream)
+        occ = OccProvider(cache_dir=str(root.parent / "occ_cache"), lse=lse, stream=stream)
+        from .providers import tradier
+        if tradier.enabled():                # the owner's Tradier chain, this PC only (GEX_TRADIER=1, a key, not GitHub)
+            return tradier.WithFallback(tradier.TradierProvider(), occ)
+        return occ
     from .providers.synthetic import SyntheticProvider
     return SyntheticProvider(**p)
 
