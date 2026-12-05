@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
 ## [Unreleased]
 
 ### Changed
+- Track record: the OCC estimate's own record is now graded on GitHub and shown on the public site too. It starts on 25 Nov 2026, from the archive's
+  pre-open snapshots (labelled rebuilt, counted apart from plans frozen live), keeps each session's 09:30 paste and flags early closes. Your PC keeps a copy. (#165)
 - Indicator panel: "Day vs ±1σ" (how much of today's expected move the day's high and low have used, up and
   down) and, in the Data row, when the next paste comes ("next 12m"), or NEW PASTE READY once it is out. The
   paste carries the next slot from the market calendar (nx; paste format 6). (#162)

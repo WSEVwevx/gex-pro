@@ -39,8 +39,13 @@ class PreOpen(unittest.TestCase):
             g = gex(tmp, {"120000_000000.json": snap("2026-11-30T12:00:00+00:00", "occ+vix"),
                           "130000_000000.json": snap("2026-11-30T13:00:00+00:00", "occ+lse"),
                           "150000_000000.json": snap("2026-11-30T15:00:00+00:00", "occ+vix")})     # after 09:30 ET
-            got = pre_open(g, D, chain="occ+vix")["NQ"]
-            self.assertEqual((got["asof"], got["chain"], got["paste"]), ("2026-11-30T12:00:00+00:00", "occ+vix", None))
+            # the series now keeps its 09:30 paste (the owner, 4 Dec 2026: "github can grade the public estimate if
+            # thats needed"; notes edge.md 0b); the smile series still has none
+            with mock.patch("gexpro.context.open_paste", return_value="GEX1;bt=20261130;END") as op:
+                got = pre_open(g, D, chain="occ+vix")["NQ"]
+            self.assertEqual((got["asof"], got["chain"], got["paste"], got["early_close"]),
+                             ("2026-11-30T12:00:00+00:00", "occ+vix", "GEX1;bt=20261130;END", False))
+            self.assertEqual(op.call_args.args[1]["asof"], "2026-11-30T12:00:00+00:00")
             self.assertEqual(pre_open(g, D), {"NQ": None})                  # the main record still takes no estimate
 
 
@@ -80,12 +85,22 @@ class Switch(unittest.TestCase):
         with mock.patch.dict(os.environ, env):
             return [c.name for c in components.default_components([])]
 
-    def test_local_only(self):
-        off = {"GEX_LSE": "", "GITHUB_ACTIONS": "", "GEX_NO_LSE": ""}
+    def test_local_copy_and_github_writer(self):
+        # changed 4 Dec 2026 (the owner: "github can grade the public estimate if thats needed"): the record is written
+        # where the track-record branch is checked out (GEXPRO_TRACK_DIR, the hosted build); this PC keeps a
+        # read-only copy under the old name and route
+        off = {"GEX_LSE": "", "GITHUB_ACTIONS": "", "GEX_NO_LSE": "", "GEXPRO_TRACK_DIR": ""}
         self.assertIn("trackrecord_occ", self.names(off))                              # needs no LSE key
-        self.assertNotIn("trackrecord_occ", self.names(dict(off, GITHUB_ACTIONS="true")))
-        self.assertNotIn("trackrecord_occ", self.names(dict(off, GEX_NO_LSE="1")))     # the hosted build
+        self.assertNotIn("trackrecord_occ_public", self.names(off))                    # this PC never writes it
+        hosted = dict(off, GITHUB_ACTIONS="true", GEX_NO_LSE="1", GEXPRO_TRACK_DIR=".track")
+        self.assertNotIn("trackrecord_occ", self.names(hosted))
+        self.assertIn("trackrecord_occ_public", self.names(hosted))
+        self.assertNotIn("trackrecord_occ_public", self.names(dict(hosted, GEXPRO_TRACK_DIR="")))
         self.assertEqual(self.names(off)[-1], "health")
+        from trackrecord.occ_series import OccMirror
+        with mock.patch.dict(os.environ, off):
+            occ = [c for c in components.default_components([]) if c.name == "trackrecord_occ"]
+        self.assertIsInstance(occ[0], OccMirror)                                     # the old writer is not created
 
     def test_the_routes_do_not_clash(self):
         from gexpro.server import collect_routes
@@ -99,7 +114,10 @@ class Page(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         js = (root / "dashboard/assets/app.js").read_text(encoding="utf-8")
         html = (root / "dashboard/index.html").read_text(encoding="utf-8")
-        self.assertIn('if(STATIC) return;\n  try { const r = await fetchFresh("/api/trackrecord-occ")', js)
+        # on the hosted page too since 4 Dec 2026 (the owner: "github can grade the public estimate if thats needed")
+        self.assertIn('async function loadTrackOcc(){\n  try { const r = await fetchFresh(API.trackOcc)', js)
+        self.assertIn('trackOcc: "data/trackrecord-occ.json"', js)
+        self.assertIn('trackOcc: "/api/trackrecord-occ"', js)
         self.assertIn('id="trkOcc" data-help="track_occ" hidden', html)
         self.assertLess(html.index('id="trkSmile"'), html.index('id="trkOcc"'))
         self.assertIn("trackView:[259,578,635,297,272,1661,300,300,370,365,365,320]", js)

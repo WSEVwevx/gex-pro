@@ -10,6 +10,9 @@ may disappear after the fact, and nothing may be rewritten once graded. Checks, 
   L4  the outcome's open, high, low, close are a coherent bar (low <= open, close <= high)
   L5  the 9:30 paste's data time (ts) is before the open and its bt mark names the same session
   L6  the 1-minute record starts at 09:30, matches the graded index open and ends at or before the close
+The OCC estimate's public record (occ/ in the same branch, trackrecord/occ_series.py OccPublicRecord) passes L1-L6 and
+S1-S3 the same way, and, for occ/ only:
+  L2b a plan frozen after its session's open + FREEZE_AFTER + LIVE_WINDOW (trackrecord) is labelled rebuilt
 Survivorship:
   S1  every trading day from the first recorded session to the last has a file for NQ and ES
       (graded, missed or no_prices: never silently absent)
@@ -58,10 +61,41 @@ def show(path: str, rev: str = BR) -> str:
 def main() -> int:
     git("fetch", "-q", "origin", "track-record")
     files = git("ls-tree", "-r", "--name-only", BR).split()
-    sessions = {f: json.loads(show(f)) for f in files if f.startswith("sessions/")}
-    pastes = {f: show(f).strip() for f in files if f.startswith("pastes/")}
-    minutes = {f: json.loads(show(f)) for f in files if f.startswith("minutes/")}
+    sessions, pastes, minutes, bad = audit_track(files, "")
+    occ, occ_pastes, occ_minutes, occ_bad = audit_track(files, "occ/", late_needs_rebuilt=True)
+    bad += occ_bad
+    days = sorted({s["session"] for s in sessions.values()})
+    bad += audit_archive()
+    bad += audit_replay(bad)
+    bad += audit_splits(bad)
+    bad += audit_rules(bad)
+    bad += audit_weekend_move()
+    print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
+    occ_days = sorted({s["session"] for s in occ.values()})
+    print(f"occ: sessions {len(occ)}, pastes {len(occ_pastes)}, minute records {len(occ_minutes)}"
+          + (f", days {occ_days[0]} to {occ_days[-1]}" if occ_days else " (not written yet)"))
+    print(f"violations: {len(bad)} (tolerance 0)")
+    for b in bad:
+        print("  " + b)
+    return 1 if bad else 0
+
+
+def late_freeze(d: date, frozen_at: datetime) -> bool:
+    """L2b: frozen after the session's open + FREEZE_AFTER + LIVE_WINDOW (the OCC record's live window)."""
+    from trackrecord.component import FREEZE_AFTER
+    from trackrecord.occ_series import LIVE_WINDOW
+    return frozen_at > marketcal.rth_open_dt(d) + FREEZE_AFTER + LIVE_WINDOW
+
+
+def audit_track(files: list[str], prefix: str, late_needs_rebuilt: bool = False) -> tuple[dict, dict, dict, list[str]]:
+    """L1-L6 and S1-S3 on one record: the main one (prefix "") or the OCC estimate's (prefix "occ/")."""
+    rel = lambda f: f[len(prefix):]
+    sessions = {f: json.loads(show(f)) for f in files if f.startswith(prefix + "sessions/")}
+    pastes = {f: show(f).strip() for f in files if f.startswith(prefix + "pastes/")}
+    minutes = {f: json.loads(show(f)) for f in files if f.startswith(prefix + "minutes/")}
     bad: list[str] = []
+    if not sessions:
+        return sessions, pastes, minutes, bad
     for f, s in sorted(sessions.items()):
         d = date.fromisoformat(s["session"])
         o = datetime.combine(d, time(9, 30), NY)
@@ -73,13 +107,15 @@ def main() -> int:
                 bad.append(f"L1 {f}: data {asof.isoformat()} is not before the open {o.isoformat()}")
             if datetime.fromisoformat(p["frozen_at"]) < asof:
                 bad.append(f"L2 {f}: frozen before its own data time")
+            if late_needs_rebuilt and late_freeze(d, datetime.fromisoformat(p["frozen_at"])) and not p.get("rebuilt"):
+                bad.append(f"L2b {f}: frozen at {p['frozen_at']}, after the live window, but not labelled rebuilt")
         if s.get("status") == "graded":
             if datetime.fromisoformat(s["graded_at"]) <= c:
                 bad.append(f"L3 {f}: graded at {s['graded_at']}, before the close {c.isoformat()}")
             if not (out["low"] <= min(out["open"], out["close"]) and max(out["open"], out["close"]) <= out["high"]):
                 bad.append(f"L4 {f}: incoherent bar {out}")
     for f, text in pastes.items():
-        day = f.split("/")[1][:10]
+        day = rel(f).split("/")[1][:10]
         tok = dict(t.split("=", 1) for t in text.split(";") if "=" in t)
         o = datetime.combine(date.fromisoformat(day), time(9, 30), NY)
         ts = datetime.fromtimestamp(int(tok.get("ts", "0")) / 1000, NY)
@@ -88,7 +124,7 @@ def main() -> int:
         if tok.get("bt") != day.replace("-", ""):
             bad.append(f"L5 {f}: bt={tok.get('bt')} does not name {day}")
     for f, r in minutes.items():
-        sf = f"sessions/{r['session']}_{r['market']}.json"
+        sf = f"{prefix}sessions/{r['session']}_{r['market']}.json"
         s = sessions.get(sf) or {}
         d = date.fromisoformat(r["session"])
         close_min = (marketcal.rth_close(d).hour * 60 + marketcal.rth_close(d).minute) - 570
@@ -104,8 +140,8 @@ def main() -> int:
     while d <= last:
         if marketcal.is_trading_day(d):
             for m in ("NQ", "ES"):
-                if f"sessions/{d.isoformat()}_{m}.json" not in sessions:
-                    bad.append(f"S1 {d} {m}: no session file (neither graded nor marked missed)")
+                if f"{prefix}sessions/{d.isoformat()}_{m}.json" not in sessions:
+                    bad.append(f"S1 {prefix}{d} {m}: no session file (neither graded nor marked missed)")
         d += timedelta(days=1)
     # S2: nothing rewritten after grading
     for f in sorted(sessions):
@@ -121,21 +157,12 @@ def main() -> int:
             elif graded is not None and (s.get("plan"), s.get("outcome")) != graded:
                 bad.append(f"S2 {f}: plan or outcome changed after grading (commit {rev[:8]})")
     # S3: the permanent table agrees with the files
-    rows = {(r["session"], r["market"]): r["status"] for r in csv.DictReader(io.StringIO(show("history.csv")))}
+    rows = {(r["session"], r["market"]): r["status"] for r in csv.DictReader(io.StringIO(show(prefix + "history.csv")))}
     files_ = {(s["session"], s["market"]): s["status"] for s in sessions.values()}
     if rows != files_:
         diff = sorted(set(rows.items()) ^ set(files_.items()))
-        bad.append(f"S3 history.csv and the session files differ: {diff[:6]}")
-    bad += audit_archive()
-    bad += audit_replay(bad)
-    bad += audit_splits(bad)
-    bad += audit_rules(bad)
-    bad += audit_weekend_move()
-    print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
-    print(f"violations: {len(bad)} (tolerance 0)")
-    for b in bad:
-        print("  " + b)
-    return 1 if bad else 0
+        bad.append(f"S3 {prefix}history.csv and the session files differ: {diff[:6]}")
+    return sessions, pastes, minutes, bad
 
 
 def audit_replay(bad: list[str]) -> list[str]:

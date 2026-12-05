@@ -12,8 +12,8 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // Static mode: the hosted copy (python -m gexsys build-site) reads files that a scheduled job rewrites,
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
-const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json"}
-                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about"};
+const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json"}
+                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
@@ -1443,8 +1443,8 @@ const HELP = {
     body: `<p>Shows whether the band and the bias did better on some kinds of day. Groups here are small, so a big gap between them can easily be chance until there are many more sessions.</p>`},
   track_smile: {title: "Smile estimate: its own record", tldr: "Plans from the smile estimate, graded on their own.",
     body: `<p>On this PC, with its local data key, the options chain gives each strike its own implied vol from the previous session's smile. Study occ_lse_accuracy found those vols closer to a full option chain's closing quotes than one vol per expiry (10 of 10 sessions, at the money). Plans made from it are frozen before the open and graded like the main record, but kept in their own series, so they never mix with the record built on full option chains. The TradingView paste stays on hold: no study could check the levels against a full chain.</p>`},
-  track_occ: {title: "OCC estimate: its own record", tldr: "Plans from the levels the site shows since 19 Nov, graded on their own.",
-    body: `<p>Since the free full option chains stopped on 19 Nov, the levels are an estimate: OCC open interest with one VIX-family implied vol per expiry. The main record above only freezes plans made from a full option chain, so this series grades the estimate itself, with the same rules, in its own folder on this PC.</p><p>A plan is frozen within an hour after 10:00 ET from the last calculation before 09:30. A session frozen later from saved pre-open data (a past morning, or one this PC was off for) is labelled rebuilt and counted apart, never in the figures above. Fewer than 20 graded sessions mean little.</p>`},
+  track_occ: {title: "OCC estimate: its own record", tldr: "Plans from the levels the site shows since 19 Nov, graded on GitHub, apart from the main record.",
+    body: `<p>Since the free full option chains stopped on 19 Nov, the levels are an estimate: OCC open interest with one VIX-family implied vol per expiry. The main record above only freezes plans made from a full option chain, so this series grades the estimate itself, with the same rules, in its own folder of the public track record. GitHub writes it, so it does not need this PC to be on.</p><p>A plan is frozen at about 10:00 ET from the last calculation before 09:30. The sessions from 25 Nov until GitHub began writing were rebuilt from the history archive's pre-open snapshots: labelled rebuilt and counted apart, never in the live figures. 23 and 24 Nov have no archived snapshot and are not in this series.</p><p><b>±1σ here</b> is the estimate's: the index × VIX1D × √(1/252) (NQ also × VXN / VIX), from the previous close before the open. The main record used the full chain's at-the-money vol, so the two hit rates are not one method. <b>Levels:</b> an estimate keeps one call and one put level, so this series has C1 and P1 only. <b>Early closes</b> (13:00 ET) are flagged: their ±1σ is still a full session's. Fewer than 20 graded sessions mean little.</p>`},
   track_log: {title: "Every session", tldr: "The plan and its grade, one row per market per day.",
     body: `<p><b>Close</b> shows the close and how far it moved from the plan's price in expected moves (σ). <b>In band</b> means the close landed inside ± one expected move. Hover a wall result to see its price.</p><p>A plan marked <b>rebuilt</b> was frozen after the open from snapshots saved before it. Its data is still timestamped before the open, so no later information is used.</p>`},
   backtest: {title: "Historical backtest", tldr: "Decades of data on how well implied volatility predicts the next day's range.",
@@ -1728,11 +1728,10 @@ function renderTrackSmile(){
       return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off at 09:30) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}.` : "";
     })();
 }
-// the OCC estimate's separate record (trackrecord/occ_series.py): this PC only, the estimate the site shows since 19 Nov
+// the OCC estimate's separate record (trackrecord/occ_series.py): written on GitHub, this PC reads a copy from git
 let trkOcc = null;
 async function loadTrackOcc(){
-  if(STATIC) return;
-  try { const r = await fetchFresh("/api/trackrecord-occ"); trkOcc = r.ok ? await r.json() : null; } catch(e){ trkOcc = null; }
+  try { const r = await fetchFresh(API.trackOcc); trkOcc = r.ok ? await r.json() : null; } catch(e){ trkOcc = null; }
   renderTrackOcc();
 }
 function renderTrackOcc(){
@@ -1740,18 +1739,23 @@ function renderTrackOcc(){
   if(!trkOcc || !trkOcc.stats) return;
   const S = trkOcc.stats[trkM] || trkOcc.stats.ALL || {sessions: 0}, n = S.sessions || 0;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {};
-  $("trkOccSub").textContent = `this PC only · since ${trkOcc.started}`;
+  const R = (trkOcc.stats_rebuilt || {})[trkM] || (trkOcc.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0, emr = R.em_close || {};
+  const mine = (trkOcc.sessions || []).filter(s => trkM === "ALL" || s.market === trkM);
+  const newest = mine.filter(s => s.plan).map(s => s.session).sort().at(-1), cp = trkOcc.copy;
+  $("trkOccSub").textContent = `graded on GitHub · since ${sdayY(trkOcc.started)}${newest ? ` · newest ${sday(newest)}` : ""}`
+    + (cp && cp.ok_at ? ` · copied ${new Date(cp.ok_at).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET` : "");
   $("trkOccKpis").innerHTML =
-    kpi("Sessions graded", num(n, 0), n < 20 ? `<span class="trk-tag warn">early: ${n} of 20</span>` : `<span class="trk-tag good">sample ok</span>`)
-    + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
-    + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches` : "no wall touched yet")
-    + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
-  const pend = (trkOcc.sessions || []).filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM)).length;
-  const R = (trkOcc.stats_rebuilt || {})[trkM] || (trkOcc.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0;
-  $("trkOccNote").textContent = "Plans frozen before 09:30 ET from OCC open interest with one VIX-family vol per expiry (the estimate the levels use since 19 Nov), "
-    + "graded the same way as the record above, never mixed with it, and not on the public site."
+    kpi("Sessions graded", `${num(n, 0)} live · ${num(r, 0)} rebuilt`, n < 20 ? `<span class="trk-tag warn">early: ${n} of 20 live</span>` : `<span class="trk-tag good">sample ok</span>`)
+    + kpi("Close inside expected move", pct(emc.rate), (emc.n ? `${emc.k} of ${emc.n} live` : "no live session graded yet") + (emr.n ? ` · rebuilt ${emr.k} of ${emr.n}` : "") + " · a fair band holds 68%")
+    + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches (live)` : "no wall touched yet (live)")
+    + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls (live) · baseline ${pct(bi.baseline)}` : "no directional calls graded yet (live)");
+  const pend = mine.filter(s => s.status === "pending").length, early = (trkOcc.early_close || []).map(sday);
+  $("trkOccNote").textContent = "Plans from OCC open interest with one VIX-family vol per expiry (the estimate the levels use since 19 Nov), "
+    + "frozen at about 10:00 ET on GitHub and graded the same way as the record above, never mixed with it. "
+    + "Rebuilt sessions come from the archive's pre-open snapshots and are counted apart. Levels: C1 and P1 only."
+    + (early.length ? ` Early close${early.length === 1 ? "" : "s"} (13:00 ET, a full session's ±1σ): ${early.join(", ")}.` : "")
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
-    + (r ? ` ${r} session${r === 1 ? "" : "s"} frozen late from saved pre-open data (rebuilt) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}.` : "");
+    + (cp && cp.error ? ` The last copy from GitHub failed (${cp.error}); these figures are from the copy before it.` : "");
 }
 async function loadArchive(){
   let A;
