@@ -3,6 +3,7 @@ only when its key changes and keeps the last good result, flagged, when a run fa
 import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -46,6 +47,99 @@ class TestNeeds(unittest.TestCase):
         self.assertEqual(n[0]["basis"], "no level touched yet")
         r = ST.need_row("splits", 90, 84, "2026-11-18", "x")
         self.assertEqual((r["reached"], r["est_date"]), (True, None))
+
+
+NOTE = ("only estimates were saved before the open (OCC open interest with modeled vols); this record grades full quoted "
+        "option chains only, which the app no longer has: see the OCC and smile records")
+HEAD = "session,market,status,data_asof,em,note\n"
+
+
+def history(*rows):
+    return (HEAD + "".join(f"{d},{m},{st},,,\"{n}\"\n" for d, m, st, n in rows)).encode()
+
+
+def utc(y, mo, d, h, mi=0):
+    return datetime(y, mo, d, h, mi, tzinfo=timezone.utc)
+
+
+class TestPaused(unittest.TestCase):
+    """A study whose track record stopped growing gets "paused since", never a date it cannot reach (edge.md 0a)."""
+    STOPPED = {"graded_through": "2026-11-20", "reason": "only estimates were saved"}
+
+    def test_closed_sessions_follow_marketcal(self):
+        # after 20 Nov: 23, 24, 25, 27 Nov (26 Nov Thanksgiving), 30 Nov, 1-4 Dec = 9 closes by 4 Dec 23:49 ET
+        self.assertEqual(ST.closed_since("2026-11-20", utc(2026, 12, 5, 4, 49)), 9)
+        self.assertEqual(ST.closed_since("2026-11-20", utc(2026, 12, 4, 20, 59)), 8)    # 15:59 ET: 4 Dec not closed
+        self.assertEqual(ST.closed_since("2026-11-20", utc(2026, 12, 4, 21, 0)), 9)     # 16:00 ET close
+        self.assertEqual(ST.closed_since("2026-11-26", utc(2026, 11, 27, 18, 0)), 1)    # 27 Nov closed 13:00 ET
+        self.assertEqual(ST.closed_since("2026-11-26", utc(2026, 11, 27, 17, 59)), 0)
+        self.assertEqual(ST.closed_since("2026-12-04", utc(2026, 12, 4, 23, 0)), 0)
+
+    def test_a_stopped_series_has_no_date(self):
+        r = ST.need_row("splits", 23, 77, "2026-11-20", "x", utc(2026, 12, 5, 4, 49), self.STOPPED)
+        self.assertEqual((r["est_date"], r["paused_since"], r["paused_reason"], r["reached"]),
+                         (None, "2026-11-20", "only estimates were saved", False))
+        self.assertEqual(r["series"], "main track record")
+        n = ST.needs("NQ", [lab_row("ZG", 0)], [split("regime", POSITIVE=0, NEGATIVE=3)], 3, None, 0, "2026-11-20", D_RULES,
+                     utc(2026, 12, 5, 4, 49), self.STOPPED)
+        self.assertEqual([(x["need"], x["paused_since"]) for x in n], [(None, "2026-11-20")] * 3)   # even with no estimate
+        self.assertTrue(all("est_date" not in x or x["est_date"] is None for x in n))
+
+    def test_a_growing_series_has_a_date(self):
+        g = {"graded_through": "2026-12-03", "reason": None}
+        r = ST.need_row("splits", 23, 77, "2026-12-03", "x", utc(2026, 12, 5, 4, 49), g)
+        self.assertEqual(r["est_date"], ST.trading_days_after("2026-12-03", 54))
+        self.assertNotIn("paused_since", r)
+        self.assertNotIn("paused_since", ST.need_row("splits", 23, 77, "2026-11-20", "x"))     # no build time: as before
+
+    def test_five_closes_is_not_yet_paused(self):
+        g = {"graded_through": "2026-11-20", "reason": "r"}
+        self.assertNotIn("paused_since", ST.need_row("splits", 1, 9, "2026-11-20", "x", utc(2026, 11, 30, 21, 30), g))  # 5
+        self.assertIn("paused_since", ST.need_row("splits", 1, 9, "2026-11-20", "x", utc(2026, 12, 1, 21, 0), g))       # 6
+
+    def test_a_holiday_week_does_not_trip_it_early(self):
+        g = {"graded_through": "2026-11-19", "reason": "r"}
+        # 30 Nov 09:00 ET: closes 20, 23, 24, 25, 27 Nov = 5 (six weekdays, one of them Thanksgiving)
+        self.assertNotIn("paused_since", ST.need_row("splits", 1, 9, "2026-11-19", "x", utc(2026, 11, 30, 14, 0), g))
+
+    def test_reached_stays_reached(self):
+        r = ST.need_row("splits", 90, 84, "2026-11-20", "x", utc(2026, 12, 5, 4, 49), self.STOPPED)
+        self.assertTrue(r["reached"])
+
+    def test_the_reason_is_the_newest_note_without_other_records(self):
+        h = history(("2026-11-20", "NQ", "graded", ""), ("2026-11-19", "NQ", "graded", ""),
+                    ("2026-11-23", "NQ", "missed", "no GEX PRO calculation from before this session's open was saved"),
+                    ("2026-12-04", "NQ", "missed", NOTE), ("2026-12-03", "NQ", "missed", "older"),
+                    ("2026-11-20", "ES", "graded", ""), ("2026-11-24", "ES", "missed", "es note"))
+        st = ST.series_state(h)
+        self.assertEqual(st["NQ"], {"graded_through": "2026-11-20", "reason": (
+            "only estimates were saved before the open (OCC open interest with modeled vols); this record grades full "
+            "quoted option chains only, which the app no longer has")})
+        self.assertEqual(st["ES"], {"graded_through": "2026-11-20", "reason": "es note"})
+        self.assertEqual(ST.series_state(None), {})
+        self.assertEqual(ST.short_note("x; see the smile record"), "x")
+        self.assertEqual(ST.short_note("the PC was off."), "the PC was off")          # the page adds its own full stop
+        older = ST.series_state(history(("2026-11-10", "NQ", "missed", "old"), ("2026-11-20", "NQ", "graded", ""),
+                                        ("2026-11-23", "NQ", "missed", "")))
+        self.assertEqual(older["NQ"], {"graded_through": "2026-11-20", "reason": None})   # never a note from before
+
+    def test_the_page_never_names_the_smile_record(self):
+        lab, sp, ru, ss = fake_inputs()
+        st = ST.series_state(history(("2026-11-18", "NQ", "graded", ""), ("2026-12-04", "NQ", "missed", NOTE)))
+        p = ST.payload(lab, sp, ru, ss, {"NQ": 1}, st, utc(2026, 12, 5, 4, 49))
+        self.assertEqual(p["computed_at"], "2026-12-05T04:49:00+00:00")          # one build time for the file
+        self.assertEqual({n["paused_since"] for n in p["markets"]["NQ"]["needs"]}, {"2026-11-18"})
+        self.assertNotIn("smile", json.dumps(p).lower())
+
+    def test_the_rule_row_counts_sessions_it_can_use(self):
+        lab, sp, ru, ss = fake_inputs()
+        n = ST.payload(lab, sp, ru, ss, {"NQ": 32})["markets"]["NQ"]["needs"]
+        self.assertEqual(n[2]["have"], 1)                     # the rule's own sessions, not the 32 days with bars
+
+    def test_the_cache_key_changes_after_a_close(self):
+        self.assertEqual(ST.last_close_day(utc(2026, 12, 4, 20, 59)), "2026-12-03")
+        self.assertEqual(ST.last_close_day(utc(2026, 12, 4, 21, 0)), "2026-12-04")
+        self.assertEqual(ST.last_close_day(utc(2026, 12, 6, 12, 0)), "2026-12-04")       # a weekend: unchanged
 
 
 def fake_inputs(edge_level=False, survive=False):
@@ -101,7 +195,7 @@ class TestPayload(unittest.TestCase):
                          ["level ZG: fewer rejections than random levels"])
 
     def test_a_failed_vol_download_is_not_a_result(self):
-        with mock.patch("trackrecord.prices.vol_index", return_value={}),              mock.patch.object(ST.L, "load", return_value=[]), mock.patch.object(ST.L, "run", return_value={"levels": []}),              mock.patch.object(ST.L, "baseline", return_value=[]), mock.patch.object(ST.S, "read_archive", return_value=({}, {})):
+        with mock.patch("trackrecord.prices.vol_index", return_value={}),              mock.patch.object(ST.L, "read_branch", return_value={}), mock.patch.object(ST.L, "load", return_value=[]), mock.patch.object(ST.L, "run", return_value={"levels": []}),              mock.patch.object(ST.L, "baseline", return_value=[]), mock.patch.object(ST.S, "read_archive", return_value=({}, {})):
             with self.assertRaisesRegex(RuntimeError, "VIX / VXN"):
                 ST.compute()
 

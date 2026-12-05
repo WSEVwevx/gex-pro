@@ -1387,7 +1387,7 @@ const HELP = {
     body: `<p>Four studies, each fixed in a written definition file before any result (its hash is on each card, so any result can be rerun exactly). They use only what was known before each session's 9:30 open, checked by a look-ahead audit on every build.</p><p><b>No proven edge yet</b> means no study has an interval that excludes zero, or a split or rule that survives its correction for the number of tests. That is a valid result: with few sessions, real edges and noise look alike.</p><p>Every trade on this page is hypothetical. Nothing here is advice.</p>`,
     watch: ["The verdict stays \"no proven edge yet\" until a study has enough sessions", "A study with too few sessions shows its count only, never a rate"]},
   studies_need: {title: "Sample needed", tldr: "How many sessions each study has, how many it needs, and when that is reached at today's rate.",
-    body: `<p><b>Levels vs random:</b> the level type touched most often needs 20 touches before its rate is shown. <b>When it works:</b> the split closest to testable needs 20 sessions in its smallest group. <b>Rule tester:</b> 20 training sessions, then 30 out-of-sample trades, at today's touches per session.</p><p>The dates count trading days from the last data day. They are best cases: a rate seen over a few weeks can change, and the rule tester trades at most one position at a time, so it usually needs more.</p>`,
+    body: `<p><b>Levels vs random:</b> the level type touched most often needs 20 touches before its rate is shown. <b>When it works:</b> the split closest to testable needs 20 sessions in its smallest group. <b>Rule tester:</b> 20 training sessions, then 30 out-of-sample trades, at today's touches per session.</p><p>The dates count trading days from the last data day. They are best cases: a rate seen over a few weeks can change, and the rule tester trades at most one position at a time, so it usually needs more.</p><p><b>Paused</b> replaces the date when the record a study reads has stopped growing: more than 5 sessions have closed since its newest graded session. A date would assume new sessions that are not coming; the row's ? says why the record stopped.</p>`,
     watch: ["Dates move as the touch rate changes", "Reached means the study can report, not that it found anything"]},
   study_levels: {title: "Levels vs random levels", tldr: "Does price turn at a 9:30 level more often than at a random level the same distance away?",
     body: `<p>For each level type: how often price, on first reaching the level during the cash session, turned back 4 tolerances before a 1-minute close beyond it. <i>Random</i> is the same rule at random levels from the same sessions, on the same side and distance from the open.</p><p>The difference has a 95% interval from resampling whole sessions (touches on one day are not independent). <b>n&lt;20</b>: fewer than 20 touches, no rate shown. <i>Shifted</i>: the same with the levels moved by the typical futures mapping error, so a result that depends on a few points is visible.</p>`,
@@ -1806,9 +1806,18 @@ function renderStudies(){
             : `No proven edge yet: ${M.sessions} sessions. Each study below says how many more it needs.`)
     + " Every rate and trade here comes from past data; none is advice.";
   // sample needed
-  $("stNeedSub").textContent = "at today's rate · best case";
+  // a stopped series gets "paused since" its newest graded session, never a date it cannot reach (gexpro/studies.py)
+  const paused = M.needs.find(n => n.paused_since);
+  if(!paused){ delete HELP.studies_paused; if(exKey === "studies_paused") closeExplain(); }
+  else HELP.studies_paused = {title: "Why paused", tldr: `The ${esc(paused.series || "track record")} has graded no session after ${sdayY(paused.paused_since)}, so this study gets no new data.`,
+    body: `<p><b>Why it stopped:</b> ${esc(paused.paused_reason || "no reason was recorded")}.</p><p>A study shows the date it reaches its sample only while its record keeps growing. More than 5 sessions have closed since the newest graded one, so the row says paused instead of a date that cannot come true. Its results through ${sdayY(paused.paused_since)} stay as they are.</p>`};
+  $("stNeedSub").textContent = M.needs.length && M.needs.every(n => n.paused_since) ? `paused: nothing graded since ${sdayY(paused.paused_since)}` : "at today's rate · best case";
+  const reachedBy = n => n.reached ? "reached"
+    : n.paused_since ? `paused since <span class="st-paused">${sdayY(n.paused_since)} <button class="ex" data-help="studies_paused" title="Explain: Why paused" aria-label="Explain Why paused">?</button></span>`
+    : n.need == null ? "unknown" : "~" + sdayY(n.est_date);
   $("stNeed").innerHTML = `<table class="trk-table rx-table"><tr><th>Study</th><th>Have</th><th>Need</th><th>Reached by</th></tr>${M.needs.map(n =>
-    `<tr><td>${STUDY_NAME[n.study]}<div class="dim">${esc(n.basis)}</div></td><td class="m">${n.have}</td><td class="m">${n.need ?? "-"}</td><td class="m">${n.need == null ? "unknown" : n.reached ? "reached" : "~" + sdayY(n.est_date)}</td></tr>`).join("")}</table>`;
+    `<tr><td>${STUDY_NAME[n.study]}<div class="dim">${esc(n.basis)}</div></td><td class="m">${n.have}</td><td class="m">${n.need ?? "-"}</td><td class="m">${reachedBy(n)}</td></tr>`).join("")}</table>`;
+  [...$("stNeed").querySelectorAll("button.ex")].forEach(b => b.onclick = e => { e.stopPropagation(); exKey === "studies_paused" ? closeExplain() : openExplain("studies_paused"); });
   // levels vs random
   const LV = St.level_reaction, sh = Object.keys((M.level_reaction[0] || {}).shifted || {});
   $("stLvlSub").textContent = `${M.sessions} sessions through ${sday(M.data_through)} · v${LV.version} ${sha8(LV.sha256)}`;
