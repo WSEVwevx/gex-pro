@@ -1,0 +1,76 @@
+{
+ "session": "2026-12-03",
+ "market": "NQ",
+ "status": "graded",
+ "plan": {
+  "session": "2026-12-03",
+  "market": "NQ",
+  "underlying": "NDX",
+  "asof": "2026-12-03T14:29:03.396655+00:00",
+  "frozen_at": "2026-12-05T05:49:59.617283+00:00",
+  "ref": 27367.56,
+  "em": 332.32,
+  "em_iv": 0.1928,
+  "regime": "INDETERMINATE",
+  "net": 1328270400.0,
+  "zg": 27275.55,
+  "cw": 27520.0,
+  "pw": 26700.0,
+  "ag": 27320.0,
+  "bias": "Neutral",
+  "confidence": "Low",
+  "day_type": "Pivot around zero gamma",
+  "side": "pivot",
+  "target": 27275.55,
+  "chain": "occ+vix",
+  "rebuilt": {
+   "from": "archive open-estimate",
+   "built_at": "2026-12-05T05:49:58.665451+00:00",
+   "late": true,
+   "snapshot_asof": "2026-12-03T14:29:03.396655+00:00",
+   "h_from": [
+    "2026-12-02 close-estimate",
+    "2026-12-01 close-estimate",
+    "2026-11-30 close-estimate",
+    "2026-11-25 close-estimate",
+    "2026-11-19 close"
+   ]
+  }
+ },
+ "outcome": {
+  "open": 27307.98,
+  "high": 27747.08,
+  "low": 27260.34,
+  "close": 27610.99,
+  "source": "Yahoo ^NDX daily",
+  "move": 243.43,
+  "move_em": 0.733,
+  "range_em": 1.465,
+  "em_close": true,
+  "em_range": false,
+  "em_up_break": true,
+  "em_down_break": false,
+  "cw": {
+   "level": 27520.0,
+   "dist_em": 0.459,
+   "touched": true,
+   "closed_beyond": true,
+   "held": false
+  },
+  "pw": {
+   "level": 26700.0,
+   "dist_em": 2.009,
+   "touched": false,
+   "closed_beyond": false,
+   "held": false
+  },
+  "zg": {
+   "open_side": "above",
+   "crossed": true
+  },
+  "bias_hit": null,
+  "target_beat": false,
+  "magnet": null
+ },
+ "graded_at": "2026-12-05T05:49:59.617283+00:00"
+}

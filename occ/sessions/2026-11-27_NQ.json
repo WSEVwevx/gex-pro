@@ -1,0 +1,75 @@
+{
+ "session": "2026-11-27",
+ "market": "NQ",
+ "status": "graded",
+ "plan": {
+  "session": "2026-11-27",
+  "market": "NQ",
+  "underlying": "NDX",
+  "asof": "2026-11-27T12:41:32.659046+00:00",
+  "frozen_at": "2026-12-05T05:49:59.617283+00:00",
+  "ref": 26046.9,
+  "em": 879.58,
+  "em_iv": 0.5361,
+  "regime": "NEGATIVE",
+  "net": -1571271518.0,
+  "zg": 26338.48,
+  "cw": 26710.0,
+  "pw": 25890.0,
+  "ag": 26300.0,
+  "bias": "Bullish",
+  "confidence": "Low",
+  "day_type": "Trend / expansion",
+  "side": "negative",
+  "target": 26750.56,
+  "chain": "occ+vix",
+  "rebuilt": {
+   "from": "archive open-estimate",
+   "built_at": "2026-12-05T05:49:58.665451+00:00",
+   "late": true,
+   "snapshot_asof": "2026-11-27T12:41:32.659046+00:00",
+   "h_from": [
+    "2026-11-25 close-estimate",
+    "2026-11-19 close",
+    "2026-11-18 close"
+   ]
+  },
+  "early_close": true
+ },
+ "outcome": {
+  "open": 26479.97,
+  "high": 26757.2,
+  "low": 26166.87,
+  "close": 26726.39,
+  "source": "Yahoo ^NDX daily",
+  "move": 679.49,
+  "move_em": 0.773,
+  "range_em": 0.671,
+  "em_close": true,
+  "em_range": true,
+  "em_up_break": false,
+  "em_down_break": false,
+  "cw": {
+   "level": 26710.0,
+   "dist_em": 0.754,
+   "touched": true,
+   "closed_beyond": true,
+   "held": false
+  },
+  "pw": {
+   "level": 25890.0,
+   "dist_em": 0.178,
+   "touched": false,
+   "closed_beyond": false,
+   "held": false
+  },
+  "zg": {
+   "open_side": "above",
+   "crossed": true
+  },
+  "bias_hit": true,
+  "target_beat": true,
+  "magnet": null
+ },
+ "graded_at": "2026-12-05T05:49:59.617283+00:00"
+}
