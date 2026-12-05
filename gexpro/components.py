@@ -23,12 +23,13 @@ from feeds.component import FeedsComponent
 from gexsys import marketcal, publish
 from gexsys.component import GexComponent
 from trackrecord.component import TrackRecordComponent
-from trackrecord.occ_series import OccTrackRecord
+from trackrecord.occ_series import OccMirror, OccPublicRecord
 from trackrecord.smile_series import SmileTrackRecord
 
 from .about import AboutComponent
 from .archive import ArchiveComponent
 from .catchup import CatchUpComponent
+from . import occ_seed
 from .context import estimates_only, pre_open, snapshot, week_data
 from .health import HealthComponent
 from .mathcheck import MathCheckComponent
@@ -62,13 +63,16 @@ def default_components(gex_configs) -> list:
     st = StudiesComponent()
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,
                               session_close=track.session_close)] if smile_series_on() else []
-    # the OCC estimate the site shows since 19 Nov: its own record on this PC (trackrecord/occ_series.py)
-    occ = [OccTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+vix"), is_trading_day=marketcal.is_trading_day,
-                          session_close=track.session_close)] if occ_series_on() else []
+    # the OCC estimate the site shows since 19 Nov: its own record, written on GitHub by the hosted build (the owner,
+    # 4 Dec 2026), backfilled from the archive first; this PC keeps a read-only copy from git (trackrecord/occ_series.py)
+    occ = [OccPublicRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+vix"), is_trading_day=marketcal.is_trading_day,
+                           session_close=track.session_close,
+                           seed=lambda have: occ_seed.entries(gex.configs, have))] if occ_public_on() else []
+    occ += [OccMirror(copy=occ_seed.copy_branch)] if occ_series_on() else []
     # the catch-up starts before the track record, so a morning it rebuilds is there when the record first looks
     catch = CatchUpComponent(workers=lambda: gex.workers)
     return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, MathCheckComponent(), AboutComponent(),
-            HealthComponent([gex, feeds, briefings, track, arc, st, catch])]
+            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ])]
 
 
 PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens
@@ -79,6 +83,13 @@ def occ_series_on() -> bool:
     set there by build-site and archive), where its folder would be thrown away with the runner."""
     import os
     return not os.environ.get("GITHUB_ACTIONS") and os.environ.get("GEX_NO_LSE") != "1"
+
+
+def occ_public_on() -> bool:
+    """The public OCC record is written where the track-record branch is checked out: the hosted build on GitHub
+    ($GEXPRO_TRACK_DIR, .github/workflows/website.yml). Never in the local app, which only copies it (OccMirror)."""
+    import os
+    return bool(os.environ.get("GEXPRO_TRACK_DIR"))
 
 
 def smile_series_on() -> bool:

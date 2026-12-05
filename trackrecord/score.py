@@ -47,6 +47,7 @@ def make_plan(inp: dict, session: str, frozen_at: str) -> Optional[dict]:
         "side": b.get("side"), "target": _r(b.get("target")),
         **({"chain": inp["chain"]} if inp.get("chain") else {}),     # the smile series' plans say which estimate
         **({"rebuilt": inp["rebuilt"]} if inp.get("rebuilt") else {}),   # rebuilt from GitHub's morning save (catch-up)
+        **({"early_close": True} if inp.get("early_close") else {}),     # the OCC series flags short sessions (13:00 close)
     }
 
 
