@@ -25,6 +25,7 @@ QQQ / SPY options are merged in index terms exactly as the OCC chain does (provi
 """
 from __future__ import annotations
 
+import email.utils
 import json
 import os
 import statistics
@@ -43,10 +44,11 @@ from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, Ra
 from .common import ETF_FOR, ETF_RATIO, STANDARD_ROOTS, dividend_yield, merge_etf, risk_free_rate
 
 BASE = "https://api.tradier.com/v1"
-RATE_PER_MIN = 100            # the 5 Dec response allowed 120 per window; stay under it
+RATE_PER_MIN = 90             # the key allows 120 a minute; one limiter for every caller: at most 95 in any 60 s
 FRESH_S = 120                 # near-the-money quotes this fresh at fetch time, in the session: real-time
 NEAR = 0.02                   # "near the money": strikes within 2% of the price
 SOURCE, LABEL = "tradier", "TRADIER"
+_SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
 
 
 def read_key() -> Optional[str]:
@@ -97,12 +99,16 @@ class TradierProvider:
     label = LABEL
 
     def __init__(self, token: Optional[str] = None, opener: Callable = urllib.request.urlopen,
-                 clock: Callable[[], float] = None, limiter: Optional[RateLimiter] = None):
+                 clock: Callable[[], float] = None, limiter: Optional[RateLimiter] = None, raw=None):
         import time
         self._token = token
         self.opener = opener
         self.clock = clock or time.time
-        self.limiter = limiter or RateLimiter(RATE_PER_MIN, burst=5)
+        self.limiter = limiter or _SHARED
+        self.raw = raw                      # tradier_raw.RawStore: every response kept byte for byte (V17)
+        self._under = None                  # the underlying being fetched: the raw folder
+        self.server_now: Optional[datetime] = None   # the last response's HTTP Date (V3 times quotes by it)
+        self.clock_offset_s: Optional[float] = None  # server Date minus this PC's clock at the response
         self.last_ok: Optional[datetime] = None
         self.last_error: Optional[str] = None
         self.last_quality: Optional[str] = None
@@ -124,11 +130,16 @@ class TradierProvider:
                                      headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         try:
             with self.opener(req, timeout=30) as r:
-                return json.loads(r.read().decode("utf-8") or "{}")
+                data = r.read()
+                hdrs = dict(getattr(r, "headers", None) or {})
+                self._keep(path, params, getattr(r, "status", 200), hdrs, data)
+                return json.loads(data.decode("utf-8") or "{}")
         except urllib.error.HTTPError as e:
             body = ""
             try:
-                body = e.read()[:300].decode("utf-8", errors="replace")
+                raw = e.read()
+                self._keep(path, params, e.code, dict(e.headers or {}), raw)
+                body = raw[:300].decode("utf-8", errors="replace")
             except Exception:
                 pass
             if e.code in (401, 403):
@@ -138,6 +149,19 @@ class TradierProvider:
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e
         except (OSError, ValueError) as e:
             raise ProviderUnavailable(f"Tradier: {e}") from e
+
+    def _keep(self, path: str, params: dict, status: int, headers: dict, body: bytes) -> None:
+        """Save the response (never the key: it is a header, not a parameter) and note the server's clock."""
+        d = headers.get("Date")
+        if d:
+            try:
+                srv = email.utils.parsedate_to_datetime(d)
+                self.server_now = srv
+                self.clock_offset_s = (srv - datetime.fromtimestamp(self.clock(), timezone.utc)).total_seconds()
+            except (TypeError, ValueError):
+                pass
+        if self.raw is not None:
+            self.raw.save(self._under or "OTHER", path, dict(params), status, headers, body)
 
     def quotes(self, *symbols: str) -> dict[str, dict]:
         data = self._get("/markets/quotes", symbols=",".join(symbols))
@@ -198,14 +222,16 @@ class TradierProvider:
             rows = self._get("/markets/options/chains", symbol=sym, expiration=d, greeks="true")
             for o in _list((rows.get("options") or {}).get("option")):
                 c = self._contract(o, sym, mult)
-                if c is not None:
-                    out.append((c, _ms(o.get("bid_date"))))
+                if c is not None:          # with the server's clock at that response (V3), else this PC's
+                    out.append((c, _ms(o.get("bid_date")), self.server_now or now))
         return out
 
     @staticmethod
     def quote_age(rows: list, spot: float, now: datetime) -> Optional[float]:
-        """Median age in seconds of the near-the-money quotes (bid_date) at fetch time."""
-        ages = [(now - t).total_seconds() for c, t in rows if t and abs(c.strike / spot - 1) <= NEAR]
+        """Median age in seconds of the near-the-money quotes (bid_date) when they were served: rows are
+        (contract, bid time) or (contract, bid time, the server's clock at that response); `now` when it has none."""
+        ages = [((r[2] if len(r) > 2 and r[2] else now) - r[1]).total_seconds() for r in rows
+                if r[1] and abs(r[0].strike / spot - 1) <= NEAR]
         return statistics.median(ages) if ages else None
 
     def fetch_snapshot(self, source_key: str, max_dte: float = 45, include_0dte: bool = True) -> ChainSnapshot:
@@ -221,6 +247,7 @@ class TradierProvider:
 
     def _fetch(self, source_key: str, max_dte: float, include_0dte: bool) -> ChainSnapshot:
         now = datetime.fromtimestamp(self.clock(), timezone.utc)
+        self._under, self.server_now = source_key, None   # server_now: set by each response's Date
         src, etf = SOURCES[source_key], ETF_FOR[source_key]
         q = self.quotes(source_key, etf)
         spot_q = q.get(source_key) or {}
@@ -231,11 +258,12 @@ class TradierProvider:
         if not rows:
             raise ProviderUnavailable(f"Tradier returned no {source_key} options")
         in_rth = marketcal.session_state(now) == "RTH"
+        # V3: quotes are timed against the server's own clock (its Date header), not this PC's
         age = self.quote_age(rows, spot, now)
         rt = in_rth and age is not None and age <= FRESH_S
         qual = Quality.REALTIME if rt else Quality.DELAYED
         self.last_quality = qual.value
-        contracts = [replace(c, quote_quality=qual) for c, _ in rows]
+        contracts = [replace(r[0], quote_quality=qual) for r in rows]
         warnings = [f"Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is the "
                     f"previous close's"]
         if source_key == "NDX":
@@ -252,7 +280,7 @@ class TradierProvider:
             lo, hi = ETF_RATIO[source_key]
             if not lo <= r <= hi:
                 raise ProviderUnavailable(f"price ratio {r:.2f} outside {lo:g}-{hi:g}")
-            ec = [replace(c, quote_quality=qual) for c, _ in self._chain(etf, 100, now, max_dte, include_0dte)]
+            ec = [replace(r[0], quote_quality=qual) for r in self._chain(etf, 100, now, max_dte, include_0dte)]
             contracts += merge_etf(contracts, ec, r, source_key, src.multiplier, etf_spot=eq["price"],
                                    asof=eq.get("time") or now, etf_q=dividend_yield(etf), index_strikes=listed)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")

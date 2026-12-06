@@ -33,12 +33,18 @@ def _replace(tmp: Path, path: Path, tries: int = 5) -> None:
             time.sleep(0.05 * (i + 1))
 
 
-def write_bytes(path: Path, data: bytes) -> None:
+def write_bytes(path: Path, data: bytes, durable: bool = False) -> None:
+    """durable: flush to the disk before the replace, so a power loss can't leave a cut-off file under the final name
+    (this PC has logged unexpected shutdowns; the Tradier archive must never hold a truncated response)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = _tmp(path)
     try:
-        tmp.write_bytes(data)
+        with open(tmp, "wb") as f:
+            f.write(data)
+            if durable:
+                f.flush()
+                os.fsync(f.fileno())
     except OSError:
         with contextlib.suppress(OSError):
             tmp.unlink()

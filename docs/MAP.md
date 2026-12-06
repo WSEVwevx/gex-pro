@@ -42,8 +42,9 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF merge |
 | `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
-| `gexsys/providers/lse_stream.py` | LSE's live option-trade WebSocket: one per app, the session only, newest trade per contract, bytes capped at 80% of 50 GiB a month; local only |
+| `gexsys/providers/lse_stream.py` | LSE's live option-trade WebSocket: one per app, the session only, newest trade per contract, saved minutes kept for good, bytes capped at 80% of 50 GiB a month; local only |
 | `gexsys/providers/tradier.py` | the owner's Tradier chain: full quotes, local only (`~/.tradier_key`, `GEX_TRADIER=1`), read-only, OCC fallback |
+| `gexsys/providers/tradier_raw.py` | every Tradier response kept byte for byte, for good (`%LOCALAPPDATA%/gexsys/tradier_raw/`), durable writes, never deletes |
 | `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices |
 | `gexsys/providers/synthetic.py` | deterministic chains for tests and demos |
 | `gexsys/publish.py` | scheduled TradingView payload publishing |

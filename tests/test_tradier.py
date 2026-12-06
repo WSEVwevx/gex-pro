@@ -207,3 +207,110 @@ class StaysLocal(unittest.TestCase):
             got = archive.candidates(Path(tmp) / "NQ-TRADIER", date(2026, 12, 7))
             self.assertEqual(len(got), 1)
             self.assertFalse(any(c["usable"] or c["estimate"] for c in got))
+
+
+class Resp(io.BytesIO):
+    """A response with headers, as urllib gives (the Fake above has none)."""
+    def __init__(self, body: bytes, date: str, status: int = 200):
+        super().__init__(body)
+        self.headers, self.status = {"Date": date, "X-Ratelimit-Used": "3"}, status
+
+
+class KeepEveryByte(unittest.TestCase):
+    """notes/prompts/tradier.md "Keep every byte" (owner, 6 Dec 2026): every response saved, byte for byte."""
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_every_response_is_saved_byte_for_byte_without_the_key(self):
+        from gexsys.providers import tradier_raw
+        f = Fake()
+        date_hdr = "Mon, 07 Dec 2026 16:00:00 GMT"
+        opener = lambda req, timeout=None: Resp(f(req).read(), date_hdr)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tradier_raw.RawStore(Path(tmp))
+            p = tradier.TradierProvider(token="test-token-not-real", opener=opener, clock=NOW.timestamp,
+                                        limiter=SimpleNamespace(wait=lambda: None), raw=store)
+            p.fetch_snapshot("NDX", 45, True)
+            files = sorted(Path(tmp).rglob("*.gz"))
+            self.assertEqual(len(files), len(f.urls))                       # one file per response
+            self.assertTrue(all(fl.parent.parent.name == "NDX" for fl in files))
+            for fl in files:
+                head, body = tradier_raw.read(fl)
+                self.assertNotIn("test-token-not-real", json.dumps(head))
+                self.assertEqual((head["status"], head["date"]), (200, date_hdr))
+                self.assertEqual(head["ratelimit"], {"X-Ratelimit-Used": "3"})
+                if body is not None:
+                    json.loads(body)                                       # the body exactly as sent
+            self.assertNotIn(b"test-token-not-real", b"".join(fl.read_bytes() for fl in files))
+            self.assertEqual(store.failed, 0)
+
+    def test_an_identical_response_is_a_reference_not_a_copy(self):
+        from gexsys.providers import tradier_raw
+        with tempfile.TemporaryDirectory() as tmp:
+            st = tradier_raw.RawStore(Path(tmp))
+            a = st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 200, {}, b'{"x":1}', now=NOW)
+            b = st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 200, {}, b'{"x":1}', now=NOW + timedelta(seconds=60))
+            c = st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 200, {}, b'{"x":2}', now=NOW + timedelta(seconds=120))
+            self.assertEqual(tradier_raw.read(a)[1], b'{"x":1}')
+            hb, bb = tradier_raw.read(b)
+            self.assertEqual((hb["same_as"], bb), (a.name, None))
+            self.assertEqual(tradier_raw.read(c)[1], b'{"x":2}')
+
+    def test_a_refused_response_is_saved_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from gexsys.providers import tradier_raw
+            p = tradier.TradierProvider(token="test-token-not-real", opener=Fake(fail=(400, "Quota Violation")),
+                                        clock=NOW.timestamp, limiter=SimpleNamespace(wait=lambda: None),
+                                        raw=tradier_raw.RawStore(Path(tmp)))
+            with self.assertRaises(RateLimitError):
+                p.fetch_snapshot("NDX", 45, True)
+            (fl,) = Path(tmp).rglob("*.gz")
+            head, body = tradier_raw.read(fl)
+            self.assertEqual((head["status"], body), (400, b"Quota Violation"))
+
+    def test_a_corrupt_file_is_caught_on_read(self):
+        import gzip
+        from gexsys.providers import tradier_raw
+        with tempfile.TemporaryDirectory() as tmp:
+            fl = tradier_raw.RawStore(Path(tmp)).save("SPX", "/markets/quotes", {}, 200, {}, b'{"x":1}', now=NOW)
+            head, _, body = gzip.decompress(fl.read_bytes()).partition(b"\n")
+            fl.write_bytes(gzip.compress(head + b"\n" + b'{"x":9}'))
+            with self.assertRaises(ValueError):
+                tradier_raw.read(fl)
+
+    def test_a_save_that_fails_never_breaks_the_fetch(self):
+        from gexsys.providers import tradier_raw
+        st = tradier_raw.RawStore(Path("Z:/no/such/drive/really"))
+        with mock.patch("gexsys.atomic.write_bytes", side_effect=OSError("disk full")):
+            self.assertIsNone(st.save("SPX", "/markets/quotes", {}, 200, {}, b"{}", now=NOW))
+        self.assertEqual((st.failed, st.saved), (1, 0))
+
+    def test_quote_age_uses_the_servers_clock(self):
+        """V3: a PC clock 10 minutes fast must not make live quotes look stale."""
+        f = Fake(age_s=5)
+        srv = "Mon, 07 Dec 2026 16:00:00 GMT"                               # NOW, the time the quotes were served
+        opener = lambda req, timeout=None: Resp(f(req).read(), srv)
+        pc_fast = (NOW + timedelta(minutes=10)).timestamp
+        p = tradier.TradierProvider(token="test-token-not-real", opener=opener, clock=pc_fast,
+                                    limiter=SimpleNamespace(wait=lambda: None))
+        s = p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(s.spot_quality, Quality.REALTIME)
+        self.assertAlmostEqual(p.clock_offset_s, -600.0)
+
+
+class OneRateBudget(unittest.TestCase):
+    def test_every_provider_shares_one_limiter_under_the_keys_limit(self):
+        a, b = tradier.TradierProvider(token="x"), tradier.TradierProvider(token="y")
+        self.assertIs(a.limiter, b.limiter)
+        from gexsys.providers.base import RateLimiter
+        t, sent = [0.0], []
+        lim = RateLimiter(tradier.RATE_PER_MIN, clock=lambda: t[0], sleep=lambda d: t.__setitem__(0, t[0] + d), burst=5)
+        for _ in range(400):
+            lim.wait()
+            sent.append(t[0])
+        worst = max(sum(1 for x in sent if s <= x < s + 60) for s in sent)
+        self.assertLessEqual(worst, 95)                                     # 90 a minute + the burst, under 120
