@@ -305,12 +305,14 @@ class TradierProvider:
     def _checks(self, sym: str, spot: float, spot_t, contracts: list, now: datetime) -> list:
         today = now.astimezone(marketcal.NY).date()
         exps = [c.expiration.astimezone(marketcal.NY).date() for c in contracts]
-        prev = self._sessions(sym, today, len(contracts), len(set(exps)))
+        prev = self._sessions(sym, today, len(contracts), len(set(exps)),
+                              record=marketcal.session_state(now) == "RTH")
         out = [self._v1_check(sym, contracts, now),
                datachecks.v2_complete(len(contracts), exps, prev, today, now),
                datachecks.v3_quote_age(self._age, self.clock_offset_s, now)]
         y = None
-        if self.yahoo is not None:
+        rth = marketcal.session_state(now) == "RTH"
+        if self.yahoo is not None and rth:          # V4 runs in the session only: no Yahoo request outside it
             try:
                 y = self.yahoo(sym)
             except Exception:              # noqa: BLE001 - V4 then says "no Yahoo price"
@@ -318,7 +320,8 @@ class TradierProvider:
         day, gaps = self._v4.get(sym, (today, []))
         gaps = gaps if day == today else []
         v4 = datachecks.v4_spot(spot, spot_t, y[0] if y else None, y[1] if y else None, gaps, now)
-        if y and y[0] and marketcal.session_state(now) == "RTH":
+        timed = y and y[0] and spot_t is not None and y[1] is not None             and abs((spot_t - y[1]).total_seconds()) <= datachecks.V4_SAME_TIME_S
+        if rth and timed:                            # the session median is of time-matched gaps only
             self._v4[sym] = (today, gaps + [abs(spot / y[0] - 1)])
         out.append(v4)
         self.checks[sym] = out
@@ -336,6 +339,8 @@ class TradierProvider:
         from .occ import parse_series
         try:
             occ_at = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc)
+            if datachecks._oi_day(occ_at) != datachecks._oi_day(now):     # not comparable: no need to read the file
+                return datachecks.v1_open_interest({}, {}, now, occ_at)
             occ_oi = {}
             for prod, ed, k, c_oi, p_oi in parse_series(f.read_text(encoding="utf-8")):
                 occ_oi[(prod, ed, k, "C")] = c_oi
@@ -350,7 +355,7 @@ class TradierProvider:
             self._v1[sym] = (today, r)
         return r
 
-    def _sessions(self, sym: str, today, contracts: int, expiries: int) -> Optional[dict]:
+    def _sessions(self, sym: str, today, contracts: int, expiries: int, record: bool = True) -> Optional[dict]:
         """The previous session's chain size for V2, and today's recorded (raw folder: sessions.json)."""
         if self.raw is None:
             return None
@@ -361,7 +366,7 @@ class TradierProvider:
             seen = {}
         prev_days = sorted(d for d in seen if d < today.isoformat())
         prev = seen[prev_days[-1]] if prev_days else None
-        if marketcal.is_trading_day(today):
+        if record and marketcal.is_trading_day(today):   # in the session only: after the close today's expiry may go
             seen[today.isoformat()] = {"contracts": contracts, "expiries": expiries}
             try:
                 atomic.write_text(f, json.dumps(seen, sort_keys=True))

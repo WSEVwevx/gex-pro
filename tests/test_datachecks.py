@@ -118,3 +118,23 @@ class InTheProvider(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFixes(unittest.TestCase):
+    """/code-review 6 Dec: V4's session median uses time-matched gaps only; no Yahoo request outside the session."""
+    def _p(self, yahoo):
+        from gexsys.providers import tradier
+        return tradier.TradierProvider(token="x", limiter=SimpleNamespace(wait=lambda: None), yahoo=yahoo)
+
+    def test_untimed_gaps_never_build_a_failing_median(self):
+        p = self._p(lambda s: (25900.0, MON_1100 - timedelta(minutes=15)))      # a delayed Yahoo
+        for _ in range(12):
+            v4 = p._checks("SPX", 26000.0, MON_1100, [], MON_1100)[3]
+        self.assertEqual(v4["status"], D.NC)
+        self.assertNotIn("SPX", p._v4)
+
+    def test_no_yahoo_request_outside_the_session(self):
+        calls = []
+        p = self._p(lambda s: calls.append(s))
+        p._checks("SPX", 26000.0, SUN, [], SUN)
+        self.assertEqual(calls, [])
