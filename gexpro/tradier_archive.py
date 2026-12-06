@@ -1,7 +1,7 @@
 """The permanent Tradier archive (notes/prompts/tradier.md "Keep every byte" and step 1b; the owner, 6 Dec 2026:
 "make sure this data never gets deleted ... either within my computer or within the cloud through GitHub").
 
-Each night (after NIGHT ET, or any time on a non-trading day) the app itself, never a scheduled task, takes every
+Outside the quiet hours (08:30 ET to the close + 15 min on a trading day) the app itself, never a scheduled task, takes every
 complete ET day of %LOCALAPPDATA%/gexsys/tradier_raw/{NDX|SPX}/{YYYYMMDD}/ that is not yet verified and:
   pack     {SYM}-{YYYYMMDD}-verbatim.tar     every saved response, byte for byte (plus checks.jsonl)
            {SYM}-{YYYYMMDD}-compact.jsonl.xz each response's header and the fields the app reads (layer 2); kept on
@@ -32,7 +32,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from datetime import datetime, time as dtime, timezone
+from datetime import datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -42,8 +42,7 @@ from gexsys.providers import tradier, tradier_raw
 log = logging.getLogger("gexpro.tradier_archive")
 
 REPO = "WSEVwevx/gex-pro-data"
-NIGHT = dtime(18, 0)                 # ET: uploads run from here to 08:00, or all day on a non-trading day
-MORNING = dtime(8, 0)
+QUIET_FROM = dtime(8, 30)            # ET: no uploads and no tape from here to the close + 15 min on a trading day
 FLOOR_GB = 50.0                # V21: under this, Data health turns red; nothing is ever deleted for space
 EVERY_S = 1800
 PART_BYTES = 1_500_000_000      # a verbatim tar is split before this: GitHub refuses assets of 2 GiB and more
@@ -52,6 +51,17 @@ OPTION_KEYS = ("symbol", "root_symbol", "option_type", "strike", "expiration_dat
                "open", "high", "low", "close", "prevclose", "greeks")
 QUOTE_KEYS = ("symbol", "last", "bid", "ask", "bidsize", "asksize", "bid_date", "ask_date", "trade_date", "prevclose",
               "open", "high", "low", "close", "volume", "type")
+
+
+def quiet_hours(now: datetime) -> bool:
+    """True from 08:30 ET to the close + 15 min on a trading day: the live map has the PC and the rate budget.
+    Was 18:00-08:00 ET for uploads until 6 Dec: the app stops itself after the close when no window is open, so a
+    PC started after 08:00 and closed at night would never have uploaded on a weekday."""
+    et = now.astimezone(marketcal.NY)
+    d = et.date()
+    if not marketcal.is_trading_day(d):
+        return False
+    return datetime.combine(d, QUIET_FROM, marketcal.NY) <= et < marketcal.rth_close_dt(d) + timedelta(minutes=15)
 
 
 def root(configs=None) -> Path:
@@ -258,8 +268,17 @@ class TradierArchive:
         atomic.write_text(self.state_path, json.dumps(self.state, indent=1, sort_keys=True))
 
     def due(self, now: datetime) -> bool:
-        et = now.astimezone(marketcal.NY)
-        return not marketcal.is_trading_day(et.date()) or et.time() >= NIGHT or et.time() < MORNING
+        return not quiet_hours(now)
+
+    def busy(self) -> bool:
+        """Keeps the app up (gexpro/server.py watch_idle) while an upload runs or a complete day waits for one and
+        the last try did not fail: with no window open the app would otherwise stop after the close."""
+        if self._lock.locked():
+            return True
+        if not self.started or self.state.get("error"):
+            return False
+        now = datetime.now(timezone.utc)
+        return self.due(now) and bool(self.pending(now))
 
     def pending(self, now: datetime) -> list[tuple[str, str, Path]]:
         """(sym, YYYYMMDD, folder) of every complete ET day not yet verified, oldest first."""

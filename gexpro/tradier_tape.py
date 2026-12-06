@@ -16,11 +16,12 @@ import json
 import logging
 import threading
 import time
-from datetime import date, datetime, time as dtime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
+from gexpro.tradier_archive import quiet_hours
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.base import AuthError, ProviderError, RateLimiter, RateLimitError
 
@@ -28,7 +29,6 @@ log = logging.getLogger("gexpro.tradier_tape")
 
 TAPE_DAYS = 5                     # Tradier serves ticks for 5 trading days (checked 6 Dec 2026)
 READY_AFTER = timedelta(minutes=30)   # index options quote until 16:15: a day's tape is fetched from close + 30 min
-QUIET_FROM = dtime(8, 30)         # ET: no backfill from here to the close + 15 min on a trading day
 SAVE_EVERY = 200                  # calls between state saves
 TRIES = 3                         # a contract that fails this often is recorded as failed
 IN_A_ROW = 5                      # this many failures in a row end the run (the network, not one contract)
@@ -114,14 +114,20 @@ class TradierTape:
         atomic.write_text(self.state_path, json.dumps(self.state, separators=(",", ":"), sort_keys=True))
 
     # ------------------------------------------------------------------------------------------- when
-    @staticmethod
-    def quiet(now: datetime) -> bool:
-        """True from 08:30 ET to the close + 15 min on a trading day: the live map has the whole rate budget."""
-        et = now.astimezone(marketcal.NY)
-        d = et.date()
-        if not marketcal.is_trading_day(d):
+    quiet = staticmethod(quiet_hours)     # 08:30 ET to the close + 15 min on a trading day: no tape
+
+    def busy(self) -> bool:
+        """Keeps the app up (gexpro/server.py watch_idle) while the tape runs or a day in Tradier's window is still
+        unfinished and the last run did not fail."""
+        if self._lock.locked():
+            return True
+        if not self.started or self.state.get("error"):
             return False
-        return datetime.combine(d, QUIET_FROM, marketcal.NY) <= et < marketcal.rth_close_dt(d) + timedelta(minutes=15)
+        now = datetime.now(timezone.utc)
+        if self.quiet(now):
+            return False
+        final = ("done", "missed", "no chain")
+        return any(self.state["days"].get(d.isoformat(), {}).get("status") not in final for d in self.window(now))
 
     @staticmethod
     def window(now: datetime) -> list[date]:
