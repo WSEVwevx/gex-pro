@@ -12,6 +12,11 @@ starts standby, so the screen stays on through the window. The request
 belongs to the thread that made it, so one thread holds it for the life of the service and clears it outside the
 window; Windows drops it when the process ends. It cannot wake a PC that is already asleep, and closing the lid or
 choosing Sleep still sleeps: the morning catch-up (gexpro/catchup.py) then rebuilds the plan from GitHub's save.
+
+Since 6 Dec 2026 (the owner: "You can keep my computer on as long as you want") it is also on through the night
+before a session, the same hold as the app's idle stop (gexpro/server.py stay_up: the next open within 20 hours,
+so weeknights and Sunday evening, never Friday night or Saturday): the night jobs (Tradier archive and tape) finish
+and the app is running at 05:00 ET. The screen stays on with it (Modern Standby, above).
 """
 from __future__ import annotations
 
@@ -39,10 +44,19 @@ def window(d) -> Optional[tuple[datetime, datetime]]:
     return marketcal.rth_open_dt(d) - rawsave.WINDOW, marketcal.rth_close_dt(d) + AFTER
 
 
-def wanted(now: Optional[datetime] = None) -> bool:
-    now = now or datetime.now(timezone.utc)
+def in_session(now: datetime) -> bool:
+    """The trading day's own window: the morning save to 30 minutes after the close."""
     w = window(now.astimezone(marketcal.NY).date())
     return w is not None and w[0] <= now <= w[1]
+
+
+def wanted(now: Optional[datetime] = None) -> bool:
+    """The session window, or the night before a session (gexpro/server.py stay_up)."""
+    now = now or datetime.now(timezone.utc)
+    if in_session(now):
+        return True
+    from .server import stay_up          # lazy: server imports nothing from here, but keep the import graph flat
+    return stay_up(now)
 
 
 def _windows_set(on: bool) -> bool:
@@ -78,7 +92,8 @@ class KeepAwake:
             self.on, self.since = False, self.clock()
             return
         self.on, self.since, self.error = want, self.clock(), None
-        log.warning("keeping the PC awake until 30 min after the close" if want
+        log.warning(("keeping the PC awake until 30 min after the close" if in_session(self.clock())
+                     else "keeping the PC awake through the night before the session") if want
                     else "outside the session window: the PC may sleep again")   # WARNING: visible in the log
 
     def status(self) -> dict:
