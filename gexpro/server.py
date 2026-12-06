@@ -82,6 +82,28 @@ def in_session_hold(now: Optional[datetime] = None) -> bool:
     return o - timedelta(seconds=HOLD_BEFORE) <= now <= c + timedelta(seconds=HOLD_AFTER)
 
 
+OVERNIGHT_S = 20 * 3600   # stay up when the next session opens within this: weeknights, Sunday evening, an early close
+
+
+def next_open(now: datetime) -> datetime:
+    """The next regular-session open after `now` (marketcal: holidays, DST)."""
+    from gexsys import marketcal
+    d = now.astimezone(marketcal.NY).date()
+    for _ in range(15):
+        if marketcal.is_trading_day(d) and marketcal.rth_open_dt(d) > now:
+            return marketcal.rth_open_dt(d)
+        d += timedelta(days=1)
+    raise ValueError("no trading day within 15 days")
+
+
+def stay_up(now: Optional[datetime] = None) -> bool:
+    """The idle stop's hold: the session window (in_session_hold) or the next open within OVERNIGHT_S. Found 6 Dec:
+    the app stopped itself each night once no window was open, and nothing started it again before the session (it
+    starts only at sign-in), so on 3 and 4 Dec the live map began at 13:15 and 15:56 ET. Weekends stay off."""
+    now = now or datetime.now(timezone.utc)
+    return in_session_hold(now) or (next_open(now) - now).total_seconds() <= OVERNIGHT_S
+
+
 def busy(components) -> bool:
     return any(c.busy() for c in components if hasattr(c, "busy"))
 
@@ -162,9 +184,9 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
 
 
 def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every: float = 5.0,
-               hold: Callable[[], bool] = in_session_hold) -> threading.Thread:
+               hold: Callable[[], bool] = stay_up) -> threading.Thread:
     """Stops the server once the last window has gone (no heartbeat for `after` s), nothing is mid-write, and the
-    market is not near its session (`hold`). The clock starts now, so a window that never opens also ends it."""
+    next session is not near (`hold`). The clock starts now, so a window that never opens also ends it."""
     beats.beat()
 
     def loop():
