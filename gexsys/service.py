@@ -68,10 +68,19 @@ AUTH_RETRY_S = 900
 RETIRED_LABELS = ("CBOE",)
 
 
+def primary(workers) -> list:
+    """The workers that show levels, send alerts and publish: every worker but the silent ones (the OCC + LSE worker
+    that runs beside Tradier, notes/prompts/tradier.md step 1). Pages, briefs, the paste and alerts read these."""
+    return [w for w in workers if not getattr(w, "silent", False)]
+
+
 class MarketWorker(threading.Thread):
-    def __init__(self, cfg: MarketConfig, gate: Optional[NotifyGate] = None):
+    def __init__(self, cfg: MarketConfig, gate: Optional[NotifyGate] = None, provider=None, silent: bool = False):
         self.cfg = cfg
-        self.provider = make_provider(cfg)
+        self.provider = provider if provider is not None else make_provider(cfg)
+        # silent: computes and saves its snapshots (its own folder) but never alerts, publishes or notifies; it keeps
+        # the OCC + LSE estimate, the live stream and the smile record alive while Tradier shows the levels
+        self.silent = silent
         self.label = getattr(self.provider, "label", cfg.provider.get("name", "?").upper())
         self.key = f"{cfg.market}-{self.label}"
         super().__init__(daemon=True, name=f"worker-{self.key}")
@@ -264,7 +273,7 @@ class MarketWorker(threading.Thread):
     def _step(self, now: Optional[datetime] = None) -> None:
         now = now or datetime.now(timezone.utc)
         try:
-            r = run_once(self.cfg, self.provider, self.store, self.alerts)
+            r = run_once(self.cfg, self.provider, self.store, None if self.silent else self.alerts)
             self._add_session(r, now)
             if time.time() - self._pruned_at > 6 * 3600:      # keep the local snapshot folder small
                 self._pruned_at = time.time()
@@ -272,7 +281,8 @@ class MarketWorker(threading.Thread):
             if self._accept(r):
                 self.last_success, self.last_error, self.failures = time.time(), None, 0
             interval = marketcal.refresh_interval(now, self.cfg.refresh)
-            self._maybe_publish(now)
+            if not self.silent:
+                self._maybe_publish(now)
         except AuthError as e:
             # refused (bad key, or a free source blocking us): back off 15 min, the same request, nothing changed;
             # an hour could miss a lifted block until well after the open
@@ -283,6 +293,9 @@ class MarketWorker(threading.Thread):
             self.failures += 1
             self.last_error = f"{type(e).__name__}: {e}"
             interval = min(900, 30 * 2 ** min(self.failures, 5))   # connection recovery backoff
+        if self.silent:
+            self.next_run = time.time() + interval
+            return
         self.alerts.stale_check(self.key, self.last_success)
         nxt = publish.next_slot(now, self.cfg.publish)
         if nxt is not None:     # wake up for the next publish time even if the cadence is slower

@@ -109,7 +109,8 @@ def from_dict(raw: dict) -> MarketConfig:
     return cfg.validate()
 
 
-def make_provider(cfg: MarketConfig):
+def make_provider(cfg: MarketConfig, tradier_on: bool = True):
+    """tradier_on=False: the OCC (+ LSE) provider alone, for the silent worker beside Tradier (component.start)."""
     p = dict(cfg.provider)
     name = p.pop("name")
     if name == "csv":
@@ -127,7 +128,7 @@ def make_provider(cfg: MarketConfig):
             stream = lse_stream.shared()
         occ = OccProvider(cache_dir=str(root.parent / "occ_cache"), lse=lse, stream=stream)
         from .providers import tradier
-        if tradier.enabled():                # the owner's Tradier chain, this PC only (GEX_TRADIER=1, a key, not GitHub)
+        if tradier_on and tradier.enabled():                # the owner's Tradier chain, this PC only (GEX_TRADIER=1, a key, not GitHub)
             from .providers.tradier_raw import RawStore      # every response kept for good (owner, 6 Dec 2026)
             return tradier.WithFallback(tradier.TradierProvider(raw=RawStore(root.parent / "tradier_raw")), occ)
         return occ

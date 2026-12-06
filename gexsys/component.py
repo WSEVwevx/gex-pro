@@ -33,7 +33,7 @@ from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
 from .indicator import info as indicator_info
 from .models import to_jsonable
-from .service import MarketWorker, NotifyGate
+from .service import MarketWorker, NotifyGate, primary
 
 log = logging.getLogger("gexsys.component")
 
@@ -131,6 +131,9 @@ class GexComponent:
                 if w.key in self.workers:
                     raise ValueError(f"duplicate worker {w.key} in configs")
                 self.workers[w.key] = w
+                shadow = self._beside_tradier(w)
+                if shadow is not None and shadow.key not in self.workers:
+                    self.workers[shadow.key] = shadow
         for w in self.workers.values():
             w.start()
         # the Heatmap's sources (futures candles, the hosted copy) are fetched when the page opens; keep their Data
@@ -138,19 +141,30 @@ class GexComponent:
         self._heat_stop = threading.Event()
         threading.Thread(target=self._keep_heat, name="heatmap-refresh", daemon=True).start()
 
+    @staticmethod
+    def _beside_tradier(w: MarketWorker) -> Optional[MarketWorker]:
+        """With Tradier on, the OCC provider runs only when Tradier fails, so the LSE live stream, the smile record and
+        the local OCC estimate would go silent. A second, silent worker keeps them alive in their own folder
+        ({M}-OCCLSE, or {M}-OCC without an LSE key). It makes no Tradier request (notes/prompts/tradier.md step 1)."""
+        from .config import make_provider
+        from .providers import tradier
+        if not isinstance(getattr(w.provider, "primary", None), tradier.TradierProvider):
+            return None
+        return MarketWorker(w.cfg, w.gate, provider=make_provider(w.cfg, tradier_on=False), silent=True)
+
     def _keep_heat(self) -> None:
         wait, checked, full_at = self.HEAT_FIRST_S, set(), 0.0
         while not self._heat_stop.wait(wait):
             # each market is checked seconds after its first levels, then all of them every 30 minutes
             full = bool(full_at) and time.time() - full_at >= self.HEAT_EVERY_S - 1
-            for w in list(self.workers.values()):
+            for w in primary(list(self.workers.values())):
                 if getattr(w, "result", None) and (full or w.key not in checked):
                     checked.add(w.key)
                     try:
                         self.heat.get(w, "5m")
                     except Exception:                     # noqa: BLE001 - the row shows the failure
                         log.exception("heatmap refresh %s failed", w.key)
-            done = checked >= {w.key for w in self.workers.values()}
+            done = checked >= {w.key for w in primary(self.workers.values())}
             if done and (full or not full_at):
                 full_at = time.time()
             wait = self.HEAT_EVERY_S if done else self.HEAT_FIRST_S
@@ -163,7 +177,7 @@ class GexComponent:
 
     # ---------------------------------------------------------------- website endpoints
     def routes(self) -> dict:
-        return {"/health": self._health, "/api/markets": self._markets, "/api/all": lambda q: (200, _all(self.workers.values())),
+        return {"/health": self._health, "/api/markets": self._markets, "/api/all": lambda q: (200, _all(primary(self.workers.values()))),
                 "/api/pine/all": self._pine_all, "/api/levels": self._levels, "/api/pine": self._pine,
                 "/api/indicator": lambda q: (200, indicator_info()), "/api/heatmap": self._heatmap,
                 "/api/bias-history": self._bias_history}
@@ -295,7 +309,7 @@ class GexComponent:
         if q.get("key"):
             return self.workers.get(q["key"][0].upper())
         m = (q.get("market") or [""])[0].upper()
-        return next((w for w in self.workers.values() if not m or w.cfg.market == m), None)
+        return next((w for w in primary(self.workers.values()) if not m or w.cfg.market == m), None)
 
     def _health(self, q):
         hs = [w.health() for w in self.workers.values()]
@@ -304,11 +318,11 @@ class GexComponent:
 
     def _markets(self, q):
         return 200, [{"key": k, "market": w.cfg.market, "source": w.cfg.source, "provider": w.label,
-                      "description": w.cfg.description} for k, w in self.workers.items()]
+                      "description": w.cfg.description} for k, w in self.workers.items() if not getattr(w, "silent", False)]
 
     def _pine_all(self, q):
         m = (q.get("market") or [""])[0].upper()
-        ws = [w for w in self.workers.values() if not m or w.cfg.market == m]
+        ws = [w for w in primary(self.workers.values()) if not m or w.cfg.market == m]
         if (q.get("which") or ["latest"])[0] == "published":
             return 200, combine([w.published["payload"] for w in ws if w.published])
         return 200, combine([w.result["pine"] for w in ws if w.result])

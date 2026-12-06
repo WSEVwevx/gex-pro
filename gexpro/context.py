@@ -71,7 +71,7 @@ def market_snapshot(w) -> dict | None:
 
 def snapshot(gex, feeds) -> dict:
     """gex: GexComponent (its workers), feeds: FeedsComponent."""
-    markets = [m for m in (market_snapshot(w) for w in gex.workers.values()) if m]
+    markets = [m for m in (market_snapshot(w) for w in gex.workers.values() if not getattr(w, "silent", False)) if m]
     try:
         events = feeds.calendar.get().get("events", [])
     except Exception:
