@@ -38,6 +38,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/normalize.py` | chain validation and normalisation |
 | `gexsys/pipeline.py` | one cycle: fetch → normalize → GEX → levels → mapping → payload → store → alerts |
 | `gexsys/pricing.py` | option prices, Greeks, the IV solver |
+| `gexsys/parity.py` | Tradier step 2 math (not wired into the engine yet): the V5 quote filter, forward and discount per (root, expiry) from put-call parity (V6, V7), Black-76 on each expiry's own forward, gamma with respect to spot |
 | `gexsys/providers/base.py` | provider interface, HTTP retries, rate limits |
 | `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF merge |
 | `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
