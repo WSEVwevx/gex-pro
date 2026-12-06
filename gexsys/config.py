@@ -109,7 +109,8 @@ def from_dict(raw: dict) -> MarketConfig:
     return cfg.validate()
 
 
-def make_provider(cfg: MarketConfig):
+def make_provider(cfg: MarketConfig, tradier_on: bool = True):
+    """tradier_on=False: the OCC (+ LSE) provider alone, for the silent worker beside Tradier (component.start)."""
     p = dict(cfg.provider)
     name = p.pop("name")
     if name == "csv":
@@ -125,7 +126,13 @@ def make_provider(cfg: MarketConfig):
         if lse is not None:                  # today's live smiles (gexsys/livevol.py): one stream per app, local only
             from .providers import lse_stream
             stream = lse_stream.shared()
-        return OccProvider(cache_dir=str(root.parent / "occ_cache"), lse=lse, stream=stream)
+        occ = OccProvider(cache_dir=str(root.parent / "occ_cache"), lse=lse, stream=stream)
+        from .providers import tradier
+        if tradier_on and tradier.enabled():                # the owner's Tradier chain, this PC only (GEX_TRADIER=1, a key, not GitHub)
+            from .providers.tradier_raw import RawStore      # every response kept for good (owner, 6 Dec 2026)
+            return tradier.WithFallback(tradier.TradierProvider(
+                raw=RawStore(root.parent / "tradier_raw"), yahoo=tradier.yahoo_price, occ_cache=root.parent / "occ_cache"), occ)
+        return occ
     from .providers.synthetic import SyntheticProvider
     return SyntheticProvider(**p)
 

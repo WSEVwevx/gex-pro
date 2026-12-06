@@ -71,7 +71,7 @@ def market_snapshot(w) -> dict | None:
 
 def snapshot(gex, feeds) -> dict:
     """gex: GexComponent (its workers), feeds: FeedsComponent."""
-    markets = [m for m in (market_snapshot(w) for w in gex.workers.values()) if m]
+    markets = [m for m in (market_snapshot(w) for w in gex.workers.values() if not getattr(w, "silent", False)) if m]
     try:
         events = feeds.calendar.get().get("events", [])
     except Exception:
@@ -145,6 +145,7 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
     chain="occ+vix": the OCC estimate's public series (trackrecord/occ_series.py OccPublicRecord): its snapshots, with
     the 09:30 paste (the owner, 4 Dec 2026), flagged on an early close. Otherwise estimates are never used."""
     from .occ_seed import early_close, in_series
+    LOCAL_ONLY = ("tradier",)        # the owner's Tradier chain is this PC's only: never in the public main record
     open_ = marketcal.rth_open_dt(d)
     out: dict = {}
     for w in gex.workers.values():
@@ -153,7 +154,7 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
             continue
         best = None
         take = (in_series if chain == "occ+vix" else (lambda s: s.get("chain") == chain)) if chain \
-            else (lambda s: not s.get("backup"))
+            else (lambda s: not s.get("backup") and s.get("chain") not in LOCAL_ONLY)
         for t, s in _before_open(w, d):
             if take(s) and (best is None or t > best[0]):
                 best = (t, s)

@@ -28,7 +28,6 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 import socket
 import ssl
 import struct
@@ -51,7 +50,6 @@ EARLY = timedelta(minutes=5)
 ALLOWANCE = 50 * 2 ** 30
 STOP_SHARE = 0.80
 DOWN_AFTER = timedelta(minutes=5)       # no tick this long in the session: the stream counts as down
-KEEP_DAYS = 10                          # saved minutes (below) kept this many days
 FATAL = ("QUOTA_EXCEEDED", "INVALID_KEY", "MISSING_KEY")
 WAIT_LONG = ("LIMIT_REACHED", "TOO_MANY_CONNECTIONS")
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -188,7 +186,6 @@ class LiveStream:
         self._thread: Optional[threading.Thread] = None
         self._month_bytes, self._month = 0, None
         self._saved_at: Optional[datetime] = None
-        self._pruned = None
 
     # ------------------------------------------------------------------ readers (any thread)
     def now(self) -> datetime:
@@ -437,8 +434,9 @@ class LiveStream:
 
     def save_minute(self, now: datetime) -> None:
         """The contracts that traded since the last save, gzipped, in %LOCALAPPDATA%/gexsys/lse/stream/<ET date>/:
-        about 10-15 MB a session (a full copy each minute would be ~230 MB). replay() rebuilds any minute; kept
-        KEEP_DAYS days. Local only: the folder is never in git (LSE data)."""
+        about 10-15 MB a session (a full copy each minute would be ~230 MB). replay() rebuilds any minute. Kept for
+        good: the owner, 6 Dec 2026, "make sure this data never gets deleted" (it used to go after 10 days). Local
+        only: the folder is never in git or on GitHub (LSE data)."""
         day = now.astimezone(marketcal.NY).date()
         with self._lock:
             changed = {s: {k: v for k, v in t.items() if k != "_rx"} for s, t in self._ticks.items()
@@ -451,12 +449,6 @@ class LiveStream:
                 # whole or absent: minutes are deltas, so a cut-off file would lose its trades for the recount
                 atomic.write_gzip_text(folder / f"{now.astimezone(marketcal.NY):%H%M%S}.json.gz",
                                        json.dumps({"saved_at": now.isoformat(), "ticks": changed}, separators=(",", ":")))
-            if self._pruned != day:
-                self._pruned = day
-                cut = f"{day - timedelta(days=KEEP_DAYS)}"
-                for old in (self.cache / "stream").glob("*"):
-                    if old.is_dir() and old.name < cut:
-                        shutil.rmtree(old, ignore_errors=True)
         except OSError as e:
             log.warning("lse stream: minute not saved (%s)", e)
 

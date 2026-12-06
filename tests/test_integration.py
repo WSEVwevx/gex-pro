@@ -415,3 +415,18 @@ class TestSnapshotPrune(unittest.TestCase):
             left = sorted(p.name for p in (Path(tmp) / "NQ-OCC").iterdir())
             self.assertEqual(len(left), 4)
             self.assertIn("notes", left)
+
+    def test_tradier_and_smile_folders_are_never_pruned(self):
+        """The owner, 6 Dec 2026: Tradier and OCC + LSE data must never be deleted (notes/prompts/tradier.md)."""
+        import tempfile
+        from datetime import datetime, timedelta, timezone
+        from pathlib import Path
+        from gexsys.storage import SnapshotStore
+        with tempfile.TemporaryDirectory() as tmp:
+            st = SnapshotStore(tmp)
+            now = datetime.now(timezone.utc)
+            for key in ("NQ-TRADIER", "ES-TRADIER", "NQ-OCCLSE", "es-occlse"):
+                for back in (0, 13, 400):
+                    (Path(tmp) / key / (now - timedelta(days=back)).strftime("%Y%m%d")).mkdir(parents=True)
+                self.assertEqual(st.prune(key, keep_days=12), 0)
+                self.assertEqual(len(list((Path(tmp) / key).iterdir())), 3)

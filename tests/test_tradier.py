@@ -1,0 +1,316 @@
+"""The owner's Tradier chain (owner, 5 Dec 2026: "Yes, local only"): read-only market data, this PC only, OCC when it
+fails, never in the main record or the archive. Synthetic responses only: no Tradier data or key in the repo."""
+import io
+import json
+import os
+import tempfile
+import unittest
+import urllib.error
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from gexpro import archive
+from gexpro.context import pre_open
+from gexsys.models import ChainSnapshot, OptionType, Quality, SourceKind
+from gexsys.providers import tradier
+from gexsys.providers.base import AuthError, ProviderError, ProviderUnavailable, RateLimitError
+
+NOW = datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc)          # Monday 11:00 ET, in the session
+MS = lambda t: int(t.timestamp() * 1000)
+EXP = "2026-12-07"
+
+
+def opt(sym, root, kind, k, bid, ask, oi=100, iv=0.2, age_s=5):
+    return {"symbol": f"{root}261207{kind[0].upper()}{int(k * 1000):08d}", "root_symbol": root, "option_type": kind,
+            "strike": k, "expiration_date": EXP, "contract_size": 100, "bid": bid, "ask": ask, "last": bid,
+            "volume": 1, "open_interest": oi, "bid_date": MS(NOW - timedelta(seconds=age_s)),
+            "trade_date": MS(NOW - timedelta(seconds=age_s)),
+            "greeks": {"delta": 0.5, "gamma": 0.001, "mid_iv": iv, "smv_vol": iv, "updated_at": "2026-12-07 15:15:00"}}
+
+
+class Fake:
+    """A urlopen stand-in: answers by path, records every URL and header it was asked for."""
+    def __init__(self, age_s=5, qqq=True, fail=None):
+        self.urls, self.headers, self.age_s, self.qqq, self.fail = [], [], age_s, qqq, fail
+
+    def __call__(self, req, timeout=None):
+        url = req.full_url
+        self.urls.append(url)
+        self.headers.append(dict(req.header_items()))
+        if self.fail:
+            code, body = self.fail
+            raise urllib.error.HTTPError(url, code, "x", {}, io.BytesIO(body.encode()))
+        if "/markets/quotes" in url:
+            q = [{"symbol": "NDX", "last": 26000.0, "prevclose": 25900.0, "trade_date": 0},
+                 {"symbol": "QQQ", "last": 640.0, "prevclose": 637.0, "trade_date": MS(NOW)}]
+            body = {"quotes": {"quote": q if self.qqq else q[:1]}}
+        elif "/expirations" in url:
+            body = {"expirations": {"date": [EXP, "2027-06-18"]}}          # the second is past max_dte
+        else:
+            sym = "QQQ" if "symbol=QQQ" in url else "NDX"
+            if sym == "QQQ":
+                rows = [opt("QQQ", "QQQ", "call", 640.0, 5.0, 5.2, age_s=self.age_s)]
+            else:
+                rows = [opt("NDX", "NDXP", "call", 26000.0, 150.0, 152.0, age_s=self.age_s),
+                        opt("NDX", "NDXP", "put", 26000.0, 0.0, 3.0, iv=0.31, age_s=self.age_s),   # one-sided
+                        opt("NDX", "NDXX", "call", 26000.0, 1.0, 2.0)]                            # not a standard root
+            body = {"options": {"option": rows}}
+        return io.BytesIO(json.dumps(body).encode())
+
+
+def provider(fake):
+    lim = SimpleNamespace(wait=lambda: None)
+    return tradier.TradierProvider(token="test-token-not-real", opener=fake, clock=NOW.timestamp, limiter=lim)
+
+
+CLEAN = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "GEX_NO_LSE", "GEX_TRADIER", "TRADIER_KEY")}
+
+
+class Snapshot(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_a_full_chain_with_iv_left_to_the_engine_where_there_is_a_quote(self):
+        f = Fake()
+        s = provider(f).fetch_snapshot("NDX", 45, True)
+        self.assertEqual((s.source, s.spot, s.prev_close), ("tradier", 26000.0, 25900.0))
+        own = [c for c in s.contracts if c.root == "NDXP"]
+        self.assertEqual(len(own), 2)                                         # NDXX dropped: not a standard series
+        call = next(c for c in own if c.option_type == OptionType.CALL)
+        put = next(c for c in own if c.option_type == OptionType.PUT)
+        self.assertIsNone(call.iv)                                            # two-sided: solved from the live mid
+        self.assertAlmostEqual(put.iv, 0.31)                                  # one-sided: ORATS' hourly IV
+        self.assertTrue(all(c.gamma is None for c in s.contracts))            # vendor gamma never used
+        self.assertEqual(call.oi_quality, Quality.EOD)
+        self.assertEqual(s.spot_quality, Quality.REALTIME)                    # quotes 5 s old in the session
+        self.assertTrue(any("QQQ options in NDX terms" in w for w in s.warnings))
+        self.assertTrue(any(c.symbol.endswith("@NDX") for c in s.contracts))  # QQQ merged as the OCC chain does
+        self.assertFalse(any("2027-06-18" in u for u in f.urls))             # past max_dte: not fetched
+
+    def test_old_quotes_are_not_called_real_time(self):
+        s = provider(Fake(age_s=900)).fetch_snapshot("NDX", 45, True)
+        self.assertEqual(s.spot_quality, Quality.DELAYED)
+        self.assertTrue(any("not shown to be real-time" in w for w in s.warnings))
+
+    def test_quote_age_is_the_near_the_money_median(self):
+        c = lambda k: SimpleNamespace(strike=k)
+        rows = [(c(100.0), NOW - timedelta(seconds=10)), (c(101.0), NOW - timedelta(seconds=30)),
+                (c(150.0), NOW - timedelta(seconds=999))]                     # far from the money: ignored
+        self.assertEqual(tradier.TradierProvider.quote_age(rows, 100.0, NOW), 20.0)
+
+    def test_no_etf_price_means_index_options_only(self):
+        s = provider(Fake(qqq=False)).fetch_snapshot("NDX", 45, True)
+        self.assertFalse(any(c.symbol.endswith("@NDX") for c in s.contracts))
+        self.assertTrue(any("QQQ options not used" in w for w in s.warnings))
+
+
+class Safety(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_only_market_data_endpoints_are_ever_called(self):
+        f = Fake()
+        p = provider(f)
+        p.fetch_snapshot("NDX", 45, True)
+        self.assertTrue(f.urls and all(u.startswith("https://api.tradier.com/v1/markets/") for u in f.urls))
+        for path in ("/accounts/1/orders", "/user/profile", "/watchlists"):
+            with self.assertRaises(ProviderError):
+                p._get(path)
+
+    def test_the_key_goes_in_a_header_never_the_url_or_an_error(self):
+        f = Fake(fail=(401, "Invalid Access Token"))
+        with self.assertRaises(AuthError) as e:
+            provider(f).fetch_snapshot("NDX", 45, True)
+        self.assertNotIn("test-token-not-real", str(e.exception))
+        self.assertFalse(any("test-token-not-real" in u for u in f.urls))
+        self.assertEqual(f.headers[0].get("Authorization"), "Bearer test-token-not-real")
+
+    def test_quota_violation_is_a_rate_limit(self):
+        with self.assertRaises(RateLimitError):
+            provider(Fake(fail=(400, "Quota Violation"))).fetch_snapshot("NDX", 45, True)
+        with self.assertRaises(ProviderUnavailable):
+            provider(Fake(fail=(500, "oops"))).fetch_snapshot("NDX", 45, True)
+
+    def test_never_on_github_or_in_the_hosted_build(self):
+        for var in ("GITHUB_ACTIONS", "GEX_NO_LSE"):
+            with mock.patch.dict(os.environ, {var: "1", "GEX_TRADIER": "1", "TRADIER_KEY": "x"}):
+                self.assertIsNotNone(tradier.why_not_here())
+                self.assertFalse(tradier.enabled())
+                f = Fake()
+                with self.assertRaises(AuthError):
+                    provider(f).fetch_snapshot("NDX", 45, True)
+                self.assertEqual(f.urls, [])                                  # refused before any request
+
+    def test_off_unless_switched_on_with_a_key(self):
+        with mock.patch.object(tradier, "read_key", return_value="x"):
+            self.assertFalse(tradier.enabled())
+            with mock.patch.dict(os.environ, {"GEX_TRADIER": "1"}):
+                self.assertTrue(tradier.enabled())
+        with mock.patch.dict(os.environ, {"GEX_TRADIER": "1"}), mock.patch.object(tradier, "read_key", return_value=None):
+            self.assertFalse(tradier.enabled())
+
+
+class Fallback(unittest.TestCase):
+    def test_the_occ_estimate_when_tradier_fails(self):
+        occ_snap = ChainSnapshot(underlying="NDX", source_kind=SourceKind.INDEX, spot=1.0, spot_time=None,
+                                 spot_quality=Quality.DELAYED, contracts=[], source="occ+vix")
+        bad = SimpleNamespace(fetch_snapshot=mock.Mock(side_effect=AuthError("no key")))
+        occ = SimpleNamespace(fetch_snapshot=mock.Mock(return_value=occ_snap), label="OCC", vol_date="d")
+        w = tradier.WithFallback(bad, occ)
+        s = w.fetch_snapshot("NDX", 45, True)
+        self.assertEqual((s.source, w.last_label, w.label), ("occ+vix", "OCC", "TRADIER"))
+        self.assertIn("Tradier unavailable", s.warnings[0])
+        self.assertEqual(w.vol_date, "d")                                     # other attributes from the OCC provider
+
+    def test_tradier_when_it_works(self):
+        good_snap = SimpleNamespace(source="tradier", warnings=[])
+        good = SimpleNamespace(fetch_snapshot=mock.Mock(return_value=good_snap))
+        occ = SimpleNamespace(fetch_snapshot=mock.Mock(), label="OCC")
+        w = tradier.WithFallback(good, occ)
+        self.assertIs(w.fetch_snapshot("NDX", 45, True), good_snap)
+        self.assertEqual(w.last_label, "TRADIER")
+        occ.fetch_snapshot.assert_not_called()
+
+
+def summary(asof, chain=None, backup=None):
+    return {"asof": asof, "status": "OK", "backup": backup, "chain": chain, "ref_price": 26000.0, "underlying": "NDX",
+            "regime": "POSITIVE", "net": 1e9, "zero_gamma": {"price": 25800.0}, "call_wall": {"price": 26500.0},
+            "put_wall": {"price": 25500.0}, "abs_gamma": {"price": 26000.0},
+            "extras": {"expected_move": {"daily_points": 300.0, "daily_iv": 0.2}}}
+
+
+class StaysLocal(unittest.TestCase):
+    def test_the_main_record_never_takes_a_tradier_plan(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("gexpro.context.bias.compute", return_value={"bias": "Bullish", "confidence": "low"}):
+            day = Path(tmp) / "NQ-TRADIER" / "20261207"
+            day.mkdir(parents=True)
+            (day / "130000_000000.json").write_text(json.dumps(summary("2026-12-07T13:00:00+00:00", "tradier")))
+            w = SimpleNamespace(cfg=SimpleNamespace(market="NQ"), store=SimpleNamespace(root=Path(tmp)), key="NQ-TRADIER")
+            self.assertEqual(pre_open(SimpleNamespace(workers={"NQ-TRADIER": w}), date(2026, 12, 7)), {"NQ": None})
+
+    def test_the_archive_never_lists_a_tradier_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "NQ-TRADIER" / "20261207"
+            day.mkdir(parents=True)
+            (day / "200000_000000.json").write_text(json.dumps(summary("2026-12-07T20:00:00+00:00", "tradier")))
+            got = archive.candidates(Path(tmp) / "NQ-TRADIER", date(2026, 12, 7))
+            self.assertEqual(len(got), 1)
+            self.assertFalse(any(c["usable"] or c["estimate"] for c in got))
+
+
+class Resp(io.BytesIO):
+    """A response with headers, as urllib gives (the Fake above has none)."""
+    def __init__(self, body: bytes, date: str, status: int = 200):
+        super().__init__(body)
+        self.headers, self.status = {"Date": date, "X-Ratelimit-Used": "3"}, status
+
+
+class KeepEveryByte(unittest.TestCase):
+    """notes/prompts/tradier.md "Keep every byte" (owner, 6 Dec 2026): every response saved, byte for byte."""
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_every_response_is_saved_byte_for_byte_without_the_key(self):
+        from gexsys.providers import tradier_raw
+        f = Fake()
+        date_hdr = "Mon, 07 Dec 2026 16:00:00 GMT"
+        opener = lambda req, timeout=None: Resp(f(req).read(), date_hdr)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = tradier_raw.RawStore(Path(tmp))
+            p = tradier.TradierProvider(token="test-token-not-real", opener=opener, clock=NOW.timestamp,
+                                        limiter=SimpleNamespace(wait=lambda: None), raw=store)
+            p.fetch_snapshot("NDX", 45, True)
+            files = sorted(Path(tmp).rglob("*.gz"))
+            self.assertEqual(len(files), len(f.urls))                       # one file per response
+            self.assertTrue(all(fl.parent.parent.name == "NDX" for fl in files))
+            for fl in files:
+                head, body = tradier_raw.read(fl)
+                self.assertNotIn("test-token-not-real", json.dumps(head))
+                self.assertEqual((head["status"], head["date"]), (200, date_hdr))
+                self.assertEqual(head["ratelimit"], {"X-Ratelimit-Used": "3"})
+                if body is not None:
+                    json.loads(body)                                       # the body exactly as sent
+            self.assertNotIn(b"test-token-not-real", b"".join(fl.read_bytes() for fl in files))
+            self.assertEqual(store.failed, 0)
+
+    def test_an_identical_response_is_a_reference_not_a_copy(self):
+        from gexsys.providers import tradier_raw
+        with tempfile.TemporaryDirectory() as tmp:
+            st = tradier_raw.RawStore(Path(tmp))
+            a = st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 200, {}, b'{"x":1}', now=NOW)
+            b = st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 200, {}, b'{"x":1}', now=NOW + timedelta(seconds=60))
+            c = st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 200, {}, b'{"x":2}', now=NOW + timedelta(seconds=120))
+            self.assertEqual(tradier_raw.read(a)[1], b'{"x":1}')
+            hb, bb = tradier_raw.read(b)
+            self.assertEqual((hb["same_as"], bb), (a.name, None))
+            self.assertEqual(tradier_raw.read(c)[1], b'{"x":2}')
+
+    def test_a_refused_response_is_saved_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from gexsys.providers import tradier_raw
+            p = tradier.TradierProvider(token="test-token-not-real", opener=Fake(fail=(400, "Quota Violation")),
+                                        clock=NOW.timestamp, limiter=SimpleNamespace(wait=lambda: None),
+                                        raw=tradier_raw.RawStore(Path(tmp)))
+            with self.assertRaises(RateLimitError):
+                p.fetch_snapshot("NDX", 45, True)
+            (fl,) = Path(tmp).rglob("*.gz")
+            head, body = tradier_raw.read(fl)
+            self.assertEqual((head["status"], body), (400, b"Quota Violation"))
+
+    def test_a_corrupt_file_is_caught_on_read(self):
+        import gzip
+        from gexsys.providers import tradier_raw
+        with tempfile.TemporaryDirectory() as tmp:
+            fl = tradier_raw.RawStore(Path(tmp)).save("SPX", "/markets/quotes", {}, 200, {}, b'{"x":1}', now=NOW)
+            head, _, body = gzip.decompress(fl.read_bytes()).partition(b"\n")
+            fl.write_bytes(gzip.compress(head + b"\n" + b'{"x":9}'))
+            with self.assertRaises(ValueError):
+                tradier_raw.read(fl)
+
+    def test_a_save_that_fails_never_breaks_the_fetch(self):
+        from gexsys.providers import tradier_raw
+        st = tradier_raw.RawStore(Path("Z:/no/such/drive/really"))
+        with mock.patch("gexsys.atomic.write_bytes", side_effect=OSError("disk full")):
+            self.assertIsNone(st.save("SPX", "/markets/quotes", {}, 200, {}, b"{}", now=NOW))
+        self.assertEqual((st.failed, st.saved), (1, 0))
+
+    def test_quote_age_uses_the_servers_clock(self):
+        """V3: a PC clock 10 minutes fast must not make live quotes look stale."""
+        f = Fake(age_s=5)
+        srv = "Mon, 07 Dec 2026 16:00:00 GMT"                               # NOW, the time the quotes were served
+        opener = lambda req, timeout=None: Resp(f(req).read(), srv)
+        pc_fast = (NOW + timedelta(minutes=10)).timestamp
+        p = tradier.TradierProvider(token="test-token-not-real", opener=opener, clock=pc_fast,
+                                    limiter=SimpleNamespace(wait=lambda: None))
+        s = p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(s.spot_quality, Quality.REALTIME)
+        self.assertAlmostEqual(p.clock_offset_s, -600.0)
+
+
+class OneRateBudget(unittest.TestCase):
+    def test_every_provider_shares_one_limiter_under_the_keys_limit(self):
+        a, b = tradier.TradierProvider(token="x"), tradier.TradierProvider(token="y")
+        self.assertIs(a.limiter, b.limiter)
+        from gexsys.providers.base import RateLimiter
+        t, sent = [0.0], []
+        lim = RateLimiter(tradier.RATE_PER_MIN, clock=lambda: t[0], sleep=lambda d: t.__setitem__(0, t[0] + d), burst=5)
+        for _ in range(400):
+            lim.wait()
+            sent.append(t[0])
+        worst = max(sum(1 for x in sent if s <= x < s + 60) for s in sent)
+        self.assertLessEqual(worst, 95)                                     # 90 a minute + the burst, under 120

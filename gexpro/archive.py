@@ -84,7 +84,8 @@ def candidates(folder: Path, d: date) -> list[dict]:
             if lo <= t <= hi:
                 em = ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points")
                 out.append({"file": f"{f.parent.name}/{f.name}", "asof": t.isoformat(), "status": s.get("status"),
-                            "usable": bool(s.get("status") != "UNAVAILABLE" and not s.get("backup") and em),
+                            "usable": bool(s.get("status") != "UNAVAILABLE" and not s.get("backup") and em
+                                           and s.get("chain") != "tradier"),     # Tradier data is local only
                             # never the smile estimate: its vols are local only and stay off the archive (licence)
                             "estimate": bool(s.get("status") != "UNAVAILABLE" and s.get("backup") and em
                                              and s.get("chain") != "occ+lse")})
