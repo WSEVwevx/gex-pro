@@ -1,0 +1,185 @@
+"""The nightly Tradier trade tape (gexpro/tradier_tape.py; notes/prompts/tradier.md step 6). Tradier is faked."""
+import io
+import json
+import os
+import shutil
+import tempfile
+import unittest
+import urllib.error
+import urllib.parse
+from datetime import date, datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from gexpro import tradier_tape as tt
+from gexsys.providers import tradier, tradier_raw
+from tests.test_tradier import CLEAN
+
+FRI = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)           # Fri 4 Dec 15:00 ET: a chain fetch that day
+SUN = datetime(2026, 12, 6, 17, 0, tzinfo=timezone.utc)           # Sunday noon ET
+
+
+def opt(sym, root, vol):
+    return {"symbol": sym, "root_symbol": root, "option_type": "call", "strike": 21000.0,
+            "expiration_date": "2026-12-07", "volume": vol}
+
+
+class FakeTape:
+    def __init__(self, fail=()):
+        self.calls, self.fail = [], set(fail)
+
+    def __call__(self, req, timeout=None):
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(req.full_url).query))
+        self.calls.append(q)
+        if q["symbol"] in self.fail:
+            raise urllib.error.HTTPError(req.full_url, 502, "x", {}, io.BytesIO(b"bad gateway"))
+        n = int(q["symbol"][-1])                    # the test symbols end in their volume's tick count
+        data = [{"time": "2026-12-04T15:00:00", "timestamp": 1796396400000 + i, "price": 1.0, "volume": 2}
+                for i in range(n)]
+        body = {"series": {"data": data if n != 1 else data[0]}}  # one tick comes as an object, not a list
+        return io.BytesIO(json.dumps(body).encode())
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+        self.tmp = Path(tempfile.mkdtemp())
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        chain = {"options": {"option": [opt("NDXP261207C2", "NDXP", 4), opt("NDXP261207C3", "NDXP", 7),
+                                        opt("NDXP261207C0", "NDXP", 0), opt("NDXX261207C1", "NDXX", 9)]}}
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-07"}, 200, {},
+                json.dumps(chain).encode(), now=FRI)
+        chain2 = {"options": {"option": [opt("QQQ261207C1", "QQQ", 2)]}}
+        st.save("NDX", "/markets/options/chains", {"symbol": "QQQ", "expiration": "2026-12-07"}, 200, {},
+                json.dumps(chain2).encode(), now=FRI)
+        self.fake = FakeTape()
+        self.tape = self.make()
+
+    def make(self, clock=SUN.timestamp):
+        p = tradier.TradierProvider(token="test-token-not-real", opener=self.fake, clock=clock,
+                                    limiter=SimpleNamespace(wait=lambda: None),
+                                    raw=tradier_raw.RawStore(self.tmp / "tradier_raw"))
+        return tt.TradierTape(self.tmp, provider=p, clock=clock)
+
+    def tearDown(self):
+        self.env.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class When(Base):
+    def test_window_is_the_last_five_trading_days_whose_session_is_over(self):
+        self.assertEqual(tt.TradierTape.window(SUN),
+                         [date(2026, 11, 30), date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 4)])
+        mon_1620 = datetime(2026, 12, 7, 21, 20, tzinfo=timezone.utc)
+        mon_1640 = datetime(2026, 12, 7, 21, 40, tzinfo=timezone.utc)
+        self.assertNotIn(date(2026, 12, 7), tt.TradierTape.window(mon_1620))
+        self.assertEqual(tt.TradierTape.window(mon_1640)[-1], date(2026, 12, 7))
+        self.assertEqual(tt.TradierTape.window(mon_1640)[0], date(2026, 12, 1))     # 1-4 Dec and 7 Dec
+
+    def test_quiet_from_0830_to_close_plus_15_on_trading_days(self):
+        q = tt.TradierTape.quiet
+        self.assertFalse(q(datetime(2026, 12, 7, 13, 0, tzinfo=timezone.utc)))    # 08:00 ET
+        self.assertTrue(q(datetime(2026, 12, 7, 14, 0, tzinfo=timezone.utc)))     # 09:00 ET
+        self.assertTrue(q(datetime(2026, 12, 7, 21, 10, tzinfo=timezone.utc)))    # 16:10 ET
+        self.assertFalse(q(datetime(2026, 12, 7, 21, 20, tzinfo=timezone.utc)))   # 16:20 ET
+        self.assertFalse(q(SUN))
+
+
+class Fetch(Base):
+    def test_every_traded_contract_is_fetched_once_kept_and_checked(self):
+        st = self.tape.run_once(SUN)
+        self.assertIsNone(st["error"])
+        day = st["days"]["2026-12-04"]
+        self.assertEqual(day["status"], "done")
+        self.assertEqual(sorted(c["symbol"] for c in self.fake.calls), ["NDXP261207C2", "NDXP261207C3", "QQQ261207C1"])
+        self.assertTrue(all(c["interval"] == "tick" and c["start"] == "2026-12-04 00:00" for c in self.fake.calls))
+        self.assertEqual(day["done"]["NDXP261207C2"], [2, 4, 4])
+        self.assertEqual(day["done"]["QQQ261207C1"], [1, 2, 2])         # a single tick, given as an object
+        self.assertEqual(day["done"]["NDXP261207C3"], [3, 6, 7])        # a mismatch the check must count
+        self.assertEqual(day["check"], {"n": 3, "failed": 0, "equal": 2, "share": 0.6667, "ticks": 6})
+        self.assertEqual(st["days"]["2026-12-03"]["status"], "no chain")    # the PC saved nothing that day
+        saved = [tradier_raw.read(f)[0] for f in (self.tmp / "tradier_raw").rglob("*.gz")]
+        self.assertEqual(sum(h["path"] == "/markets/timesales" for h in saved), 3)
+        n = len(self.fake.calls)
+        self.tape.run_once(SUN)
+        self.assertEqual(len(self.fake.calls), n)                        # nothing fetched twice
+
+    def test_a_days_contracts_come_from_its_open_to_the_next_open(self):
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        sun = {"options": {"option": [opt("SPXW261207C1", "SPXW", 2)]}}
+        st.save("SPX", "/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-07"}, 200, {},
+                json.dumps(sun).encode(), now=SUN)                       # Sunday: still Friday's volume
+        mon = {"options": {"option": [opt("SPXW261207C3", "SPXW", 5)]}}
+        st.save("SPX", "/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-08"}, 200, {},
+                json.dumps(mon).encode(), now=datetime(2026, 12, 7, 14, 40, tzinfo=timezone.utc))  # Mon 09:40
+        got = tt.traded(self.tmp / "tradier_raw", date(2026, 12, 4))
+        self.assertIn("SPXW261207C1", got)
+        self.assertNotIn("SPXW261207C3", got)                             # Monday's session: not Friday's
+        self.assertIn("SPXW261207C3", tt.traded(self.tmp / "tradier_raw", date(2026, 12, 7)))
+
+    def test_it_stops_at_max_calls_and_resumes_after_a_restart(self):
+        self.tape.run_once(SUN, max_calls=1)
+        self.assertEqual(len(self.fake.calls), 1)
+        self.assertEqual(self.tape.state["days"]["2026-12-04"]["status"], "partial")
+        again = self.make()                                              # a restart reads the state file
+        again.run_once(SUN)
+        self.assertEqual(len({c["symbol"] for c in self.fake.calls}), 3)
+        self.assertEqual(len(self.fake.calls), 3)
+
+    def test_it_never_runs_in_the_quiet_hours(self):
+        nine = datetime(2026, 12, 7, 14, 0, tzinfo=timezone.utc).timestamp
+        t = self.make(clock=nine)
+        t.run_once(datetime(2026, 12, 7, 14, 0, tzinfo=timezone.utc))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_a_failing_contract_gets_three_tries_then_is_recorded_failed(self):
+        self.fake.fail = {"NDXP261207C3"}
+        for _ in range(3):
+            self.tape.run_once(SUN)
+        day = self.tape.state["days"]["2026-12-04"]
+        self.assertEqual(day["done"]["NDXP261207C3"], [None, None, 7])
+        self.assertEqual(day["status"], "done")
+        self.assertEqual(day["check"]["failed"], 1)
+        self.assertEqual(sum(c["symbol"] == "NDXP261207C3" for c in self.fake.calls), 3)
+
+    def test_failures_in_a_row_end_the_run_with_an_error(self):
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        many = {"options": {"option": [opt(f"NDXP261207C{i}1", "NDXP", 1) for i in range(8)]}}
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-08"}, 200, {},
+                json.dumps(many).encode(), now=FRI)
+        self.fake.fail = {f"NDXP261207C{i}1" for i in range(8)}
+        st = self.tape.run_once(SUN)
+        self.assertIn("in a row", st["error"])
+        self.assertLessEqual(len(self.fake.calls), tt.IN_A_ROW + 3)
+
+    def test_an_unfinished_day_that_leaves_the_window_is_missed(self):
+        self.tape.state["days"]["2026-11-20"] = {"status": "partial", "done": {}, "want": {"X": ["NDX", 1]}}
+        st = self.tape.run_once(SUN)
+        self.assertEqual(st["days"]["2026-11-20"]["status"], "missed")
+
+
+class Budget(unittest.TestCase):
+    def test_the_tape_waits_on_its_own_cap_and_then_the_shared_one(self):
+        order = []
+        with mock.patch.object(tt._Both, "own", SimpleNamespace(wait=lambda: order.append("own"))),                 mock.patch.object(tradier, "_SHARED", SimpleNamespace(wait=lambda: order.append("shared"))):
+            tt._Both().wait()
+        self.assertEqual(order, ["own", "shared"])
+        self.assertLess(tt.TAPE_RATE, tradier.RATE_PER_MIN)
+
+
+class Health(Base):
+    def test_row(self):
+        self.assertEqual(self.tape.sources(), [])
+        self.tape.started = True
+        self.tape.run_once(SUN)
+        row = self.tape.sources()[0]
+        self.assertIsNone(row["error"])
+        self.assertIn("1 days complete", row["detail"])
+        self.assertIn("no chain saved (PC off)", row["detail"])
+        self.assertIn("only 66.7%", row["note"])
+
+
+if __name__ == "__main__":
+    unittest.main()
