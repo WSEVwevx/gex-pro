@@ -169,6 +169,23 @@ class Budget(unittest.TestCase):
         self.assertLess(tt.TAPE_RATE, tradier.RATE_PER_MIN)
 
 
+class KeepsTheAppUp(Base):
+    def test_busy_until_every_day_in_the_window_is_final(self):
+        self.assertFalse(self.tape.busy())                                  # not started
+        self.tape.started = True
+        with mock.patch.object(tt, "datetime", wraps=datetime) as dt:
+            dt.now.return_value = SUN
+            self.assertTrue(self.tape.busy())
+            self.tape.run_once(SUN)
+            self.assertFalse(self.tape.busy())
+            self.tape.state["days"]["2026-12-04"]["status"] = "partial"
+            self.tape.state["error"] = "HTTP 502"
+            self.assertFalse(self.tape.busy())                              # a failing job never keeps it up
+            self.tape.state["error"] = None
+            dt.now.return_value = datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)
+            self.assertFalse(self.tape.busy())                              # Mon 10:00 ET: quiet
+
+
 class Health(Base):
     def test_row(self):
         self.assertEqual(self.tape.sources(), [])

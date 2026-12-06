@@ -213,12 +213,32 @@ class Upload(Base):
         self.assertTrue(st["days"]["SPX-20261207"]["verified"])
         self.assertFalse(st["days"]["NDX-20261207"]["verified"])
 
-    def test_runs_at_night_and_on_non_trading_days_only(self):
+    def test_runs_outside_0830_to_close_plus_15_on_trading_days(self):
         self.assertFalse(self.arc.due(DAY))                                 # Mon 10:00 ET
+        self.assertTrue(self.arc.due(datetime(2026, 12, 7, 21, 20, tzinfo=timezone.utc)))   # Mon 16:20 ET
+        self.assertFalse(self.arc.due(datetime(2026, 12, 8, 13, 45, tzinfo=timezone.utc)))  # Tue 08:45 ET
         self.assertTrue(self.arc.due(NIGHT_AFTER))                          # Tue 00:30 ET
         self.assertTrue(self.arc.due(datetime(2026, 12, 8, 0, 30, tzinfo=timezone.utc)))   # Mon 19:30 ET
         self.assertTrue(self.arc.due(datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)))   # Tue 07:00 ET
         self.assertTrue(self.arc.due(datetime(2026, 12, 6, 17, 0, tzinfo=timezone.utc)))   # Sunday noon ET
+
+
+class KeepsTheAppUp(Base):
+    def test_busy_while_a_complete_day_waits_and_not_after_a_failure(self):
+        save_day(self.tmp)
+        self.assertFalse(self.arc.busy())                                   # not started: never holds the app
+        self.arc.started = True
+        with mock.patch.object(ta, "datetime", wraps=datetime) as dt:
+            dt.now.return_value = NIGHT_AFTER
+            self.assertTrue(self.arc.busy())
+            self.arc.state["error"] = "gh: auth"
+            self.assertFalse(self.arc.busy())                               # a failing job never keeps it up
+            self.arc.state["error"] = None
+            self.arc.run_once(NIGHT_AFTER)
+            self.assertFalse(self.arc.busy())                               # nothing left
+            dt.now.return_value = DAY
+            save_day(self.tmp, when=datetime(2026, 12, 4, 15, 0, tzinfo=timezone.utc))
+            self.assertFalse(self.arc.busy())                               # quiet hours (Mon 10:00 ET)
 
 
 class Restore(Base):
