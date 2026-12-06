@@ -34,6 +34,7 @@ from .context import estimates_only, pre_open, snapshot, week_data
 from .health import HealthComponent
 from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
+from .tradier_archive import TradierArchive, root as tradier_root
 
 
 class Component(Protocol):
@@ -71,8 +72,10 @@ def default_components(gex_configs) -> list:
     occ += [OccMirror(copy=occ_seed.copy_branch)] if occ_series_on() else []
     # the catch-up starts before the track record, so a morning it rebuilds is there when the record first looks
     catch = CatchUpComponent(workers=lambda: gex.workers)
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, MathCheckComponent(), AboutComponent(),
-            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ])]
+    # every Tradier response, uploaded each night to the private repo and checked (local only, when Tradier is on)
+    tarc = TradierArchive(base=tradier_root(gex.configs))
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, MathCheckComponent(), AboutComponent(),
+            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc])]
 
 
 PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens
