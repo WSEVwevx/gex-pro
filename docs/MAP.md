@@ -110,6 +110,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/rawsave.py` | the morning save of raw OCC/Yahoo inputs (branch `raw`) |
 | `gexpro/occ_seed.py` | the OCC record's backfill from the `archive` branch (plans, 09:30 pastes, 1-minute bars from 25 Nov), what counts as the occ+vix series, and the git copy for this PC |
 | `gexpro/tradier_archive.py` | the Tradier archive (local only, when Tradier is on): each night packs every complete ET day of the saved responses (verbatim tar + compact `.jsonl.xz`), checks V20, uploads to the PRIVATE repo gex-pro-data (release `YYYY-MM`, manifest in git), downloads back (V19); disk report V21; never deletes |
+| `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; tick sizes checked against the chain's volume; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
 | `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |

@@ -35,6 +35,7 @@ from .health import HealthComponent
 from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
 from .tradier_archive import TradierArchive, root as tradier_root
+from .tradier_tape import TradierTape
 
 
 class Component(Protocol):
@@ -74,8 +75,9 @@ def default_components(gex_configs) -> list:
     catch = CatchUpComponent(workers=lambda: gex.workers)
     # every Tradier response, uploaded each night to the private repo and checked (local only, when Tradier is on)
     tarc = TradierArchive(base=tradier_root(gex.configs))
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, MathCheckComponent(), AboutComponent(),
-            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc])]
+    tape = TradierTape(base=tradier_root(gex.configs))          # every trade, from Tradier's timesales, each night
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, MathCheckComponent(), AboutComponent(),
+            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape])]
 
 
 PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens

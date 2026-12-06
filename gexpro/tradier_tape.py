@@ -1,0 +1,257 @@
+"""Tradier's own trade tape, every night (notes/prompts/tradier.md step 6, "Tradier's own full tape, nightly").
+
+For each of the last TAPE_DAYS trading days whose session is over, every contract the app fetched that traded that
+day (the largest `volume` in that ET day's saved chain responses) gets one /markets/timesales tick call. The
+responses are saved byte for byte with the rest (tradier_raw/, so the nightly archive keeps them for good).
+Raw sample, 6 Dec 2026 (NDXP261207P23600000, Friday 4 Dec): series.data = [{"time": "2026-12-04T14:30:17" (UTC),
+"timestamp": 1796394617022 (ms), "price": 1.03, "volume": 3}, ...]; the 5 ticks' volumes sum to 21, the chain's
+`volume` for that day, and the last tick's timestamp is the chain's `trade_date`: a tick's volume is its own size.
+Check (part of V13): per contract, the ticks' summed volume equals the chain's volume.
+Runs in the app's own thread on the shared rate limiter, never from 08:30 ET to 15 minutes after the close on a
+trading day; resumes where it stopped (state file). Local only, when Tradier is on. Nothing here deletes anything.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from datetime import date, datetime, time as dtime, timedelta, timezone
+from pathlib import Path
+from typing import Callable, Optional
+
+from gexsys import atomic, marketcal
+from gexsys.providers import tradier, tradier_raw
+from gexsys.providers.base import AuthError, ProviderError, RateLimiter, RateLimitError
+
+log = logging.getLogger("gexpro.tradier_tape")
+
+TAPE_DAYS = 5                     # Tradier serves ticks for 5 trading days (checked 6 Dec 2026)
+READY_AFTER = timedelta(minutes=30)   # index options quote until 16:15: a day's tape is fetched from close + 30 min
+QUIET_FROM = dtime(8, 30)         # ET: no backfill from here to the close + 15 min on a trading day
+SAVE_EVERY = 200                  # calls between state saves
+TRIES = 3                         # a contract that fails this often is recorded as failed
+IN_A_ROW = 5                      # this many failures in a row end the run (the network, not one contract)
+TAPE_RATE = 60                    # a minute, on top of the shared 90: at least 30 a minute stay for the live map
+ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
+
+
+def ticks(body: dict) -> list:
+    d = (body.get("series") or {}).get("data") if isinstance(body.get("series"), dict) else None
+    return [] if d is None else d if isinstance(d, list) else [d]
+
+
+def next_session(d: date) -> date:
+    x = d + timedelta(days=1)
+    while not marketcal.is_trading_day(x):
+        x += timedelta(days=1)
+    return x
+
+
+def traded(raw_root: Path, day: date) -> dict:
+    """{option symbol: (underlying folder, chain volume)} for contracts with volume > 0 in the chain responses saved
+    from that day's open to the next session's open: evening, night and weekend chains still carry that day's volume
+    (the app first saved Tradier chains on Sunday 6 Dec, so Friday 4 Dec's volumes are in Sunday's folder). The
+    largest volume seen counts."""
+    start, end = marketcal.rth_open_dt(day), marketcal.rth_open_dt(next_session(day))
+    folders, x = [], day
+    while x <= end.date():
+        folders.append(x.strftime("%Y%m%d"))
+        x += timedelta(days=1)
+    out: dict = {}
+    for under in sorted(p for p in raw_root.iterdir() if p.is_dir()) if raw_root.exists() else []:
+        for name in folders:
+            folder = under / name
+            for f in sorted(folder.glob("*.gz")) if folder.exists() else []:
+                try:
+                    head, body = tradier_raw.read(f)
+                    if body is None and head.get("same_as"):
+                        body = tradier_raw.read(folder / head["same_as"])[1]
+                    at = datetime.fromisoformat(head["fetched_at"])
+                except Exception:         # noqa: BLE001 - an unreadable file is the archive's to flag
+                    continue
+                if body is None or head.get("status") != 200 or not head.get("path", "").endswith("/options/chains")                         or not start <= at < end:
+                    continue
+                rows = ((json.loads(body).get("options") or {}).get("option")) or []
+                for o in rows if isinstance(rows, list) else [rows]:
+                    v = o.get("volume") or 0
+                    if v > 0 and o.get("root_symbol") in ROOTS and v > out.get(o["symbol"], ("", 0))[1]:
+                        out[o["symbol"]] = (under.name, v)
+    return out
+
+
+class _Both:
+    """The tape's own cap first, then the shared budget every Tradier caller uses: the tape yields to the workers."""
+    own = RateLimiter(TAPE_RATE)
+
+    def wait(self) -> None:
+        self.own.wait()
+        tradier._SHARED.wait()
+
+
+class TradierTape:
+    name = "tradier_tape"
+
+    def __init__(self, base: Path, provider: Optional[tradier.TradierProvider] = None,
+                 clock: Callable[[], float] = time.time):
+        self.base = Path(base)
+        self.raw_root = self.base / "tradier_raw"
+        self.provider = provider
+        self.clock = clock
+        self.state_path = self.base / "tradier_tape.json"
+        self.state = self._load()
+        self.started = False
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict:
+        try:
+            return json.loads(self.state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"days": {}, "last_ok": None, "error": None}
+
+    def _save(self) -> None:
+        atomic.write_text(self.state_path, json.dumps(self.state, separators=(",", ":"), sort_keys=True))
+
+    # ------------------------------------------------------------------------------------------- when
+    @staticmethod
+    def quiet(now: datetime) -> bool:
+        """True from 08:30 ET to the close + 15 min on a trading day: the live map has the whole rate budget."""
+        et = now.astimezone(marketcal.NY)
+        d = et.date()
+        if not marketcal.is_trading_day(d):
+            return False
+        return datetime.combine(d, QUIET_FROM, marketcal.NY) <= et < marketcal.rth_close_dt(d) + timedelta(minutes=15)
+
+    @staticmethod
+    def window(now: datetime) -> list[date]:
+        """The trading days Tradier still serves ticks for (the last TAPE_DAYS, today included), oldest first,
+        whose session is over."""
+        d = now.astimezone(marketcal.NY).date()
+        days = []
+        while len(days) < TAPE_DAYS:
+            if marketcal.is_trading_day(d):
+                days.append(d)
+            d -= timedelta(days=1)
+        return [x for x in reversed(days) if now >= marketcal.rth_close_dt(x) + READY_AFTER]
+
+    # ------------------------------------------------------------------------------------------- work
+    def run_once(self, now: Optional[datetime] = None, max_calls: Optional[int] = None) -> dict:
+        """Fetch what is missing for every day in the window, oldest first, until done, quiet hours or max_calls."""
+        now = now or datetime.fromtimestamp(self.clock(), timezone.utc)
+        calls, in_a_row = 0, 0
+        with self._lock:
+            try:
+                in_window = {d.isoformat() for d in self.window(now)}
+                for key, st in self.state["days"].items():            # out of Tradier's window and not finished
+                    if key not in in_window and st.get("status") == "partial":
+                        st.update(status="missed", why=f"older than Tradier's {TAPE_DAYS}-day tick window")
+                for d in self.window(now):
+                    key = d.isoformat()
+                    st = self.state["days"].setdefault(key, {"status": "partial", "done": {}})
+                    if st["status"] in ("done", "missed", "no chain"):
+                        continue
+                    if "want" not in st:
+                        st["want"] = {s: [u, v] for s, (u, v) in traded(self.raw_root, d).items()}
+                    if not st["want"]:
+                        st.update(status="no chain", why="no Tradier chain was saved on this PC that day")
+                        continue
+                    for sym, (under, vol) in sorted(st["want"].items()):
+                        if sym in st["done"]:
+                            continue
+                        if self._stop.is_set() or self.quiet(datetime.fromtimestamp(self.clock(), timezone.utc)) \
+                                or (max_calls is not None and calls >= max_calls):
+                            self._save()
+                            return dict(self.state)
+                        calls += 1
+                        try:
+                            st["done"][sym] = self._fetch(sym, under, d, vol)
+                            in_a_row = 0
+                        except (AuthError, RateLimitError):
+                            raise
+                        except ProviderError as e:
+                            fails = st.setdefault("fail", {})
+                            fails[sym] = fails.get(sym, 0) + 1
+                            if fails[sym] >= TRIES:
+                                st["done"][sym] = [None, None, vol]          # recorded as failed, not retried
+                            in_a_row += 1
+                            if in_a_row >= IN_A_ROW:
+                                raise ProviderError(f"{IN_A_ROW} tick calls failed in a row; last: {e}") from e
+                        if calls % SAVE_EVERY == 0:
+                            self._save()
+                    if all(sym in st["done"] for sym in st["want"]):
+                        st["status"] = "done"
+                        st["check"] = self._check(st)
+                self.state["error"] = None
+                self.state["last_ok"] = datetime.now(timezone.utc).isoformat()
+            except (AuthError, RateLimitError, ProviderError, OSError) as e:
+                log.warning("tradier tape: %s", e)
+                self.state["error"] = f"{type(e).__name__}: {e}"[:300]
+            self._save()
+            return dict(self.state)
+
+    def _fetch(self, sym: str, under: str, d: date, chain_vol: float) -> list:
+        """[ticks, summed volume, chain volume]."""
+        p = self.provider or tradier.TradierProvider(raw=tradier_raw.RawStore(self.raw_root), limiter=_Both())
+        self.provider = p
+        p._under = under                      # the raw folder: the contract's underlying
+        body = p._get("/markets/timesales", symbol=sym, interval="tick", start=f"{d.isoformat()} 00:00",
+                      end=f"{d.isoformat()} 23:59", session_filter="all")
+        t = ticks(body)
+        return [len(t), sum(x.get("volume") or 0 for x in t), chain_vol]
+
+    @staticmethod
+    def _check(st: dict) -> dict:
+        got = [x for x in st["done"].values() if x[0] is not None]
+        n = len(got)
+        equal = sum(1 for _, v, c in got if v == c)
+        return {"n": n, "failed": len(st["done"]) - n, "equal": equal, "share": round(equal / n, 4) if n else None,
+                "ticks": sum(t for t, _, _ in got)}
+
+    # ------------------------------------------------------------------------------------------- app component
+    def routes(self) -> dict:
+        return {}
+
+    def start(self) -> None:
+        if tradier.why_not_here() or not tradier.enabled():
+            return
+        self.started = True
+
+        def loop():
+            while not self._stop.wait(120):
+                try:
+                    if not self.quiet(datetime.now(timezone.utc)):
+                        self.run_once()
+                except Exception:          # noqa: BLE001 - the loop must outlive any error
+                    log.exception("tradier tape loop")
+        threading.Thread(target=loop, daemon=True, name="tradier-tape").start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def build_static(self, data, state) -> dict:
+        return {}
+
+    def sources(self) -> list:
+        if not self.started:
+            return []
+        days = dict(self.state.get("days", {}))
+        done = sorted(k for k, v in days.items() if v.get("status") == "done")
+        missed = sorted(k for k, v in days.items() if v.get("status") == "missed")
+        no_chain = sorted(k for k, v in days.items() if v.get("status") == "no chain")
+        part = {k: v for k, v in days.items() if v.get("status") == "partial"}
+        last = days[done[-1]]["check"] if done else None
+        detail = (f"{len(done)} days complete" + (f"; last {done[-1]}: {last['n']} contracts, {last['ticks']} trades, "
+                                                  f"tick sizes sum to the chain's volume for {last['share']:.1%}"
+                                                  if last and last["share"] is not None else "")
+                  + "".join(f"; {k}: {len(v['done'])} of {len(v.get('want', {}))} fetched" for k, v in sorted(part.items()))
+                  + (f"; no chain saved (PC off): {', '.join(no_chain[-5:])}" if no_chain else "")
+                  + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
+        note = None
+        if missed:
+            note = f"missed (older than Tradier's {TAPE_DAYS}-day window): {', '.join(missed[-5:])}"
+        elif last and last["share"] is not None and last["share"] < 0.99:
+            note = f"tick sizes match the chain's volume for only {last['share']:.1%} of contracts"
+        return [{"name": "Tradier trade tape (nightly)", "provider": "Tradier /markets/timesales (your key, this PC only)",
+                 "pages": [], "last_ok": self.state.get("last_ok"), "error": self.state.get("error"),
+                 "fresh_h": 96, "detail": detail, "note": note}]
