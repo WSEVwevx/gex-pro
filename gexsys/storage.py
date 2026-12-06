@@ -16,6 +16,8 @@ from typing import Iterator, Optional
 from . import atomic
 from .models import ChainSnapshot, to_jsonable
 
+KEEP_FOREVER = ("-TRADIER", "-OCCLSE")      # snapshot folders never pruned (owner, 6 Dec 2026)
+
 
 class SnapshotStore:
     def __init__(self, root: str = "data/snapshots", store_raw: bool = False):
@@ -51,7 +53,12 @@ class SnapshotStore:
 
     def prune(self, market: str, keep_days: int = 12) -> int:
         """Delete this market's day folders older than keep_days (the track record needs the last 10
-        days of pre-open snapshots). Returns how many folders went."""
+        days of pre-open snapshots). Returns how many folders went.
+
+        Never for the Tradier chain or the OCC + LSE smile (KEEP_FOREVER): the owner, 6 Dec 2026, "make sure this
+        data never gets deleted" (backtests and the track record; notes/prompts/tradier.md "Keep every byte")."""
+        if market.upper().endswith(KEEP_FOREVER):
+            return 0
         cutoff = (datetime.now(timezone.utc) - timedelta(days=keep_days)).strftime("%Y%m%d")
         gone = 0
         for day in (self.root / market).glob("????????"):

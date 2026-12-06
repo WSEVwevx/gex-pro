@@ -349,14 +349,16 @@ class Saved(unittest.TestCase):
             nextday, _, _ = stream(tmp, at=IN + timedelta(days=1))
             self.assertEqual(nextday.reseed(IN + timedelta(days=1)), 0)
 
-    def test_old_days_are_pruned(self):
+    def test_old_days_are_kept_for_good(self):
+        """The owner, 6 Dec 2026: "make sure this data never gets deleted" (saved minutes used to go after 10 days)."""
         with tempfile.TemporaryDirectory() as tmp:
-            for d in ("2026-11-20", "2026-11-21", "2026-11-25"):
+            for d in ("2026-01-02", "2026-11-20", "2026-11-21", "2026-11-25"):
                 (Path(tmp) / "stream" / d).mkdir(parents=True)
             s, _, _ = stream(tmp)
             self.feed(s, IN, tick())
             s.save_minute(IN)
-            self.assertEqual(sorted(p.name for p in (Path(tmp) / "stream").iterdir()), ["2026-11-21", "2026-11-25", "2026-12-01"])
+            self.assertEqual(sorted(p.name for p in (Path(tmp) / "stream").iterdir()),
+                             ["2026-01-02", "2026-11-20", "2026-11-21", "2026-11-25", "2026-12-01"])
 
     def test_the_session_saves_every_minute(self):
         with tempfile.TemporaryDirectory() as tmp:
