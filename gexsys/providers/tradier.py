@@ -21,6 +21,13 @@ What the docs say, and what follows from it:
   * NDX is a Tradier-derived value (the docs: "NDX, RUT, and COMP are derived values"); its quote has no time.
   * Rate limits come back as HTTP 400 with "Quota Violation" in the body; requests are paced under RATE_PER_MIN.
   * Open interest is the OCC's from the previous close (end of day), as with every source.
+  * Tiers (notes/prompts/tradier.md step 3): expiries 0-NEAR_DTE days out are fetched on every refresh (TIER_RTH_S in
+    the session), later ones at most every FAR_S, the expirations list once per ET day. Measured 6 Dec 2026 from the
+    raw files: a full refresh is 41 calls for NDX+QQQ and 44 for SPX+SPY (1 quote, 2 expiration lists, 38/41 chains),
+    12 of them chains within 7 days; so about 38 calls a minute for both markets in the session, inside RATE_PER_MIN.
+    Each expiry's quotes come from one response, so its parity forward and IVs stay internally consistent; each
+    tier's as-of time is in the snapshot's warnings and in Data health. Tradier's own window is per clock minute
+    (X-Ratelimit-Allowed 120, -Used, -Available, -Expiry in epoch ms at the minute's end).
 QQQ / SPY options are merged in index terms exactly as the OCC chain does (providers/common.py merge_etf).
 """
 from __future__ import annotations
@@ -47,6 +54,9 @@ BASE = "https://api.tradier.com/v1"
 RATE_PER_MIN = 90             # the key allows 120 a minute; one limiter for every caller: at most 95 in any 60 s
 FRESH_S = 120                 # near-the-money quotes this fresh at fetch time, in the session: real-time
 NEAR = 0.02                   # "near the money": strikes within 2% of the price
+NEAR_DTE = 7                  # tiers: expiries this many calendar days out or fewer are fetched on every refresh
+FAR_S = 300                   # later expiries at most this often
+TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
 SOURCE, LABEL = "tradier", "TRADIER"
 _SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
 
@@ -120,6 +130,10 @@ class TradierProvider:
         self.last_error: Optional[str] = None
         self.last_quality: Optional[str] = None
         self.calls = 0
+        self._exps: dict = {}               # symbol -> (ET day, expirations): the list once a day
+        self._far: dict = {}                # (symbol, expiration) -> (fetched at, rows): the far tier's last batch
+        self.tiers: dict = {}               # symbol -> the last fetch's tiers: as-of times, counts, quote ages
+        self.ratelimit: Optional[dict] = None   # the last response's X-Ratelimit-* headers (Data health headroom)
 
     # ---------------------------------------------------------------- HTTP (read-only market data)
     def _get(self, path: str, **params) -> dict:
@@ -159,6 +173,9 @@ class TradierProvider:
 
     def _keep(self, path: str, params: dict, status: int, headers: dict, body: bytes) -> None:
         """Save the response (never the key: it is a header, not a parameter) and note the server's clock."""
+        rl = {k.lower(): v for k, v in headers.items() if k.lower().startswith("x-ratelimit")}
+        if rl:
+            self.ratelimit = rl
         d = headers.get("Date")
         if d:
             try:
@@ -179,9 +196,17 @@ class TradierProvider:
             out[q.get("symbol")] = {"price": price, "prev": _f(q.get("prevclose")), "time": _ms(q.get("trade_date"))}
         return out
 
-    def expirations(self, symbol: str) -> list[str]:
+    def expirations(self, symbol: str, now: Optional[datetime] = None) -> list[str]:
+        """The listed expirations, fetched once per ET day (a list that came back empty is asked again)."""
+        day = (now or datetime.fromtimestamp(self.clock(), timezone.utc)).astimezone(marketcal.NY).date()
+        hit = self._exps.get(symbol)
+        if hit and hit[0] == day:
+            return hit[1]
         data = self._get("/markets/options/expirations", symbol=symbol, includeAllRoots="true")
-        return [str(d) for d in _list((data.get("expirations") or {}).get("date"))]
+        out = [str(d) for d in _list((data.get("expirations") or {}).get("date"))]
+        if out:
+            self._exps[symbol] = (day, out)
+        return out
 
     # ---------------------------------------------------------------- the chain
     def _contract(self, o: dict, sym: str, mult: float) -> Optional[OptionContract]:
@@ -219,19 +244,62 @@ class TradierProvider:
             return None
 
     def _chain(self, sym: str, mult: float, now: datetime, max_dte: float, include_0dte: bool) -> list[OptionContract]:
+        """Rows (contract, bid time, the server's clock at that response) for every expiry in range: 0-NEAR_DTE days
+        fetched now, later ones from their last batch while it is younger than FAR_S."""
         today = now.astimezone(marketcal.NY).date()
-        out = []
-        for d in self.expirations(sym):
+        out, listed = [], set()
+        tier = {"near_at": None, "far_at": None, "near_n": 0, "far_n": 0, "far_fetched": 0}
+        for d in self.expirations(sym, now):
             dd = datetime.strptime(d, "%Y-%m-%d").date()
             dte = (dd - today).days
             if dte < 0 or dte > max_dte or (dte == 0 and not include_0dte):
                 continue
-            rows = self._get("/markets/options/chains", symbol=sym, expiration=d, greeks="true")
-            for o in _list((rows.get("options") or {}).get("option")):
-                c = self._contract(o, sym, mult)
-                if c is not None:          # with the server's clock at that response (V3), else this PC's
-                    out.append((c, _ms(o.get("bid_date")), self.server_now or now))
+            listed.add(d)
+            near = dte <= NEAR_DTE
+            hit = None if near else self._far.get((sym, d))
+            if hit and 0 <= (now - hit[0]).total_seconds() < FAR_S:
+                at, rows = hit
+            else:
+                at, rows = now, self._chain_rows(sym, d, mult, now)
+                if not near:
+                    self._far[(sym, d)] = (now, rows)
+                    tier["far_fetched"] += 1
+            k = "near" if near else "far"
+            tier[k + "_n"] += 1
+            tier[k + "_at"] = at if tier[k + "_at"] is None else min(tier[k + "_at"], at)
+            out.extend(rows)
+        for key in [x for x in self._far if x[0] == sym and x[1] not in listed]:
+            del self._far[key]                 # expired or out of range: never served again
+        self.tiers[sym] = tier
         return out
+
+    def _chain_rows(self, sym: str, d: str, mult: float, now: datetime) -> list:
+        rows = self._get("/markets/options/chains", symbol=sym, expiration=d, greeks="true")
+        out = []
+        for o in _list((rows.get("options") or {}).get("option")):
+            c = self._contract(o, sym, mult)
+            if c is not None:              # with the server's clock at that response (V3), else this PC's
+                out.append((c, _ms(o.get("bid_date")), self.server_now or now))
+        return out
+
+    def tier_ages(self, rows: list, spot: float, now: datetime) -> dict:
+        """Median age in seconds, now, of the near-the-money quotes in each tier: what the map is built on. V3's
+        quote_age measures the feed (age at each response); this adds the far tier's time in the cache."""
+        today = now.astimezone(marketcal.NY).date()
+        cur = self.server_now or now
+        out = {}
+        for k in ("near", "far"):
+            sel = [(r[0], r[1], cur) for r in rows
+                   if ((r[0].expiration.astimezone(marketcal.NY).date() - today).days <= NEAR_DTE) == (k == "near")]
+            a = self.quote_age(sel, spot, now)
+            out[k] = None if a is None else round(a, 1)
+        return out
+
+    def refresh_s(self, now: datetime) -> Optional[int]:
+        """The worker's cadence in the session while Tradier answers (the near tier every minute); None otherwise."""
+        if self.last_error is None and marketcal.session_state(now) == "RTH":
+            return TIER_RTH_S
+        return None
 
     @staticmethod
     def quote_age(rows: list, spot: float, now: datetime) -> Optional[float]:
@@ -268,6 +336,8 @@ class TradierProvider:
         # V3: quotes are timed against the server's own clock (its Date header), not this PC's
         age = self.quote_age(rows, spot, now)
         self._age = age
+        tier = self.tiers.get(source_key) or {}
+        tier["age_s"] = self.tier_ages(rows, spot, now)
         rt = in_rth and age is not None and age <= FRESH_S
         qual = Quality.REALTIME if rt else Quality.DELAYED
         self.last_quality = qual.value
@@ -276,6 +346,9 @@ class TradierProvider:
                     "previous close's"]
         if source_key == "NDX":
             warnings.append("NDX price is Tradier's derived value (no time stamp)")
+        if tier.get("far_at") and tier.get("near_at") and tier["far_at"] < tier["near_at"]:
+            warnings.append(f"expiries 0-{NEAR_DTE} days out: this refresh; later expiries as of "
+                            f"{tier['far_at'].astimezone(marketcal.NY):%H:%M:%S} ET (refreshed every {FAR_S // 60} min)")
         if not rt:
             warnings.append(f"quotes not shown to be real-time: near-the-money quotes {age:.0f}s old"
                             if age is not None and in_rth else "market closed: quotes are from the last session")
@@ -392,10 +465,23 @@ class TradierProvider:
             bits.append(f"{sym} checks: " + ", ".join(f"{r['id']} {r['status']}" for r in res))
         if self.last_quality:
             bits.append({"RT": "quotes measured real-time", "DL": "quotes not shown to be real-time"}[self.last_quality])
+        tiers = {}
+        for sym, t in sorted(self.tiers.items()):
+            et = lambda x: x.astimezone(marketcal.NY).strftime("%H:%M:%S") if x else None
+            tiers[sym] = {"near_at": et(t.get("near_at")), "far_at": et(t.get("far_at")), "near_n": t.get("near_n"),
+                          "far_n": t.get("far_n"), "age_s": t.get("age_s")}
+            if t.get("near_n") or t.get("far_n"):
+                bits.append(f"{sym}: {t.get('near_n')} expiries 0-{NEAR_DTE} days as of {et(t.get('near_at'))} ET, "
+                            f"{t.get('far_n')} later as of {et(t.get('far_at'))} ET")
+        rl = self.ratelimit or {}
+        if rl.get("x-ratelimit-available") and rl.get("x-ratelimit-allowed"):
+            bits.append(f"rate limit: {rl['x-ratelimit-available']} of {rl['x-ratelimit-allowed']} a minute left "
+                        f"at the last call")
         return {"name": "Tradier options chain (this PC only)", "provider": "Tradier brokerage API (your account, read-only)",
                 "pages": ["Levels", "Live table", "Heatmap"], "fresh_h": 2,
                 "last_ok": self.last_ok.isoformat() if self.last_ok else None, "error": self.last_error,
-                "note": "; ".join(bits)}
+                "note": "; ".join(bits), "tiers": tiers,
+                "ratelimit": {k[len("x-ratelimit-"):]: v for k, v in rl.items()} or None}
 
 
 def yahoo_price(sym: str) -> Optional[tuple]:
@@ -432,6 +518,9 @@ class WithFallback:
             self.smile_info = getattr(self.fallback, "smile_info", {}) or {}
             snap.warnings.insert(0, f"Tradier unavailable ({e}): the OCC estimate is used for this calculation")
             return snap
+
+    def refresh_s(self, now: datetime) -> Optional[int]:
+        return self.primary.refresh_s(now)
 
     def __getattr__(self, k):          # vol_date, live_info, ... from the OCC provider for the pages that read them
         if k in ("primary", "fallback") or k.startswith("__"):

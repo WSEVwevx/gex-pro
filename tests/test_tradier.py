@@ -302,6 +302,97 @@ class KeepEveryByte(unittest.TestCase):
         self.assertAlmostEqual(p.clock_offset_s, -600.0)
 
 
+FAR = "2026-12-21"                                                    # 14 days out: the far tier
+
+
+class TierFake(Fake):
+    """Fake with a near (0 DTE) and a far expiry; each chain row carries the expiration it was asked for."""
+    def __call__(self, req, timeout=None):
+        url = req.full_url
+        if "/expirations" in url:
+            self.urls.append(url)
+            return Resp(json.dumps({"expirations": {"date": [EXP, FAR]}}).encode(), "Mon, 07 Dec 2026 16:00:00 GMT")
+        body = json.loads(super().__call__(req, timeout).read())
+        if "/chains" in url and f"expiration={FAR}" in url:
+            for o in body["options"]["option"]:
+                o["expiration_date"] = FAR
+        r = Resp(json.dumps(body).encode(), "Mon, 07 Dec 2026 16:00:00 GMT")
+        r.headers.update({"X-Ratelimit-Allowed": "120", "X-Ratelimit-Available": "101"})
+        return r
+
+
+class Tiers(unittest.TestCase):
+    """notes/prompts/tradier.md step 3: 0-7 DTE every refresh, later expiries every 5 min, expirations once a day."""
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+        self.t = [NOW.timestamp()]
+        self.f = TierFake()
+        self.p = tradier.TradierProvider(token="test-token-not-real", opener=self.f, clock=lambda: self.t[0],
+                                         limiter=SimpleNamespace(wait=lambda: None))
+
+    def tearDown(self):
+        self.env.stop()
+
+    def count(self, part):
+        return sum(part in u for u in self.f.urls)
+
+    def test_far_expiries_are_reused_for_five_minutes_and_near_ones_never(self):
+        self.p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual((self.count(f"symbol=NDX&expiration={EXP}"), self.count(f"symbol=NDX&expiration={FAR}")), (1, 1))
+        self.t[0] += 60
+        s = self.p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual((self.count(f"symbol=NDX&expiration={EXP}"), self.count(f"symbol=NDX&expiration={FAR}")), (2, 1))
+        self.assertEqual(self.count("/expirations?symbol=NDX"), 1)          # once a day
+        self.assertTrue(any(c.expiration.date().isoformat() == FAR for c in s.contracts if c.root == "NDXP"))
+        self.assertTrue(any("later expiries as of 11:00:00 ET" in w for w in s.warnings))
+        self.t[0] += tradier.FAR_S - 60                                     # 5 min after the far batch: refetched
+        s = self.p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(self.count(f"symbol=NDX&expiration={FAR}"), 2)
+        self.assertFalse(any("later expiries as of" in w for w in s.warnings))
+
+    def test_the_expirations_list_is_asked_again_the_next_day(self):
+        self.p.fetch_snapshot("NDX", 45, True)
+        self.t[0] += 86400
+        self.p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(self.count("/expirations?symbol=NDX"), 2)
+
+    def test_health_shows_each_tiers_time_and_the_rate_limit_headroom(self):
+        self.p.fetch_snapshot("NDX", 45, True)
+        self.t[0] += 60
+        self.p.fetch_snapshot("NDX", 45, True)
+        row = self.p.health_row()
+        t = row["tiers"]["NDX"]
+        self.assertEqual((t["near_at"], t["far_at"], t["near_n"], t["far_n"]), ("11:01:00", "11:00:00", 1, 1))
+        self.assertEqual(t["age_s"]["near"], 5.0)                           # quotes 5 s old at the server's clock
+        self.assertEqual(row["ratelimit"], {"allowed": "120", "available": "101", "used": "3"})
+        self.assertIn("101 of 120 a minute left", row["note"])
+
+    def test_the_worker_refreshes_every_minute_in_the_session_only_while_tradier_answers(self):
+        self.assertEqual(self.p.refresh_s(NOW), tradier.TIER_RTH_S)
+        self.assertIsNone(self.p.refresh_s(datetime(2026, 12, 6, 16, 0, tzinfo=timezone.utc)))   # Sunday
+        both = tradier.WithFallback(self.p, SimpleNamespace())
+        self.assertEqual(both.refresh_s(NOW), 60)
+        self.p.last_error = "HTTP 502 from Tradier"
+        self.assertIsNone(both.refresh_s(NOW))                              # failing: the config's cadence
+
+    def test_the_worker_takes_the_providers_cadence(self):
+        from tests.test_integration import synth_cfg
+        from gexsys.service import MarketWorker
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            w = MarketWorker(synth_cfg(tmp, refresh={"rth_seconds": 300, "eth_seconds": 900, "closed_seconds": 3600}))
+            sat = datetime(2026, 11, 21, 17, 0, tzinfo=timezone.utc)        # Saturday: no paste slot nearby
+            w.provider.refresh_s = lambda now: 45
+            t0 = time.time()
+            w.step(sat)
+            self.assertAlmostEqual(w.next_run - t0, 45, delta=5)
+            w.provider.refresh_s = lambda now: None
+            t0 = time.time()
+            w.step(sat)
+            self.assertAlmostEqual(w.next_run - t0, 3600, delta=5)
+
+
 class OneRateBudget(unittest.TestCase):
     def test_every_provider_shares_one_limiter_under_the_keys_limit(self):
         a, b = tradier.TradierProvider(token="x"), tradier.TradierProvider(token="y")

@@ -75,6 +75,22 @@ class Record(unittest.TestCase):
         s = SW.sample(lambda p: (_ for _ in ()).throw(ValueError("bad json")))
         self.assertIn("down", s)
 
+    def test_tradier_tier_quote_ages_are_logged_and_summarised_in_the_session_only(self):
+        def with_tiers(near, far):
+            base = app()
+
+            def fetch(path):
+                if path == "/api/sources":
+                    return base(path) + [{"name": "Tradier options chain (this PC only)", "status": "ok",
+                                          "tiers": {"NDX": {"near_at": "x", "age_s": {"near": near, "far": far}}}}]
+                return base(path)
+            return fetch
+        self.run_session([with_tiers(4.0, 200.0), with_tiers(6.0, 20.0), with_tiers(8.0, None), with_tiers(900.0, 1.0)],
+                         start="2026-12-02T15:45")                            # the last sample is 16:00: after the close
+        rep = SW.report(date(2026, 12, 2))
+        self.assertIn("NDX near tier quote age: median 6 s, max 8 s over 3 samples", rep)
+        self.assertIn("NDX far tier quote age: median 110 s, max 200 s over 2 samples", rep)
+
     def test_no_log_says_so(self):
         self.assertIn("no session log", SW.report(date(2026, 12, 3)))
 
