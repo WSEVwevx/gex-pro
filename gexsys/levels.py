@@ -53,6 +53,8 @@ def summarize(res: GexResult, cfg: Optional[LevelConfig] = None) -> dict:
         "abs_by_strike": {str(k): v["abs"] for k, v in res.by_strike.items()},
         "by_expiry": res.by_expiry, "by_dte_bucket": res.by_dte_bucket,
     }
+    if getattr(res, "forward", None):
+        out["forward"] = res.forward          # forward_math: the reference and each expiry's parity fit
     if res.status == "UNAVAILABLE" or not res.by_strike:
         return out
     s = res.spot

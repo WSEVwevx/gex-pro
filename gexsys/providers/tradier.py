@@ -210,7 +210,7 @@ class TradierProvider:
                 # a live two-sided quote: the engine solves the IV from its mid at the current price;
                 # otherwise ORATS' hourly IV (never its gamma)
                 iv=None if two_sided else (orats if orats and orats > 0 else None),
-                gamma=None, delta=None,
+                gamma=None, delta=None, vendor_iv=orats if orats and orats > 0 else None,
                 quote_quality=Quality.MISSING, oi_quality=Quality.EOD,
                 greeks_quality=Quality.MISSING if two_sided or not orats else Quality.PROVIDER_CALC,
                 greeks_time=None if two_sided else gt, exercise_style=SOURCES[sym].exercise if sym in SOURCES else "american",

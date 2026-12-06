@@ -38,7 +38,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/normalize.py` | chain validation and normalisation |
 | `gexsys/pipeline.py` | one cycle: fetch → normalize → GEX → levels → mapping → payload → store → alerts |
 | `gexsys/pricing.py` | option prices, Greeks, the IV solver |
-| `gexsys/parity.py` | Tradier step 2 math (not wired into the engine yet): the V5 quote filter, forward and discount per (root, expiry) from put-call parity (V6, V7), Black-76 on each expiry's own forward, gamma with respect to spot |
+| `gexsys/parity.py` | Tradier step 2 math: the V5 quote filter, forward and discount per (root, expiry) from put-call parity (V6, V7), Black-76 on each expiry's own forward, gamma with respect to spot; used by the engine when `engine.forward_math` is on (off by default) |
 | `gexsys/providers/base.py` | provider interface, HTTP retries, rate limits |
 | `gexsys/providers/common.py` | shared chain helpers: series, index/ETF pairs, rates, ETF merge |
 | `gexsys/providers/csvfile.py` | CSV chain adapter (CME futures options exports) |
@@ -170,6 +170,7 @@ All append-only: never rewrite them.
 | `tools/verify_livevol.py` | independent recount of the live smile path from the stream's saved minutes (`--at HH:MM:SS`, `--every N`) |
 | `tools/session_watch.py` | records a live session from the local app every 5 min (`record`), then summarises gaps, Data health changes and levels (`report`); log in `%LOCALAPPDATA%\gexsys\sessionlog` |
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
+| `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
