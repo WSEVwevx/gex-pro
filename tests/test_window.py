@@ -172,6 +172,32 @@ class Hold(unittest.TestCase):
         self.assertFalse(self.at(2026, 7, 6, 4, 59))
 
 
+class StayUp(unittest.TestCase):
+    """The app stays up through the night before a session, not over the weekend (6 Dec)."""
+    def at(self, y, m, d, hh, mm):
+        from gexsys import marketcal
+        return server.stay_up(datetime(y, m, d, hh, mm, tzinfo=marketcal.NY))
+
+    def test_weeknights_and_sunday_evening_hold_weekends_do_not(self):
+        self.assertTrue(self.at(2026, 12, 7, 16, 31))     # Monday after the session: Tuesday opens in 17 h
+        self.assertTrue(self.at(2026, 12, 8, 3, 0))
+        self.assertTrue(self.at(2026, 12, 6, 18, 0))      # Sunday evening: Monday opens in 15.5 h
+        self.assertFalse(self.at(2026, 12, 6, 13, 29))    # Sunday afternoon: more than 20 h
+        self.assertFalse(self.at(2026, 12, 4, 16, 31))    # Friday night
+        self.assertFalse(self.at(2026, 12, 5, 12, 0))     # Saturday
+
+    def test_an_early_close_and_a_holiday(self):
+        self.assertTrue(self.at(2026, 11, 27, 13, 30))    # Black Friday: 13:00 close + 30, the session hold
+        self.assertFalse(self.at(2026, 11, 27, 13, 31))   # then the weekend: Monday opens in 68 h
+        self.assertFalse(self.at(2026, 11, 25, 16, 31))   # Wednesday before Thanksgiving: Friday opens in 41 h
+        self.assertFalse(self.at(2026, 12, 24, 13, 31))   # Christmas Eve 13:00 close, Christmas a holiday
+        self.assertTrue(self.at(2026, 12, 27, 18, 0))     # Sunday evening before Monday 28 Dec
+
+    def test_the_idle_stop_uses_it(self):
+        import inspect
+        self.assertIs(inspect.signature(server.watch_idle).parameters["hold"].default, server.stay_up)
+
+
 class FakeOther(BaseHTTPRequestHandler):
     def do_GET(self):
         body = b"<html>not GEX PRO</html>"
