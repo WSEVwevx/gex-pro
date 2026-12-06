@@ -273,7 +273,7 @@ class TradierProvider:
         self.last_quality = qual.value
         contracts = [replace(r[0], quote_quality=qual) for r in rows]
         warnings = [f"Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is the "
-                    f"previous close's"]
+                    "previous close's"]
         if source_key == "NDX":
             warnings.append("NDX price is Tradier's derived value (no time stamp)")
         if not rt:
