@@ -10,6 +10,10 @@ Where things are: `docs/MAP.md` (read it before searching). Private notes and pr
 - A source counts only if it answers from GitHub's build servers (the hosted site is built there). Prove it with
   `.github/workflows/probe.yml`, not just from this PC: Truth Social answers locally but refuses GitHub with HTTP 403.
 - Before writing code for a new source or feature: show the source, a raw response sample, the exact math, a wireframe.
+- Exceptions the owner approved, on this PC only (never the hosted site, git, or the public repo): the LSE key
+  (`~/.lse_key`) and the Tradier token (`~/.tradier_key`, read-only `/markets/` calls). Tradier responses are kept
+  for good and archived each night to the PRIVATE repo `WSEVwevx/gex-pro-data` (`gexpro/tradier_archive.py`); LSE
+  data never leaves this PC. The local site is the product; the public site and GitHub are the free backup.
 
 ## Time, calendar, prices
 - Store UTC, display ET. Sessions, holidays, early closes, DST: only `gexsys/marketcal.py`. Never hard-code dates or
