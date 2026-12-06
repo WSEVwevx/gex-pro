@@ -67,6 +67,8 @@ class OptionContract:
     div_yield: Optional[float] = None      # this contract's own underlying yield when it differs from the
                                            # snapshot's (a converted ETF option keeps the ETF's, so its dollar
                                            # gamma is unchanged by the conversion)
+    vendor_iv: Optional[float] = None      # the vendor's own IV kept beside a quote-solved one (Tradier: ORATS),
+                                           # the fallback when the quote fails the V5 filter
 
     @property
     def level_strike(self) -> float:
