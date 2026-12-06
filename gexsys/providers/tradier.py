@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from .. import marketcal
+from .. import atomic, datachecks, marketcal
 from ..mapping import SOURCES
 from ..models import ChainSnapshot, OptionContract, OptionType, Quality
 from .base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, RateLimitError
@@ -99,7 +99,8 @@ class TradierProvider:
     label = LABEL
 
     def __init__(self, token: Optional[str] = None, opener: Callable = urllib.request.urlopen,
-                 clock: Callable[[], float] = None, limiter: Optional[RateLimiter] = None, raw=None):
+                 clock: Callable[[], float] = None, limiter: Optional[RateLimiter] = None, raw=None,
+                 yahoo: Optional[Callable] = None, occ_cache: Optional[Path] = None):
         import time
         self._token = token
         self.opener = opener
@@ -109,6 +110,12 @@ class TradierProvider:
         self._under = None                  # the underlying being fetched: the raw folder
         self.server_now: Optional[datetime] = None   # the last response's HTTP Date (V3 times quotes by it)
         self.clock_offset_s: Optional[float] = None  # server Date minus this PC's clock at the response
+        self.yahoo = yahoo                  # (symbol) -> (price, time) or None: V4's second opinion, no key sent
+        self.occ_cache = Path(occ_cache) if occ_cache else None   # the OCC worker's files: V1's open interest
+        self.checks: dict[str, list] = {}   # underlying -> the last fetch's V1-V4 results
+        self._v1: dict[str, tuple] = {}     # underlying -> (ET day, result) once V1 was comparable that day
+        self._v4: dict[str, tuple] = {}     # underlying -> (ET day, [|gap|, ...]) this session
+        self._age: Optional[float] = None
         self.last_ok: Optional[datetime] = None
         self.last_error: Optional[str] = None
         self.last_quality: Optional[str] = None
@@ -260,6 +267,7 @@ class TradierProvider:
         in_rth = marketcal.session_state(now) == "RTH"
         # V3: quotes are timed against the server's own clock (its Date header), not this PC's
         age = self.quote_age(rows, spot, now)
+        self._age = age
         rt = in_rth and age is not None and age <= FRESH_S
         qual = Quality.REALTIME if rt else Quality.DELAYED
         self.last_quality = qual.value
@@ -271,6 +279,8 @@ class TradierProvider:
         if not rt:
             warnings.append(f"quotes not shown to be real-time: near-the-money quotes {age:.0f}s old"
                             if age is not None and in_rth else "market closed: quotes are from the last session")
+        checks = self._checks(source_key, spot, spot_q.get("time"), contracts, now)
+        warnings += datachecks.warnings(checks)
         listed = {c.strike for c in contracts}
         try:
             eq = q.get(etf) or {}
@@ -291,14 +301,108 @@ class TradierProvider:
                              fetched_at=now, warnings=warnings, prev_close=spot_q.get("prev"),
                              rate=risk_free_rate(), div_yield=dividend_yield(source_key))
 
+    # ---------------------------------------------------------------- data checks V1-V4 (gexsys/datachecks.py)
+    def _checks(self, sym: str, spot: float, spot_t, contracts: list, now: datetime) -> list:
+        today = now.astimezone(marketcal.NY).date()
+        exps = [c.expiration.astimezone(marketcal.NY).date() for c in contracts]
+        prev = self._sessions(sym, today, len(contracts), len(set(exps)))
+        out = [self._v1_check(sym, contracts, now),
+               datachecks.v2_complete(len(contracts), exps, prev, today, now),
+               datachecks.v3_quote_age(self._age, self.clock_offset_s, now)]
+        y = None
+        if self.yahoo is not None:
+            try:
+                y = self.yahoo(sym)
+            except Exception:              # noqa: BLE001 - V4 then says "no Yahoo price"
+                y = None
+        day, gaps = self._v4.get(sym, (today, []))
+        gaps = gaps if day == today else []
+        v4 = datachecks.v4_spot(spot, spot_t, y[0] if y else None, y[1] if y else None, gaps, now)
+        if y and y[0] and marketcal.session_state(now) == "RTH":
+            self._v4[sym] = (today, gaps + [abs(spot / y[0] - 1)])
+        out.append(v4)
+        self.checks[sym] = out
+        self._log_checks(sym, now, out)
+        return out
+
+    def _v1_check(self, sym: str, contracts: list, now: datetime) -> dict:
+        today = now.astimezone(marketcal.NY).date()
+        done = self._v1.get(sym)
+        if done and done[0] == today:
+            return done[1]
+        f = self.occ_cache / f"occ_{sym}.txt" if self.occ_cache else None
+        if not f or not f.exists():
+            return datachecks.v1_open_interest({}, {}, now, None)
+        from .occ import parse_series
+        try:
+            occ_at = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc)
+            occ_oi = {}
+            for prod, ed, k, c_oi, p_oi in parse_series(f.read_text(encoding="utf-8")):
+                occ_oi[(prod, ed, k, "C")] = c_oi
+                occ_oi[(prod, ed, k, "P")] = p_oi
+        except (OSError, ValueError) as e:
+            return datachecks._r("V1", datachecks.NC, f"OCC file unreadable: {e}")
+        mine = {(c.root, c.expiration.astimezone(marketcal.NY).date(), c.strike,
+                 "C" if c.option_type == OptionType.CALL else "P"): c.open_interest
+                for c in contracts if c.open_interest is not None}
+        r = datachecks.v1_open_interest(mine, occ_oi, now, occ_at)
+        if r["status"] != datachecks.NC:
+            self._v1[sym] = (today, r)
+        return r
+
+    def _sessions(self, sym: str, today, contracts: int, expiries: int) -> Optional[dict]:
+        """The previous session's chain size for V2, and today's recorded (raw folder: sessions.json)."""
+        if self.raw is None:
+            return None
+        f = self.raw.root / sym / "sessions.json"
+        try:
+            seen = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        except (OSError, ValueError):
+            seen = {}
+        prev_days = sorted(d for d in seen if d < today.isoformat())
+        prev = seen[prev_days[-1]] if prev_days else None
+        if marketcal.is_trading_day(today):
+            seen[today.isoformat()] = {"contracts": contracts, "expiries": expiries}
+            try:
+                atomic.write_text(f, json.dumps(seen, sort_keys=True))
+            except OSError:
+                pass
+        return prev
+
+    def _log_checks(self, sym: str, now: datetime, out: list) -> None:
+        """Every check result, one line a fetch, kept with the raw responses (the Monday proof reads it)."""
+        if self.raw is None:
+            return
+        try:
+            f = self.raw.root / sym / f"{now.astimezone(marketcal.NY):%Y%m%d}" / "checks.jsonl"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            with open(f, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"at": now.isoformat(), "checks": out}) + "\n")
+        except OSError:
+            pass
+
     def health_row(self) -> dict:
         bits = [f"calls since start {self.calls}"]
+        for sym, res in sorted(self.checks.items()):
+            bits.append(f"{sym} checks: " + ", ".join(f"{r['id']} {r['status']}" for r in res))
         if self.last_quality:
             bits.append({"RT": "quotes measured real-time", "DL": "quotes not shown to be real-time"}[self.last_quality])
         return {"name": "Tradier options chain (this PC only)", "provider": "Tradier brokerage API (your account, read-only)",
                 "pages": ["Levels", "Live table", "Heatmap"], "fresh_h": 2,
                 "last_ok": self.last_ok.isoformat() if self.last_ok else None, "error": self.last_error,
                 "note": "; ".join(bits)}
+
+
+def yahoo_price(sym: str) -> Optional[tuple]:
+    """(price, time) of the index from Yahoo's chart metadata, for V4 only; no Tradier key is ever sent there."""
+    from .occ import PRICE_URL, UA, YAHOO_SYM
+    try:
+        url = PRICE_URL.format(sym=urllib.parse.quote(YAHOO_SYM[sym]))
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=15) as r:
+            m = json.loads(r.read())["chart"]["result"][0]["meta"]
+        return float(m["regularMarketPrice"]), datetime.fromtimestamp(int(m["regularMarketTime"]), timezone.utc)
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
 
 
 class WithFallback:

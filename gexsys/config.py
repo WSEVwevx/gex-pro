@@ -130,7 +130,8 @@ def make_provider(cfg: MarketConfig, tradier_on: bool = True):
         from .providers import tradier
         if tradier_on and tradier.enabled():                # the owner's Tradier chain, this PC only (GEX_TRADIER=1, a key, not GitHub)
             from .providers.tradier_raw import RawStore      # every response kept for good (owner, 6 Dec 2026)
-            return tradier.WithFallback(tradier.TradierProvider(raw=RawStore(root.parent / "tradier_raw")), occ)
+            return tradier.WithFallback(tradier.TradierProvider(
+                raw=RawStore(root.parent / "tradier_raw"), yahoo=tradier.yahoo_price, occ_cache=root.parent / "occ_cache"), occ)
         return occ
     from .providers.synthetic import SyntheticProvider
     return SyntheticProvider(**p)
