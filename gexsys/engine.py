@@ -27,6 +27,13 @@ from typing import Optional
 from .models import ChainSnapshot, OptionContract, OptionType, Quality, SourceKind
 from . import marketcal, parity, pricing
 
+try:                      # optional: the runtime is the standard library; numpy only makes the profile faster
+    import numpy as _np
+except ImportError:       # pragma: no cover - the hosted build has no numpy: the loop below gives the same numbers
+    _np = None
+NUMPY_MIN = 500           # contracts: below this the plain loop is as fast
+NUMPY_CHUNK = 4096        # contracts per block: 201 x 4096 doubles per temporary, about 6.6 MB
+
 YEAR_SECONDS = 365.0 * 24 * 3600
 
 POSITIONING_MODELS = {
@@ -505,17 +512,40 @@ def gamma_profile(rows: list[ContractExposure], snap: ChainSnapshot, cfg: Engine
         q = contract_q(c, snap)
         prep.append((c.strike, (rate - q + 0.5 * vol * vol) * t, vol * sq, math.exp(-q * t), vol, sq,
                      r.sign * c.open_interest, c.multiplier))
+    grid = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
+    if _np is not None and len(prep) >= NUMPY_MIN:
+        return _profile_numpy(prep, grid, cfg.unit), coverage
+    return _profile_loop(prep, grid, cfg.unit), coverage
+
+
+def _profile_loop(prep: list, grid: list[float], unit: str) -> list[tuple[float, float]]:
+    """The reference: one contract at a time, pricing.bsm_gamma's arithmetic term for term."""
     log, exp, root2pi = math.log, math.exp, pricing.SQRT_2PI
     out = []
-    for i in range(n):
-        p = lo + (hi - lo) * i / (n - 1)
-        sc = unit_scale(cfg.unit, p)
+    for p in grid:
+        sc = unit_scale(unit, p)
         tot = 0.0
         for k, drift, vs, dq, vol, sq, w, mult in prep:
             d1 = (log(p / k) + drift) / vs
             tot += w * (dq * (exp(-0.5 * d1 * d1) / root2pi) / (p * vol * sq)) * mult * sc
         out.append((p, tot))
-    return out, coverage
+    return out
+
+
+def _profile_numpy(prep: list, grid: list[float], unit: str) -> list[tuple[float, float]]:
+    """The same sum with numpy, in blocks of contracts. Equal to _profile_loop up to rounding: the order of the
+    additions differs, so the recount bound is relative to the gross (sum of |terms|), never to the net, which can
+    be near zero (tests/test_profile_numpy.py: 1e-12 x gross)."""
+    a = _np.array([row[:6] for row in prep], dtype=float)
+    k, drift, vs, dq, vol, sq = a.T
+    wm = _np.array([row[6] * row[7] for row in prep], dtype=float)
+    pg = _np.array(grid, dtype=float)[:, None]
+    tot = _np.zeros(len(grid))
+    for i in range(0, len(prep), NUMPY_CHUNK):
+        j = slice(i, i + NUMPY_CHUNK)
+        d1 = (_np.log(pg / k[j]) + drift[j]) / vs[j]
+        tot += (wm[j] * (dq[j] * (_np.exp(-0.5 * d1 * d1) / pricing.SQRT_2PI) / (pg * vol[j] * sq[j]))).sum(axis=1)
+    return [(p, float(t) * unit_scale(unit, p)) for p, t in zip(grid, tot)]
 
 
 def find_crossings(profile: list[tuple[float, float]]) -> list[float]:
