@@ -108,6 +108,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/archive.py` | the history archive (branch `archive`), route `/api/archive`, hosted `archive.json` |
 | `gexpro/rawsave.py` | the morning save of raw OCC/Yahoo inputs (branch `raw`) |
 | `gexpro/occ_seed.py` | the OCC record's backfill from the `archive` branch (plans, 09:30 pastes, 1-minute bars from 25 Nov), what counts as the occ+vix series, and the git copy for this PC |
+| `gexpro/tradier_archive.py` | the Tradier archive (local only, when Tradier is on): each night packs every complete ET day of the saved responses (verbatim tar + compact `.jsonl.xz`), checks V20, uploads to the PRIVATE repo gex-pro-data (release `YYYY-MM`, manifest in git), downloads back (V19); disk report V21; never deletes |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
 | `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |
@@ -167,6 +168,7 @@ All append-only: never rewrite them.
 | `tools/check.py` | every check in one run (`--quick`, `--local`); the live recount on the newest saved stream day, SKIP when there is none |
 | `tools/verify_livevol.py` | independent recount of the live smile path from the stream's saved minutes (`--at HH:MM:SS`, `--every N`) |
 | `tools/session_watch.py` | records a live session from the local app every 5 min (`record`), then summarises gaps, Data health changes and levels (`report`); log in `%LOCALAPPDATA%\gexsys\sessionlog` |
+| `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
