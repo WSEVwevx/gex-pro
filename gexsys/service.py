@@ -281,6 +281,10 @@ class MarketWorker(threading.Thread):
             if self._accept(r):
                 self.last_success, self.last_error, self.failures = time.time(), None, 0
             interval = marketcal.refresh_interval(now, self.cfg.refresh)
+            fast = getattr(self.provider, "refresh_s", None)      # Tradier's near tier: every minute in the session
+            fast = fast(now) if callable(fast) else None
+            if fast:
+                interval = min(interval, fast)
             if not self.silent:
                 self._maybe_publish(now)
         except AuthError as e:

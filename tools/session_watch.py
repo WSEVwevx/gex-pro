@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import statistics
 import sys
 import time as _time
 import urllib.request
@@ -61,6 +62,10 @@ def sample(fetch=get, now: datetime | None = None) -> dict:
         rows = src if isinstance(src, list) else src.get("sources", src.get("rows", []))
         out["sources"] = {r.get("name"): [r.get("status"), str(r.get("detail") or r.get("reason") or "")[:160]]
                           for r in rows if isinstance(r, dict)}
+        tiers = {sym: t.get("age_s") for r in rows if isinstance(r, dict) and isinstance(r.get("tiers"), dict)
+                 for sym, t in r["tiers"].items() if isinstance(t, dict)}
+        if tiers:                    # Tradier's near-the-money quote age per tier, seconds (notes/prompts/tradier.md step 3)
+            out["tiers"] = tiers
     except Exception as e:  # noqa: BLE001
         out["sources_error"] = f"{type(e).__name__}: {e}"
     out["levels"] = {}
@@ -131,6 +136,18 @@ def report(d: date, every: float = 300.0) -> str:
                 if name in last or status not in ("ok",):
                     out.append(f"  {r['et']}  {name}: {last.get(name, '-')} -> {status}  {detail[:90]}")
                 last[name] = status
+    ages: dict = {}
+    for r in rows:
+        if r.get("et", "") < "09:30:00" or r.get("et", "") >= "16:00:00":
+            continue                 # quote age counts in the session only
+        for sym, a in (r.get("tiers") or {}).items():
+            for k, v in (a or {}).items():
+                if isinstance(v, (int, float)):
+                    ages.setdefault((sym, k), []).append(v)
+    for (sym, k), v in sorted(ages.items()):
+        v = sorted(v)
+        out.append(f"{sym} {k} tier quote age: median {statistics.median(v):.0f} s, max {v[-1]:.0f} s over {len(v)} samples "
+                   f"in the session (target: under 120 s)")
     for m in ("NQ", "ES"):
         lv = [(r["et"], r["levels"][m]) for r in rows if m in (r.get("levels") or {}) and "error" not in r["levels"][m]]
         if not lv:
