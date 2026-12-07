@@ -118,7 +118,19 @@ above both F0 and Yahoo's ^NDX on all 17 passes checked, which put every QQQ str
     fall back to the vendor's IV, because the Tradier provider keeps ORATS' hourly IV only for a
     contract without a two-sided quote (a fresher quote beats an hour-old model). The recount of the
     ES chain at 16:10:57 UTC: net -77.10e9 against -77.12e9, zero gamma within 0.1 pt, walls exact;
-    every borrowed IV was the opposite type's at the same strike. With `recompute_greeks = "always"` the vendor's own gamma
+    every borrowed IV was the opposite type's at the same strike.
+  - minutes from expiry: the same rules, nothing special. T is floored at 60 s, so a 0DTE option's vega is tiny
+    and most of its mids are refused; the refusal and the borrowed IV then decide the expiry. The NQ recount of
+    7 Dec at 3:59:57 PM ET (3 s before the 0DTE expiry) was 3.3% off only because the recount had drifted from
+    these rules (no refusal on its forward path: a QQQ put quoted 4.34/4.50 kept a 491% IV; nearest-strike
+    borrowing; the mean, not the median, of the long expiries' rates; V6 on long fits only, which on four ES
+    passes kept a same-day fit the app had refused). Fixed 8 Dec in `tools/verify_tradier.py`:
+    net -6.7839e9 against -6.7839e9, the 0DTE expiry -1.472e9 against -1.472e9, reference exact.
+  - on the forward path (an index expiry with a parity fit) the order is: Black-76 on (F, DF) from a mid that
+    passes V5 (refused the same way); else the vendor's IV, also after a refused solve; else the borrowed IV
+    (`gexsys/engine.py` `_on_forward`). The vendor-after-refusal step matters: on that pass 776 contracts took it,
+    and borrowing instead would move the net 3%. The verifier's own recount: -6.7813e9.
+  With `recompute_greeks = "always"` the vendor's own gamma
   is never used: Cboe rounds it to 4 decimals, which overstated deep in-the-money 0DTE gamma by ~40x.
 
 ### 4d. The previous session's smile (`gexsys/smile.py`, rules v1, this PC only)

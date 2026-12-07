@@ -127,5 +127,84 @@ class ForwardPass(unittest.TestCase):
         self.assertAlmostEqual(out["net"], want, delta=abs(want) * 1e-6)
 
 
+class SecondsBeforeExpiry(unittest.TestCase):
+    """The IV order of docs/METHODOLOGY.md on the forward path's old (BSM) leg, 3 s before a 0DTE expiry (T floored
+    at 60 s), where many quoted mids cannot pin a vol: a refused solve borrows linearly in strike from the same root
+    and expiry; never the vendor's IV, never the nearest strike's (7 Dec 2026, 3:59:57 PM ET: NQ 3.3% off)."""
+    ASOF = datetime(2026, 12, 7, 20, 59, 57, tzinfo=UTC)
+
+    def net(self, opts):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            save(d, "a.gz", self.ASOF, "/v1/markets/quotes", {"symbols": "SPX,SPY"},
+                 {"quotes": {"quote": [{"symbol": "SPX", "last": 7200.0}, {"symbol": "SPY", "last": 720.0}]}})
+            listed = dict(self.opt("call", 7200.0, 0), root_symbol="SPXW")         # an index strike, nothing else
+            save(d, "b.gz", self.ASOF, "/v1/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-07"},
+                 {"options": {"option": [listed]}})
+            save(d, "c.gz", self.ASOF, "/v1/markets/options/chains", {"symbol": "SPY", "expiration": "2026-12-07"},
+                 {"options": {"option": opts}})
+            return V.recount_forward(d, "ES", self.ASOF)
+
+    @staticmethod
+    def opt(kind, k, oi, bid=None, ask=None, ven=None):
+        return {"root_symbol": "SPY", "option_type": kind, "strike": k, "expiration_date": "2026-12-07",
+                "open_interest": oi, "contract_size": 100, "bid": bid, "ask": ask,
+                "greeks": {"mid_iv": ven} if ven else {}}
+
+    @staticmethod
+    def want(k, iv, oi):
+        """A put's exposure by hand: no index fit, so the reference is 7200 and the ratio 7200 / 720 = 10."""
+        ratio = 10.0
+        return -oi / ratio * V.gamma(7200.0, k * ratio, 60.0 / V.YEAR, V.rate(), V.div("SPY"), iv) * 100 * 7200.0 ** 2 * 0.01
+
+    def test_a_mid_below_intrinsic_borrows_linearly_not_the_nearest_strike(self):
+        self.assertIsNone(V.solve(False, 0.45, 720.0, 720.5, 60.0 / V.YEAR, V.rate(), V.div("SPY")))   # intrinsic 0.5
+        out = self.net([self.opt("call", 715.0, 0, ven=0.30), self.opt("call", 725.0, 0, ven=0.50),   # the smile
+                        self.opt("put", 720.5, 1000, 0.40, 0.50, ven=0.90)])
+        want = self.want(720.5, 0.30 + 0.20 * 5.5 / 10, 1000)   # 0.41; the nearest strike (725) gives 0.50, the vendor 0.90
+        self.assertAlmostEqual(out["net"], want, delta=abs(want) * 1e-9)
+        self.assertEqual(out["borrowed"], 1)
+
+    def test_a_mid_half_a_cent_cannot_pin_is_refused(self):
+        t, mid = 60.0 / V.YEAR, 0.015
+        self.assertIsNotNone(V.solve_on(lambda v: V.bsm(False, 720.0, 712.0, t, V.rate(), V.div("SPY"), v), mid))
+        self.assertIsNone(V.solve(False, mid, 720.0, 712.0, t, V.rate(), V.div("SPY")))   # a vol exists, not pinned
+        out = self.net([self.opt("put", 715.0, 0, ven=0.30), self.opt("put", 725.0, 0, ven=0.50),
+                        self.opt("put", 712.0, 1000, 0.01, 0.02, ven=0.90)])
+        want = self.want(712.0, 0.30, 1000)                           # below the smile's lowest strike: its IV
+        self.assertAlmostEqual(out["net"], want, delta=abs(want) * 1e-9)
+
+
+class ShortRate(unittest.TestCase):
+    """forward_fits: the short expiries' rate is the median implied rate of the long fits that pass V6 and V7
+    (gexsys/parity.py rate_curve), not their mean."""
+    S = 20000.0
+
+    def legs(self, r, days, noise=0.0):
+        """Exact parity C - P = DF (F - K) at 13 strikes within 2% of F, spreads 0.2, plus +-noise on C - P."""
+        df = math.exp(-r * days / 365.0)
+        return {float(k): {"C": (400.0 + df * (self.S - k) + noise * (-1) ** i, 0.2), "P": (400.0, 0.2)}
+                for i, k in enumerate(range(int(self.S) - 300, int(self.S) + 301, 50))}
+
+    def test_the_median_of_the_kept_long_rates(self):
+        spec = {"a": (0.042, 40), "b": (0.040, 45), "c": (0.0345, 50)}
+        fits, rr = V.forward_fits({n: self.legs(r, d) for n, (r, d) in spec.items()},
+                                  {n: d / 365.0 for n, (_, d) in spec.items()}, self.S, 0.04)
+        self.assertAlmostEqual(rr, 0.040, places=9)                  # the mean would be 0.0388
+        self.assertEqual(len(fits), 3)
+
+    def test_v6_drops_a_long_fit_whose_residuals_exceed_half_the_spread(self):
+        _, kept = V.forward_fits({"d": self.legs(0.05, 55)}, {"d": 55 / 365.0}, self.S, 0.04)
+        self.assertAlmostEqual(kept, 0.05, places=9)                 # clean: kept (V7: within 1.5 points of 4%)
+        _, noisy = V.forward_fits({"d": self.legs(0.05, 55, noise=2.0)}, {"d": 55 / 365.0}, self.S, 0.04)
+        self.assertEqual(noisy, 0.04)                                 # RMS 2 > half of 0.4: dropped, the fallback rate
+
+    def test_v6_drops_a_short_fit_too(self):
+        clean, _ = V.forward_fits({"e": self.legs(0.04, 1)}, {"e": 1 / 365.0}, self.S, 0.04)
+        self.assertAlmostEqual(clean["e"][0], self.S, places=6)       # F = K + (C - P) / DF at every strike
+        noisy, _ = V.forward_fits({"e": self.legs(0.04, 1, noise=2.0)}, {"e": 1 / 365.0}, self.S, 0.04)
+        self.assertNotIn("e", noisy)                                  # no fit: the old path, as gexsys/parity.py
+
+
 if __name__ == "__main__":
     unittest.main()
