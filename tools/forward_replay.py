@@ -99,7 +99,7 @@ def replay(base: Path, day: str, every: int = 1) -> dict:
             continue
         calls, starts = load(folder)
         starts = [t for t, s in starts if s.split(",")[0] == sym][::every]
-        cfg = gconfig.load(cfg_dir / cfg_name).engine
+        cfg = engine.EngineConfig(**{**gconfig.load(cfg_dir / cfg_name).engine.__dict__, "forward_math": False})
         new_cfg = engine.EngineConfig(**{**cfg.__dict__, "forward_math": True})
         rows = []
         for i, t0 in enumerate(starts):

@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.request
 from glob import glob
 from http.server import ThreadingHTTPServer
@@ -114,6 +115,23 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual((round(fp, 2), ft, mode, sp, stime), (round(26602.68 * 1.0106, 2), t, "measured", 26602.68, t))
         snap.spot = None                                   # no price at all: still nothing to map
         self.assertEqual(pipeline._futures_ref(cfg, snap, None)[2], "none")
+
+    def test_the_forward_path_runs_on_the_tradier_chain_only(self):
+        # it needs live two-sided quotes; OCC (none) and LSE (trades) keep the quoted price and the old path
+        import dataclasses
+        with tempfile.TemporaryDirectory() as tmp:
+            c = synth_cfg(tmp, engine={"forward_math": True})
+            prov = cfgmod.make_provider(c)
+            seen = []
+            real = eng.compute
+            for source in ("synthetic", "tradier"):
+                class P:
+                    def fetch_snapshot(self, *a, _s=source):
+                        return dataclasses.replace(prov.fetch_snapshot(*a), source=_s)
+                with mock.patch("gexsys.engine.compute", side_effect=lambda s, cfg, **k: seen.append(cfg.forward_math) or real(s, cfg, **k)):
+                    run_once(c, P())
+            self.assertFalse(seen[0])
+            self.assertTrue(seen[-1])
 
     def test_futures_options_csv_identity(self):
         c = cfgmod.from_dict({"market": "MES", "source": "ES_FOP", "provider": {
