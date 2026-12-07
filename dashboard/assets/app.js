@@ -2595,9 +2595,18 @@ $("hmLevels").addEventListener("change", e => { hmShowLv = e.target.checked; sto
 let scr = null, scrSort = store.get("gex.drvsort", "impact"), scrDir = Number(store.get("gex.drvdir", "-1")) || -1;
 const SCR_COLS = [["symbol", "Stock"], ["spark", "20 days"], ["price", "Price"], ["pct", "Today"], ["ext", "Pre / after"],
   ["weight", "Weight"], ["impact", "Index pts"], ["rel_volume", "Rel vol"], ["earnings", "Earnings"]];
+// right after the app starts the first Screener download takes about 30 s: until a page with stocks arrives, ask
+// again every 5 s instead of waiting for the 2-minute timer
+let scrRetry = null;
 async function loadScreener(){
-  try { scr = await (await fetchFresh(STATIC ? "data/screener.json" : "/api/screener")).json(); }
-  catch(e){ if(!scr) $("drvRows").innerHTML = `<tr><td colspan="9" class="expl">${esc(offline())}</td></tr>`; return; }
+  let got = null;
+  try { got = await (await fetchFresh(STATIC ? "data/screener.json" : "/api/screener")).json(); }
+  catch(e){ if(!scr) $("drvRows").innerHTML = `<tr><td colspan="9" class="expl">${esc(offline())}</td></tr>`; }
+  if(got && got.stocks && got.stocks.length) scr = got;
+  if(!(scr && scr.stocks && scr.stocks.length)){
+    if(!scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 5000);
+    return;
+  }
   renderScreener();
 }
 function spark(v){
