@@ -197,5 +197,6 @@ def estimates_only(gex, d: date, market: str) -> str | None:
     seen = [s for w in gex.workers.values() if w.cfg.market == market for _, s in _before_open(w, d)]
     if seen and all(s.get("backup") for s in seen):
         return ("only estimates were saved before the open (OCC open interest with modeled vols); this record grades "
-                "full quoted option chains only, which the app no longer has: see the OCC and smile records")
+                "full quoted option chains only, from public sources (the Tradier chain on this PC stays out of it by design): "
+                "see the OCC and smile records")
     return None

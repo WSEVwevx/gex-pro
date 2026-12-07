@@ -138,6 +138,21 @@ class Snapshot(unittest.TestCase):
         live = provider(Fake()).fetch_snapshot("NDX")                          # in the session: solved now, as before
         self.assertIsNone([c for c in live.contracts if c.root == "NDXP" and c.option_type == OptionType.CALL][0].greeks_time)
 
+    def test_an_index_price_stamped_after_its_close_counts_from_the_close(self):
+        lim = SimpleNamespace(wait=lambda: None)
+        class Late(Fake):          # QQQ's quote stamped late Sunday, as SPX's was on 6 Dec; NDX is a fixed SPX stand-in here
+            def __call__(self, req, timeout=None):
+                r = Fake.__call__(self, req, timeout)
+                if "/markets/quotes" in req.full_url:
+                    body = json.loads(r.read())
+                    body["quotes"]["quote"][0].update(trade_date=MS(datetime(2026, 12, 7, 4, 44, tzinfo=timezone.utc)))
+                    r = io.BytesIO(json.dumps(body).encode())
+                return r
+        sun = datetime(2026, 12, 7, 6, 0, tzinfo=timezone.utc)               # Monday 01:00 ET
+        s = tradier.TradierProvider(token="test-token-not-real", opener=Late(), clock=sun.timestamp, limiter=lim).fetch_snapshot("NDX")
+        self.assertEqual(s.spot_time, datetime(2026, 12, 4, 21, 0, tzinfo=timezone.utc))       # Friday's 16:00 ET close
+        self.assertEqual(s.spot, 26000.0)                                     # a timed quote is used as it is
+
     def test_no_etf_price_means_index_options_only(self):
         s = provider(Fake(qqq=False)).fetch_snapshot("NDX", 45, True)
         self.assertFalse(any(c.symbol.endswith("@NDX") for c in s.contracts))

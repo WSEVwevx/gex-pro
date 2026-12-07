@@ -339,6 +339,9 @@ class TradierProvider:
                 derived_note = (f"{source_key} outside cash hours: the last close {ref:,.2f} (Tradier's derived value "
                                 f"{spot:,.2f} not used)")
                 spot, spot_t = ref, marketcal.last_close(now)
+        if spot_t and marketcal.session_state(now) != "RTH" and spot_t > marketcal.last_close(now):
+            spot_t = marketcal.last_close(now)   # an index prints nothing after its close: a later stamp (SPX read
+            # Sunday 23:44 ET on 6 Dec) is not a new price, and the day range must count from the close as for NDX
         if not spot:
             raise ProviderUnavailable(f"no Tradier price for {source_key}")
         rows = self._chain(source_key, src.multiplier, now, max_dte, include_0dte)
