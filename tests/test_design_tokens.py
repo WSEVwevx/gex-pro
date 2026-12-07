@@ -146,5 +146,14 @@ class DesignTokens(unittest.TestCase):
         self.assertIn("box-shadow:var(--card-shadow)", card)
 
 
+
+class NarrowTables(unittest.TestCase):
+    def test_the_logs_and_the_screener_fit_their_card_from_821_to_1180_px(self):
+        # 7 Dec 2026: at 900 px Level history, Every session, the Screener table and the expiry strip scrolled sideways
+        css = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
+        rule = next(l for l in css.splitlines() if l.startswith("@media(min-width:821px) and (max-width:1180px){.trk-log table"))
+        for part in (".trk-log table,.scr-wrap table{min-width:0}", "white-space:normal", ".ld-strip{flex-wrap:wrap}"):
+            self.assertIn(part, rule)
+
 if __name__ == "__main__":
     unittest.main()
