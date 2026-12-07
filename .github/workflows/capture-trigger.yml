@@ -1,0 +1,49 @@
+# Starts the PRIVATE repo's Tradier capture at each capture time (gexpro/cloud_capture.py slots(): 10 minutes before
+# the open, every 15 minutes in the session, 20 minutes after the close; all from marketcal). It only dispatches: no
+# key, no data. The capture skips itself while the owner's PC captures (its PC_ACTIVE_UNTIL heartbeat).
+# GitHub's schedule is not reliable here (cloud.yml: 1 scheduled run of about 70), so, like cloud.yml, each run waits
+# for the next capture time (at most 55 minutes), starts it, then starts the next run. The hourly cron only restarts
+# the chain if it ever stops; overlapping chains collapse (concurrency: one running, one waiting).
+# The secret CAPTURE_DISPATCH_TOKEN is the owner's fine-grained token: Actions on WSEVwevx/gex-pro-data only.
+name: Capture trigger
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write                    # only to start this workflow's next run
+
+concurrency:
+  group: capture-trigger
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Wait for the next capture time and start it
+        env:
+          GH_TOKEN: ${{ secrets.CAPTURE_DISPATCH_TOKEN }}
+        run: |
+          read -r wait slot <<< "$(python -m gexpro --log-level WARNING cloud-next)"
+          echo "waiting ${wait}s for capture time ${slot}"
+          sleep "$wait"
+          if [ "$slot" != "-" ]; then
+            gh workflow run capture.yml -R WSEVwevx/gex-pro-data -f slot="$slot"
+            echo "started the private capture for $(date -u -d "@$slot" +%H:%MZ)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Start the next run
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run capture-trigger.yml --ref main -R "${{ github.repository }}"

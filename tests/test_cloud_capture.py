@@ -1,0 +1,294 @@
+"""Tradier captures in the private repo while the PC is off (gexpro/cloud_capture.py; owner, 7 Dec 2026).
+
+The capture times come from marketcal; Tradier runs on GitHub only in the private repo's capture job; the PC pulls each
+capture in after checking its SHA-256, never over a file and never beside its own pass; its heartbeat keeps the cloud
+quiet while it captures; every cloud column on the heatmap says it is one; the workflows keep keys and data apart."""
+import json
+import os
+import tarfile
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from gexpro import cloud_capture as cc
+from gexsys import heatmap, marketcal
+from gexsys.providers import tradier
+
+ROOT = Path(__file__).resolve().parents[1]
+UTC = timezone.utc
+
+
+def et(y, mo, d, h, mi):
+    return datetime(y, mo, d, h, mi, tzinfo=marketcal.NY).astimezone(UTC)
+
+
+class Slots(unittest.TestCase):
+    def test_a_full_day(self):
+        s = cc.slots(date(2026, 12, 8))
+        self.assertEqual(len(s), 28)                                   # 9:20, 9:30 ... 3:45 (26), 4:20
+        self.assertEqual(s[0], et(2026, 12, 8, 9, 20))
+        self.assertEqual(s[1], et(2026, 12, 8, 9, 30))
+        self.assertEqual(s[-2], et(2026, 12, 8, 15, 45))
+        self.assertEqual(s[-1], et(2026, 12, 8, 16, 20))
+        self.assertTrue(all(b - a <= timedelta(minutes=35) for a, b in zip(s, s[1:])))
+
+    def test_an_early_close_and_a_day_off(self):
+        s = cc.slots(date(2026, 11, 27))                                # closes 1:00 PM ET (marketcal)
+        self.assertEqual(s[-2], et(2026, 11, 27, 12, 45))
+        self.assertEqual(s[-1], et(2026, 11, 27, 13, 20))
+        self.assertEqual(len(s), 16)
+        self.assertEqual(cc.slots(date(2026, 12, 12)), [])              # Saturday
+        self.assertEqual(cc.slots(date(2026, 12, 25)), [])              # Christmas
+
+    def test_the_next_slot_and_the_chain_plan(self):
+        self.assertEqual(cc.next_slot(et(2026, 12, 8, 9, 30)), et(2026, 12, 8, 9, 45))     # never the one now
+        self.assertEqual(cc.next_slot(et(2026, 12, 8, 9, 29, )), et(2026, 12, 8, 9, 30))
+        self.assertEqual(cc.next_slot(et(2026, 12, 11, 17, 0)), et(2026, 12, 14, 9, 20))   # Friday -> Monday
+        self.assertEqual(cc.trigger_plan(et(2026, 12, 8, 9, 40)), (300, int(et(2026, 12, 8, 9, 45).timestamp())))
+        self.assertEqual(cc.trigger_plan(et(2026, 12, 11, 17, 0)), (3300, None))           # far away: wait, next link
+
+
+class GitHubFence(unittest.TestCase):
+    def env(self, **kv):
+        base = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "GITHUB_REPOSITORY", "GEX_TRADIER_CLOUD", "GEX_NO_LSE")}
+        return mock.patch.dict(os.environ, {**base, **kv}, clear=True)
+
+    def test_only_the_private_repos_capture_job(self):
+        with self.env(GITHUB_ACTIONS="true"):
+            self.assertIsNotNone(tradier.why_not_here())
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro", GEX_TRADIER_CLOUD="1"):
+            self.assertIsNotNone(tradier.why_not_here())                 # the public repo: never
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro-data"):
+            self.assertIsNotNone(tradier.why_not_here())                 # not asked for
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro-data", GEX_TRADIER_CLOUD="1"):
+            self.assertIsNone(tradier.why_not_here())
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro-data", GEX_TRADIER_CLOUD="1", GEX_NO_LSE="1"):
+            self.assertIsNotNone(tradier.why_not_here())                 # never the hosted build or the archive
+        self.assertEqual(tradier.CLOUD_REPO, cc.REPO)
+
+    def test_capture_refuses_anywhere_else(self):
+        with self.env(), tempfile.TemporaryDirectory() as tmp, self.assertRaises(RuntimeError):
+            cc.capture(Path(tmp))
+
+    def test_each_snapshot_says_it_is_a_cloud_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = cc.CloudStore(tmp).save("NQ-TRADIER", {"asof": "2026-12-08T15:00:01.000001+00:00", "status": "OK"})
+            self.assertEqual(json.loads(p.read_text())["capture"], "cloud")
+
+
+def make_capture(folder: Path, snaps: dict, extra: dict = None) -> None:
+    """snaps: {"NQ-TRADIER/20261208/150001_000001": {...}}"""
+    for k, v in snaps.items():
+        p = folder / "snapshots" / (k + ".json")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(v))
+    for k, v in (extra or {}).items():
+        p = folder / k
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(v)
+
+
+class FakeGh:
+    """The private repo's releases in a folder: {tag: {name: path}}."""
+    def __init__(self, releases: dict, runs: list = ()):
+        self.releases, self.runs, self.calls = releases, list(runs), []
+
+    def run(self, args):
+        self.calls.append(args)
+        if args[:2] == ["release", "list"]:
+            return "\n".join(self.releases) + "\n"
+        if args[:2] == ["run", "list"]:
+            return json.dumps(self.runs)
+        if args[:2] == ["variable", "set"]:
+            return ""
+        raise AssertionError(args)
+
+    def assets(self, tag):
+        r = self.releases.get(tag)
+        return None if r is None else {n: 1 for n in r}
+
+    def download(self, tag, name, dest):
+        out = Path(dest) / name
+        out.write_bytes(Path(self.releases[tag][name]).read_bytes())
+        return out
+
+
+class Pull(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        self.base = self.t / "gexsys"
+        self.now = et(2026, 12, 8, 16, 30)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def capture(self, snaps, started, extra=None, corrupt=False):
+        src = self.t / f"cap{started:%H%M%S}"
+        make_capture(src, snaps, extra)
+        tag, tgz, sha = cc.pack(src, self.t / "out", started)
+        if corrupt:
+            sha.write_text("0" * 64 + "\n")
+        return tag, {tgz.name: tgz, sha.name: sha}
+
+    def comp(self, gh):
+        return cc.CloudCapture(self.base, workers=lambda: {}, gh=gh, clock=lambda: self.now.timestamp())
+
+    def test_brings_in_snapshots_checked_and_never_over_the_pcs_own(self):
+        snap = lambda t: {"asof": t, "status": "OK", "capture": "cloud", "provider": "TRADIER"}
+        tag, files = self.capture({"NQ-TRADIER/20261208/150001_000001": snap("2026-12-08T15:00:01+00:00"),
+                                   "ES-TRADIER/20261208/150002_000002": snap("2026-12-08T15:00:02+00:00"),
+                                   "NQ-TRADIER/20261208/151500_000003": snap("2026-12-08T15:15:00+00:00")},
+                                  et(2026, 12, 8, 10, 0), extra={"tradier_raw/NDX/20261208/100000_1.gz": b"x",
+                                                                 "report.json": b"{}"})
+        self.assertEqual(tag, "cloud-20261208")
+        own = self.base / "snapshots" / "NQ-TRADIER" / "20261208"
+        own.mkdir(parents=True)
+        (own / "151530_000000.json").write_text('{"mine": 1}')       # the PC's own pass 30 s later: it wins
+        gh = FakeGh({tag: files, "2026-12": {}})
+        c = self.comp(gh)
+        self.assertEqual(c.pull(), {"captures": 1, "snapshots": 2})
+        self.assertTrue((own / "150001_000001.json").exists())
+        self.assertFalse((own / "151500_000003.json").exists())
+        self.assertTrue((self.base / "snapshots" / "ES-TRADIER" / "20261208" / "150002_000002.json").exists())
+        self.assertFalse((self.base / "tradier_raw").exists())         # the raw responses stay in the private repo
+        self.assertIsNone(c.state["error"])
+        self.assertEqual(c.pull(), {"captures": 0, "snapshots": 0})    # once only
+        (own / "150001_000001.json").write_text('{"changed": 1}')
+        c.state["imported"] = {}
+        c.pull()
+        self.assertEqual(json.loads((own / "150001_000001.json").read_text()), {"changed": 1})   # never overwritten
+
+    def test_a_bad_checksum_brings_in_nothing_and_says_so(self):
+        tag, files = self.capture({"NQ-TRADIER/20261208/150001_000001": {"asof": "x", "capture": "cloud"}},
+                                  et(2026, 12, 8, 10, 0), corrupt=True)
+        c = self.comp(FakeGh({tag: files}))
+        c.pull()
+        self.assertIn("SHA-256", c.state["error"])
+        self.assertFalse((self.base / "snapshots").exists())
+
+    def test_a_capture_waits_for_its_checksum_and_old_days_are_left(self):
+        tag, files = self.capture({"NQ-TRADIER/20261208/150001_000001": {"asof": "x", "capture": "cloud"}},
+                                  et(2026, 12, 8, 10, 0))
+        files = {n: p for n, p in files.items() if not n.endswith(".sha256")}
+        c = self.comp(FakeGh({tag: files, "cloud-20261101": {}}))
+        self.assertEqual(c.pull(), {"captures": 0, "snapshots": 0})
+        self.assertFalse(any(a[:2] == ["release", "view"] for a in c.gh.calls))
+
+    def test_unexpected_members_are_refused(self):
+        src = self.t / "evil"
+        src.mkdir()
+        tgz = self.t / "evil.tar.gz"
+        with tarfile.open(tgz, "w:gz") as tf:
+            (src / "a").write_text("x")
+            tf.add(src / "a", arcname="../outside.json")
+        with tarfile.open(tgz) as tf, self.assertRaises(RuntimeError):
+            cc.snapshot_members(tf)
+
+    def test_a_snapshot_not_marked_cloud_is_refused(self):
+        tag, files = self.capture({"NQ-TRADIER/20261208/150001_000001": {"asof": "x"}}, et(2026, 12, 8, 10, 0))
+        c = self.comp(FakeGh({tag: files}))
+        c.pull()
+        self.assertIn("not marked as a cloud capture", c.state["error"])
+
+
+class Heartbeat(unittest.TestCase):
+    def worker(self, ok):
+        return SimpleNamespace(provider=SimpleNamespace(primary=SimpleNamespace(last_ok=ok)))
+
+    def test_keeps_the_cloud_quiet_while_the_pc_captures(self):
+        now = et(2026, 12, 8, 10, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            gh = FakeGh({})
+            ws = {"NQ": self.worker(now - timedelta(seconds=50)), "ES": self.worker(None)}
+            c = cc.CloudCapture(Path(tmp), workers=lambda: ws, gh=gh)
+            self.assertTrue(c.heartbeat(now))
+            self.assertEqual(gh.calls[-1], ["variable", "set", "PC_ACTIVE_UNTIL", "-R", "WSEVwevx/gex-pro-data",
+                                            "--body", str(int(now.timestamp()) + 720)])
+            self.assertFalse(c.heartbeat(now + timedelta(minutes=2)))          # renewed every 3 minutes
+            ws["NQ"] = self.worker(now)
+            self.assertTrue(c.heartbeat(now + timedelta(minutes=3)))
+            ws["NQ"] = self.worker(now - timedelta(minutes=10))                 # Tradier failing here: the cloud takes over
+            self.assertFalse(c.heartbeat(now + timedelta(minutes=10)))
+            self.assertEqual(len(gh.calls), 2)
+
+    def test_the_cover_beats_the_gap_between_captures(self):
+        # renewed every 3 minutes for 12: the cloud waits at most one capture after the PC stops
+        self.assertLess(cc.COVER_S, cc.EVERY.total_seconds())
+        self.assertLess(cc.BEAT_S, cc.COVER_S)
+
+
+class Minutes(unittest.TestCase):
+    def test_counts_jobs_that_ran_rounded_up(self):
+        runs = [{"createdAt": "2026-12-08T15:00:05Z", "startedAt": "2026-12-08T15:00:10Z", "updatedAt": "2026-12-08T15:02:11Z", "conclusion": "success"},
+                {"createdAt": "2026-12-08T15:15:05Z", "startedAt": "2026-12-08T15:15:10Z", "updatedAt": "2026-12-08T15:15:13Z", "conclusion": "skipped"},
+                {"createdAt": "2026-12-08T15:30:05Z", "startedAt": "2026-12-08T15:30:10Z", "updatedAt": "2026-12-08T15:30:14Z", "conclusion": "success"},
+                {"createdAt": "2026-11-30T15:00:05Z", "startedAt": "2026-11-30T15:00:10Z", "updatedAt": "2026-11-30T15:09:10Z", "conclusion": "success"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}, runs))
+            got = c._runs(et(2026, 12, 8, 16, 0))
+        self.assertEqual(got, {"month": "2026-12", "started": 3, "captured": 1, "minutes": 3, "newest": "2026-12-08T15:30:05Z"})
+
+    def test_a_stopped_chain_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}))
+            c.state["runs"] = {"newest": "2026-12-08T14:30:05Z"}                 # 9:30 AM ET
+            self.assertIn("has not started a capture since 9:30 AM ET", c.trigger_late(et(2026, 12, 8, 11, 0)))
+            self.assertIsNone(c.trigger_late(et(2026, 12, 8, 10, 0)))
+            self.assertIsNone(c.trigger_late(et(2026, 12, 12, 11, 0)))            # Saturday
+
+
+class HeatmapLabel(unittest.TestCase):
+    def test_a_cloud_column_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "NQ-TRADIER" / "20261208"
+            day.mkdir(parents=True)
+            heat = {"base": 25000, "w": 10, "v": [1.0, -2.0]}
+            for stem, t, cap in (("150000_000000", "2026-12-08T15:00:00+00:00", "cloud"), ("151600_000000", "2026-12-08T15:16:00+00:00", None)):
+                s = {"asof": t, "status": "OK", "provider": "TRADIER", "heat": heat}
+                if cap:
+                    s["capture"] = cap
+                (day / f"{stem}.json").write_text(json.dumps(s))
+            cols = heatmap.columns_from(day.parent, datetime(2026, 12, 8, tzinfo=UTC), provider="TRADIER")
+            srcs = [heatmap.label(c, heatmap.SOURCE_LABEL["TRADIER"]) for c in cols]
+        self.assertEqual(srcs, ["GitHub: Tradier cloud capture", "this PC: Tradier full chain"])
+        self.assertTrue(all("cloud" not in c for c in cols))
+
+
+class Recount(unittest.TestCase):
+    def test_the_recount_takes_the_pcs_own_pass(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import verify_tradier as vt
+        with tempfile.TemporaryDirectory() as tmp:
+            day = Path(tmp) / "20261208"
+            day.mkdir()
+            for stem, t, cap in (("150000_000000", "2026-12-08T15:00:00+00:00", None), ("151500_000000", "2026-12-08T15:15:00+00:00", "cloud")):
+                (day / f"{stem}.json").write_text(json.dumps({"asof": t, "provider": "TRADIER", "status": "OK", **({"capture": cap} if cap else {})}))
+            self.assertEqual(vt.latest_session_snapshot(Path(tmp))["asof"], "2026-12-08T15:00:00+00:00")
+
+
+class Workflows(unittest.TestCase):
+    TRIGGER = (ROOT / ".github" / "workflows" / "capture-trigger.yml").read_text(encoding="utf-8")
+
+    def test_the_public_chain_only_dispatches_the_private_capture(self):
+        t = self.TRIGGER
+        self.assertIn("gh workflow run capture.yml -R WSEVwevx/gex-pro-data -f slot=", t)
+        self.assertIn("GH_TOKEN: ${{ secrets.CAPTURE_DISPATCH_TOKEN }}", t)
+        self.assertIn("python -m gexpro --log-level WARNING cloud-next", t)
+        self.assertIn("gh workflow run capture-trigger.yml --ref main", t)
+        self.assertIn("cancel-in-progress: false", t)
+
+    def test_no_public_workflow_touches_the_tradier_key_or_capture(self):
+        for f in (ROOT / ".github" / "workflows").glob("*.yml"):
+            text = f.read_text(encoding="utf-8")
+            self.assertNotIn("TRADIER_KEY", text, f.name)
+            self.assertNotIn("GEX_TRADIER_CLOUD", text, f.name)
+            self.assertNotIn("cloud-capture", text, f.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

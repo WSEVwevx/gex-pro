@@ -448,7 +448,8 @@ def latest_session_snapshot(folder: Path):
                            reverse=True):
             s = json.loads((folder / day / name).read_text(encoding="utf-8"))
             t = datetime.fromisoformat(s["asof"])
-            if s.get("provider") == "TRADIER" and s.get("status") != "UNAVAILABLE" and marketcal.session_state(t) == "RTH":
+            # a cloud capture's raw responses are in the private repo, not this PC's tradier_raw (gexpro/cloud_capture.py)
+            if s.get("provider") == "TRADIER" and s.get("status") != "UNAVAILABLE" and marketcal.session_state(t) == "RTH"                     and s.get("capture") != "cloud":
                 return s
     return None
 
