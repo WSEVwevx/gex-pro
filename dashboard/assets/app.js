@@ -603,7 +603,7 @@ $("mcRun").onclick = async () => {
   loadMathCheck();
 };
 
-function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : `${Math.floor(r/60)} h ${r%60} min ago`; }
+function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : r < 2880 ? `${Math.floor(r/60)} h ${r%60} min ago` : `${Math.floor(r/1440)} d ago`; }
 
 function render(){
   document.documentElement.classList.remove("booting");                  // drawn in this same task: no frame with old heights
@@ -1235,7 +1235,7 @@ function drawReplay(){
 function renderExpiry(s){
   const rows = Object.entries(s.by_expiry || {}).sort((a, b) => a[0].localeCompare(b[0])).slice(0, 8);
   const mx = Math.max(1, ...rows.map(([, v]) => v.abs));
-  $("byExpiry").innerHTML = rows.length ? `<table><tr><th>Expiration</th><th>Net gamma</th><th style="width:38%">Share of total</th></tr>${rows.map(([e, v]) => {
+  $("byExpiry").innerHTML = rows.length ? `<table><tr><th>Expiration</th><th>Net gamma</th><th style="width:38%" title="This expiration's gamma, calls and puts added without sign, as a share of all expirations' (gross)">Share of all gamma</th></tr>${rows.map(([e, v]) => {
     const dLbl = new Date(e + "T12:00:00Z").toLocaleDateString("en-US", {weekday:"short", month:"short", day:"numeric", timeZone:"UTC"});
     return `<tr><td>${esc(dLbl)}</td><td class="m" style="color:${v.net >= 0 ? "var(--pos)" : "var(--neg)"}">${money(v.net)}</td>
       <td><span class="xbar" style="width:${Math.max(2, 100 * v.abs / mx * 0.7)}%;background:${v.net >= 0 ? "var(--pos)" : "var(--neg)"}"></span> <span class="m c-ink3">${s.gross ? num(100 * v.abs / s.gross, 0) : "-"}%</span></td></tr>`; }).join("")}</table>` : `<div>${stateHtml("empty", "Nothing to list yet", "This table fills from the options chain. It appears with the next refresh, about a minute while the market is open.")}</div>`;
@@ -2171,12 +2171,15 @@ function renderLiveTable(){
     <div class="now"><b class="ld-chip now">PX</b><span>${esc(w.market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span><em>${num(ref, 2)}</em><i></i></div></div>`;
   const pcOI = T[2] ? T[3] / T[2] : null, pcV = T[4] ? T[5] / T[4] : null;
   const act = rows.reduce((b, x) => x.v[4] + x.v[5] > b.v[4] + b.v[5] ? x : b, rows[0]);
+  // before the open, overnight and on days without a session the chain's volume is the last session's, not today's
+  const vPh = sessionPhase(new Date(), data && data.calendar).phase, vDay = vPh === "cash session" || vPh === "after the close" ? "today" : "in the last session";
+  const vLag = /TRADIER/i.test(s.provider || "") ? "from your Tradier quotes" : "15-min delayed";
   $("ldActivity").innerHTML = `<div class="metrics">
     <div class="metric"><div class="eyebrow">Put/call OI</div><div class="v">${pcOI == null ? "-" : num(pcOI, 2)}</div><div class="s">${pcOI == null ? "" : pcOI > 1 ? "more puts open" : "more calls open"}</div></div>
-    <div class="metric"><div class="eyebrow">Put/call volume</div><div class="v">${s.backup || pcV == null ? "-" : num(pcV, 2)}</div><div class="s">${s.backup ? NO_VOLUME : pcV == null ? "" : pcV > 1 ? "puts trading more today" : "calls trading more today"}</div></div>
-    <div class="metric"><div class="eyebrow">Most traded strike</div><div class="v">${s.backup ? "-" : num(act.f, 0)}</div><div class="s">${s.backup ? NO_VOLUME : num(act.v[4] + act.v[5], 0) + " contracts today"}</div></div>
+    <div class="metric"><div class="eyebrow">Put/call volume</div><div class="v">${s.backup || pcV == null ? "-" : num(pcV, 2)}</div><div class="s">${s.backup ? NO_VOLUME : pcV == null ? "" : pcV > 1 ? `puts traded more ${vDay}` : `calls traded more ${vDay}`}</div></div>
+    <div class="metric"><div class="eyebrow">Most traded strike</div><div class="v">${s.backup ? "-" : num(act.f, 0)}</div><div class="s">${s.backup ? NO_VOLUME : num(act.v[4] + act.v[5], 0) + ` contracts ${vDay}`}</div></div>
     <div class="metric"><div class="eyebrow">Biggest GEX strike</div><div class="v">${num(rows.reduce((b, x) => Math.abs(x.v[0]) > Math.abs(b.v[0]) ? x : b, rows[0]).f, 0)}</div><div class="s">in the rows shown</div></div></div>
-    <div class="expl">${s.backup ? "Open interest from OCC as of the last close; no volume (OCC has none)." : "Open interest is as of yesterday's close; volume is today's, 15-min delayed."}</div>`;
+    <div class="expl">${s.backup ? "Open interest from OCC as of the last close; no volume (OCC has none)." : `Open interest is as of the previous close; volume is ${vDay === "today" ? "today's" : "the last session's"}, ${vLag}.`}</div>`;
 }
 
 // ---------- market tape: real quotes (Yahoo, exchange data delayed), scrolling across the top
@@ -2977,14 +2980,17 @@ function renderPlan(w){
   // levels are numbered by strength, not price: only name a "next" level that lies beyond C1 / P1
   const C2 = lv.C2 != null && lv.C2 > C1 ? lv.C2 : null, P2 = lv.P2 != null && lv.P2 < P1 ? lv.P2 : null;
   const here = planHere(ref, C1, P1, F);
+  const [hiE, loE] = planEdges(C1, P1, F);
+  // the outer zones start at their edge (C1 or the flip): a "next" level must lie beyond that edge, not just beyond C1 / P1
+  const C2o = C2 != null && C2 > hiE ? C2 : null, P2o = P2 != null && P2 < loE ? P2 : null;
   // the zones use the first expiry's flip; the Regime row counts every expiry, so the zones name their own scope
   const fl = lv.flip != null ? "the flip" : "zero gamma", g0 = lv.flip != null ? "0DTE " : "";
   const [hi, lo] = planEdges(C1, P1, F), top = hi === C1 ? `C1 ${p(C1)}` : `${fl} ${p(F)}`, bot = lo === P1 ? `P1 ${p(P1)}` : `${fl} ${p(F)}`;
   const rows = [
-    C1 != null && [`Above ${top}`, "positive-gamma extension: rallies tend to slow" + (C2 != null ? `; next call level ${p(C2)}` : ""), here === "above"],
+    C1 != null && [`Above ${top}`, "positive-gamma extension: rallies tend to slow" + (C2o != null ? `; next call level ${p(C2o)}` : ""), here === "above"],
     C1 != null && F != null && C1 > F && [`Between ${fl} ${p(F)} and C1 ${p(C1)}`, `positive ${g0}gamma: expect two-way trade and fades back toward the middle`, here === "upper"],
     P1 != null && F != null && P1 < F && [`Between P1 ${p(P1)} and ${fl} ${p(F)}`, `negative ${g0}gamma: moves can extend` + (P2 != null ? `; a break of P1 opens ${p(P2)}` : ""), here === "lower"],
-    P1 != null && [`Below ${bot}`, "hedging adds to selling" + (P2 != null ? `; next put level ${p(P2)}` : ""), here === "below"],
+    P1 != null && [`Below ${bot}`, "hedging adds to selling" + (P2o != null ? `; next put level ${p(P2o)}` : ""), here === "below"],
   ].filter(Boolean);
   const old = oldDay(s.asof), rs = sessionOf(Date.parse(s.asof), data && data.calendar);
   // the plan's own session: an earlier one, today's after its close (a review), the last one on a day without a session

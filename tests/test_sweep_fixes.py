@@ -15,10 +15,10 @@ HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 class Ages(unittest.TestCase):
     def test_never_sixty_minutes(self):
         fn = next(l for l in JS.splitlines() if l.startswith("function ago(iso){"))
-        cases = [0.5, 1.2, 59.4, 59.7, 60, 119.6, 1679.8]
+        cases = [0.5, 1.2, 59.4, 59.7, 60, 119.6, 1679.8, 25380]
         src = fn + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(m => ago(new Date(Date.now() - m * 60000).toISOString()))))"
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(got, ["just now", "1 min ago", "59 min ago", "1 h 0 min ago", "1 h 0 min ago", "2 h 0 min ago", "28 h 0 min ago"])
+        self.assertEqual(got, ["just now", "1 min ago", "59 min ago", "1 h 0 min ago", "1 h 0 min ago", "2 h 0 min ago", "28 h 0 min ago", "17 d ago"])   # 423 h: in days
 
 
 class Heatmap(unittest.TestCase):

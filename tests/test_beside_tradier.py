@@ -70,6 +70,15 @@ class BesideTradier(unittest.TestCase):
         _, one = GexComponent.from_workers({self.main.key: self.main})._pine_all({"market": ["NQ"]})
         self.assertEqual(both, one)                                                     # one paste per market
 
+    def test_data_health_names_the_comparison_worker_and_lists_one_paste_per_market(self):
+        self.main.step()
+        self.shadow.step()
+        names = [r["name"] for r in self.gex.sources()]
+        self.assertEqual(names.count("NQ TradingView paste"), 1)
+        self.assertEqual(names.count("NQ options chain"), 1)
+        self.assertIn("NQ options chain (OCC estimate, comparison only)", names)
+        self.assertEqual(len(names), len(set(names)))                                   # no two rows share a name
+
 
 if __name__ == "__main__":
     unittest.main()

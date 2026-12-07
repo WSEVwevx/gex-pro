@@ -230,7 +230,8 @@ class GexComponent:
                       "one implied vol per expiry (no skew): walls, zero gamma, C1 and P1 only, no 0DTE flip" if est else None)
             if why_not and not lse_on:
                 detail = f"{detail}; the smile was not used: {why_not}" if detail else f"the smile was not used: {why_not}"
-            rows.append({"name": f"{w.cfg.market} options chain",
+            silent = getattr(w, "silent", False)    # the OCC + LSE worker beside Tradier: a comparison, never shown
+            rows.append({"name": f"{w.cfg.market} options chain" + (" (OCC estimate, comparison only)" if silent else ""),
                          "provider": (f"OCC open interest + today's live smile ({sm.get('credit', '')} stream) + Yahoo prices "
                                       f"({w.cfg.source})" if lse_on and lv else
                                       f"OCC open interest + the previous session's smile ({sm.get('credit', '')}) + Yahoo prices "
@@ -242,6 +243,8 @@ class GexComponent:
                          "note": "first refresh in progress" if not ok and not w.failures
                          else f"the last calculation was {calc}" if calc and calc != "OK" else None,
                          "detail": detail})
+            if silent:                              # it publishes no paste and maps nothing the pages show
+                continue
             # the paste (every 30 min, plus 09:45): late when it is more than an hour old (two missed slots) while the futures trade
             pub = w.published or {}
             trading = marketcal.session_state(datetime.now(timezone.utc)) in ("RTH", "ETH")

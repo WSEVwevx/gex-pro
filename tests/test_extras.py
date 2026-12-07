@@ -316,6 +316,20 @@ class TestPayloadAndMapping(unittest.TestCase):
         self.assertAlmostEqual(m["profile"]["width_fut"], 10.1)
         self.assertEqual(m["max_pain"][1]["src_price"], 5810.0)
 
+    def test_map_extras_maps_the_0dte_ranked_levels_too(self):
+        # the Levels page's "near price" list read them unmapped: SPX strikes beside ES prices (7 Dec 2026)
+        t = datetime(2026, 10, 20, 15, 0, tzinfo=timezone.utc)
+        ctx = MappingContext("ES", "SPX", "ratio", 5858.0, t, 5800.0, t)
+        ex = {"nearest": {"label": "0DTE", "ranked": {"call": [{"price": 5825.0, "value": 1.0, "share": 0.1}], "put": [],
+                                                        "abs": [{"price": 5800.0, "value": 2.0, "share": 0.2}]},
+                          "ranked_etf": None}}
+        n = map_extras(ex, ctx, 0.25)["nearest"]
+        self.assertEqual(n["ranked"]["call"][0], {"price": round(5825 * 1.01 * 4) / 4, "src_price": 5825.0, "value": 1.0, "share": 0.1})
+        self.assertEqual(n["ranked"]["abs"][0]["price"], 5858.0)
+        self.assertEqual(n["ranked"]["put"], [])
+        self.assertIsNone(n["ranked_etf"])
+        self.assertEqual(ex["nearest"]["ranked"]["call"][0]["price"], 5825.0)      # the index summary is untouched
+
 
 if __name__ == "__main__":
     unittest.main()
