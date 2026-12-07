@@ -165,8 +165,8 @@ class TestBuildDay(unittest.TestCase):
         self.assertIsNone(A.build_day(D, self.folders, et(D, 17, 20), get=fake_get)[0])
         files, gaps = A.build_day(D, self.folders, et(D + timedelta(days=3), 17, 15), get=fake_get)
         man = json.loads(files["days/2026-11-18/manifest.json"])
-        self.assertIn("NQ midday snapshot: no usable snapshot within 30 minutes of 12:00 ET", man["missing"])
-        self.assertIn("ES open snapshot: no usable snapshot in the 30 hours before 09:30 ET", man["missing"])
+        self.assertIn("NQ midday snapshot: no usable snapshot within 30 minutes of 12:00 PM ET", man["missing"])
+        self.assertIn("ES open snapshot: no usable snapshot in the 30 hours before 9:30 AM ET", man["missing"])
         self.assertNotIn("days/2026-11-18/ES-open.json", files)
 
     def test_missing_calendar_is_named_never_waited_for(self):
@@ -175,7 +175,7 @@ class TestBuildDay(unittest.TestCase):
                 save_snap(f, t)
         files, gaps = A.build_day(D, self.folders, et(D, 17, 20), get=fake_get, calendar=Path(self.tmp.name) / "none")
         self.assertIsNotNone(files)
-        self.assertEqual(gaps, ["calendar: no ForexFactory copy fetched in the 30 hours before 09:30 ET"])
+        self.assertEqual(gaps, ["calendar: no ForexFactory copy fetched in the 30 hours before 9:30 AM ET"])
         self.assertIsNone(json.loads(files["days/2026-11-18/manifest.json"])["calendar"])
 
     def test_estimates_are_kept_under_their_own_name_and_never_as_the_snapshot(self):
@@ -198,7 +198,7 @@ class TestBuildDay(unittest.TestCase):
         self.assertEqual(man["chosen"]["ES"]["open_estimate"]["asof"], et(D, 9, 20).isoformat())       # last before 09:30
         self.assertEqual(man["chosen"]["ES"]["midday_estimate"]["asof"], et(D, 12, 2).isoformat())
         self.assertIsNone(man["chosen"]["ES"]["open"])
-        self.assertIn("ES open snapshot: no usable snapshot in the 30 hours before 09:30 ET; the OCC estimate is kept as "
+        self.assertIn("ES open snapshot: no usable snapshot in the 30 hours before 9:30 AM ET; the OCC estimate is kept as "
                       "ES-open-estimate.json", man["missing"])
         # NQ's 09:00 full snapshot is the open; no estimate is kept beside a full one
         self.assertEqual(man["chosen"]["NQ"]["open"]["asof"], et(D, 9, 0).isoformat())
@@ -223,15 +223,15 @@ class TestHealth(unittest.TestCase):
     def test_rows(self):
         self.assertIsNone(A.health_row(None)["last_ok"])
         idx = A.index_record({}, et(D, 18, 1))
-        self.assertIn("1 trading day(s) missing after 18:00 ET: 2026-11-18", A.health_row(idx)["error"])
+        self.assertIn("1 trading day(s) missing after 6:00 PM ET: 2026-11-18", A.health_row(idx)["error"])
         ok = A.index_record({"2026-11-18": {"files": {"NQ-open.json": {}}, "missing": []}}, et(D, 18, 1))
         self.assertIsNone(A.health_row(ok)["error"])
         self.assertEqual((ok["markets"]["NQ"]["sessions"], ok["markets"]["ES"]["sessions"]), (1, 0))
         waiting = A.index_record({}, et(D, 18, 1), pending={"2026-11-18": ["NQ=F 1-minute bars: HTTPError 429"]})
         self.assertIn("2026-11-18 (NQ=F 1-minute bars: HTTPError 429)", A.health_row(waiting)["error"])
-        kept = ["ES open snapshot: no usable snapshot in the 30 hours before 09:30 ET" + A.KEPT + "ES-open-estimate.json",
-                "ES midday snapshot: no usable snapshot within 30 minutes of 12:00 ET"]
-        self.assertIn("2026-11-18 (ES midday snapshot: no usable snapshot within 30 minutes of 12:00 ET)",
+        kept = ["ES open snapshot: no usable snapshot in the 30 hours before 9:30 AM ET" + A.KEPT + "ES-open-estimate.json",
+                "ES midday snapshot: no usable snapshot within 30 minutes of 12:00 PM ET"]
+        self.assertIn("2026-11-18 (ES midday snapshot: no usable snapshot within 30 minutes of 12:00 PM ET)",
                       A.health_row(A.index_record({}, et(D, 18, 1), pending={"2026-11-18": kept}))["error"])
         self.assertIn("waits for missing parts: ES midday snapshot",
                       A.health_row(A.index_record({}, et(D, 17, 30), pending={"2026-11-18": kept}))["note"])

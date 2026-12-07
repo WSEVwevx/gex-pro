@@ -267,7 +267,7 @@ window.GEX_LIBRARY = (() => {
     // ---------------------------------------------------------------- 6. using GEX PRO
     L({id: "indicator-setup", chapter: "use", title: "Setting up the TradingView indicator", minutes: 3,
       oneLiner: "Install the script once, then paste fresh levels from the website when you want an update.",
-      body: `<ol><li>On the <b>Indicator</b> page, click <b>Copy code</b>. In TradingView open the Pine Editor, paste, and click Save, then add it to an NQ or ES chart.</li><li>On the website click <b>Copy for TradingView</b>. In the indicator's settings, open <b>Levels payload</b>, select all, paste, and click OK. One paste serves both NQ and ES charts.</li><li>A new paste is published every 30 minutes, plus 9:45 ET. TradingView scripts cannot download data, so the levels change only when you paste again.</li></ol>
+      body: `<ol><li>On the <b>Indicator</b> page, click <b>Copy code</b>. In TradingView open the Pine Editor, paste, and click Save, then add it to an NQ or ES chart.</li><li>On the website click <b>Copy for TradingView</b>. In the indicator's settings, open <b>Levels payload</b>, select all, paste, and click OK. One paste serves both NQ and ES charts.</li><li>A new paste is published every 30 minutes, plus 9:45 AM ET. TradingView scripts cannot download data, so the levels change only when you paste again.</li></ol>
         <p>If the levels are older than the stale limit (90 minutes by default), the tags and panel show <b>STALE</b>. When the script itself changes, copy the code again; the Indicator page lists recent changes.</p>`,
       points: ["Install the code once; paste levels as often as you like.", "One paste covers NQ and ES.", "STALE means it is time for a fresh paste."],
       example: `Before the open: copy the 9:00 paste, replace the old one in the settings, and the chart redraws with the morning's levels.`,
@@ -381,11 +381,11 @@ window.GEX_LIBRARY = (() => {
     ["Basis / carry", "Why futures trade a little above the index: interest minus dividends until the futures expire.", "index-etf-futures", "Futures & data", "Levels page reference price"],
     ["Mapping (factor)", "Converting an index level to a futures price: index level × futures/index ratio. The indicator uses the live ratio on your chart.", "index-etf-futures", "Futures & data", "Indicator panel 'Mapping'"],
     ["Reference price", "The price every level is measured against: the futures equivalent of the index's last price.", "index-etf-futures", "Futures & data", "Levels page"],
-    ["RTH / Globex", "Regular trading hours (9:30-16:00 ET cash session) vs the overnight futures session.", "limits", "Futures & data", "Clock, status"],
+    ["RTH / Globex", "Regular trading hours (9:30 AM-4:00 PM ET cash session) vs the overnight futures session.", "limits", "Futures & data", "Clock, status"],
     ["Delayed data", "Open interest is the previous close's, all day. On this PC the Tradier chain's quotes are real-time and each IV is solved from its own quote; the public site uses OCC open interest with the VIX family's daily closes. Futures prices come from Yahoo, delayed.", "limits", "Futures & data", "Status chips"],
     // ---- site and paste
     ["Paste (levels payload)", "The text you copy from the website into the indicator's settings. Pine can't download data, so the levels change when you paste a new one.", "indicator-setup", "Site & indicator", "Copy for TradingView, Indicator page"],
-    ["Scheduled paste", "A fresh paste is published every 30 minutes (:00 and :30 ET), plus 09:45 ET, and at once when its format changes.", "indicator-setup", "Site & indicator", "'Next paste' chip"],
+    ["Scheduled paste", "A fresh paste is published every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, and at once when its format changes.", "indicator-setup", "Site & indicator", "'Next paste' chip"],
     ["Stale", "A paste older than the stale limit (90 minutes by default). Paste a fresh one for current levels.", "indicator-setup", "Site & indicator", "Indicator tags and panel"],
     ["Heatmap", "Futures candles with dealer gamma painted behind them, snapshot by snapshot: blue positive, orange negative.", "heatmap", "Site & indicator", "Heatmap page"],
     ["Live table", "A strike ladder with net DEX, net GEX, net OI and net volume at every band near price, for the expirations you pick.", "walls", "Site & indicator", "Live table page"],

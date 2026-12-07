@@ -137,7 +137,7 @@ a{color:var(--ink2)}
 .area{grid-area:area;overflow-y:auto;padding:0 var(--sp-5) 48px;min-width:0;
   background:var(--page)}
 .area>div[id$="View"]>:first-child{margin-top:6px}          /* every page starts the same distance under its title */
-.pagebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 0 9px;background:var(--page);border-bottom:1px solid var(--line);margin-bottom:var(--sp-3)}
+.pagebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;align-content:flex-start;padding:10px 0 9px;background:var(--page);border-bottom:1px solid var(--line);margin-bottom:var(--sp-3)}
 .pagebar h1{margin:0;font-size:var(--fs-xl);font-weight:650;letter-spacing:.01em;min-width:110px}
 [hidden]{display:none!important}
 /* until app.js has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */
@@ -190,6 +190,7 @@ a{color:var(--ink2)}
 .head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 var(--sp-3);padding-bottom:10px;border-bottom:1px solid var(--line)}
 .sub{color:var(--ink3);font-size:var(--fs-sm)}
 .filters{display:flex;gap:2px;flex-wrap:wrap;background:var(--page);border:1px solid var(--line);border-radius:var(--r-2);padding:2px}
+#trkMarket:empty,#stMarket:empty,#btMarket:empty{min-height:29px;visibility:hidden}   /* the market switch keeps its place while loading */
 .filters button{background:none;border:0;border-radius:var(--r-2);padding:3px 9px;font-size:var(--fs-sm);color:var(--ink3);font-weight:600}
 .filters button:hover{color:var(--ink)}
 .filters button[aria-selected=true]{background:var(--raise);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}

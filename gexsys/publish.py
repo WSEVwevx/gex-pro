@@ -131,7 +131,7 @@ def notify_desktop(title: str, body: str) -> bool:
 
 def webhook_body(fmt: str, market: str, payload: str, info: dict) -> dict:
     if fmt == "discord":
-        head = (f"**{market} GEX update** ({info.get('slot_et', '')} ET) - regime {info.get('regime')}, "
+        head = (f"**{market} GEX update** ({marketcal.slot_text(info['slot_et']) if info.get('slot_et') else ''} ET) - regime {info.get('regime')}, "
                 f"zero gamma {info.get('zero_gamma')}. Paste into the TradingView indicator:\n")
         return {"content": (head + "```" + payload + "```")[:1990]}
     return {"type": "publish", "market": market, "payload": payload, **info}

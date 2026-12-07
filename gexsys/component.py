@@ -251,11 +251,11 @@ class GexComponent:
             # the paste (every 30 min, plus 09:45): late when it is more than an hour old (two missed slots) while the futures trade
             pub = w.published or {}
             trading = marketcal.session_state(datetime.now(timezone.utc)) in ("RTH", "ETH")
-            rows.append({"name": f"{w.cfg.market} TradingView paste", "provider": "GEX PRO (every 30 min and 09:45 ET, from the options chain)",
+            rows.append({"name": f"{w.cfg.market} TradingView paste", "provider": "GEX PRO (every 30 min and 9:45 AM ET, from the options chain)",
                          "pages": ["Copy for TradingView", "Indicator"], "last_ok": pub.get("published_at"),
                          "error": None, "fresh_h": 1 if trading else None,
                          "note": None,
-                         "detail": "; ".join(x for x in (f"the paste on the site is the {pub['slot_et']} ET one" if pub.get("slot_et") else None,
+                         "detail": "; ".join(x for x in (f"the paste on the site is the {marketcal.slot_text(pub['slot_et'])} ET one" if pub.get("slot_et") else None,
                                                         paste_source(pub.get("payload"))) if x) or None})
             # the website's index -> futures conversion: the measured NQ=F / ^NDX basis, or the carry model when
             # Yahoo's minute bars fail (that model sat ~20 NQ / 6 ES points below the market, stress test C1)

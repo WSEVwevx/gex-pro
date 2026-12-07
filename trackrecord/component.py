@@ -207,7 +207,7 @@ class TrackRecordComponent:
                          p.get("bias", ""), p.get("target", ""), o.get("open", ""), o.get("high", ""), o.get("low", ""), o.get("close", ""),
                          o.get("move_em", ""), yn(o.get("em_close")), yn(o.get("em_range")), self._wall(o.get("cw")), self._wall(o.get("pw")),
                          yn(o.get("bias_hit")), s.get("graded_at", ""),
-                         s.get("why") or (f"close corrected from {s['correction']['recorded']} (15:59 minute bar) to the official {s['correction']['official']}"
+                         s.get("why") or (f"close corrected from {s['correction']['recorded']} (3:59 PM minute bar) to the official {s['correction']['official']}"
                                           if s.get("correction") else "")])
         return rows
 
@@ -440,7 +440,7 @@ class TrackRecordComponent:
         for m, st in stats.items():                             # what plain price levels score at the walls' distances
             st["walls_held"]["baseline"] = backtest.wall_baseline([s for s in graded if m == "ALL" or s["market"] == m], bt.get("markets") or {})
         return {"now": self.clock().isoformat(), "started": self._started(), "proof_url": self.proof_url,
-                "rules": {"touch_em": 0.05, "min_sample": 20, "freeze": "levels from the last calculation timestamped before 09:30 ET"},
+                "rules": {"touch_em": 0.05, "min_sample": 20, "freeze": "levels from the last calculation timestamped before 9:30 AM ET"},
                 "stats": stats, "sessions": ss, "backtest": bt, "reactions": self.reaction_stats()}
 
     def sources(self) -> list:
