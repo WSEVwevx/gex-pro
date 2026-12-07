@@ -23,6 +23,24 @@ class Map(unittest.TestCase):
                    if f.name != "__init__.py" and f"`{f.relative_to(ROOT).as_posix()}`" not in MAP]
         self.assertEqual(missing, [], "add a line for each new module to docs/MAP.md")
 
+    def test_every_tool_config_and_workflow_is_listed(self):
+        # the files a change usually starts from, outside the packages (owner, 7 Dec 2026: easy to find for both of us)
+        files = [*sorted((ROOT / "tools").glob("*.py")), *sorted((ROOT / "configs").glob("*.json")),
+                 *sorted((ROOT / ".github/workflows").glob("*.yml"))]
+        self.assertGreater(len(files), 20)
+        missing = [f.relative_to(ROOT).as_posix() for f in files if f"`{f.relative_to(ROOT).as_posix()}`" not in MAP]
+        self.assertEqual(missing, [], "add a line for each to docs/MAP.md")
+
+    def test_the_top_folder_stays_short(self):
+        # docs live in docs/; the top keeps what tools expect there
+        import subprocess
+        try:
+            tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("not a git checkout")
+        top = sorted(f for f in tracked if "/" not in f and not f.startswith("."))     # files a stray local copy may add don't count
+        self.assertEqual(top, ["CHANGELOG.md", "CLAUDE.md", "README.md", "START.bat", "pyproject.toml", "requirements.txt"])
+
     def test_every_api_route_is_listed(self):
         routes = {r for pkg in PACKAGES for f in (ROOT / pkg).rglob("*.py")
                   for r in re.findall(r'"(/api/[a-z0-9_-]+)"', f.read_text(encoding="utf-8"))}

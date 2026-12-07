@@ -16,7 +16,7 @@ mean more features. A change a trader wouldn't miss is clutter: leave it out.
 ## Read first (no code until you have)
 1. `CLAUDE.md`: the project's rules. They override everything below.
 2. `docs/` for how the system works, and `docs/style.md` for the Meridian design system (OKLCH tokens, an 8-step type scale, motion tokens).
-3. `JOURNAL.md`, newest entries first. "Redesign 2040" Phases 0-7 record what was tried, kept and cut, and why.
+3. `docs/JOURNAL.md`, newest entries first. "Redesign 2040" Phases 0-7 record what was tried, kept and cut, and why.
 4. `docs/prompts/redesign-2040.md`. Its "Done means" section is the quality bar for any website change.
 5. The tests (`python -m unittest discover -s tests`, 660 at the time of writing). Many docstrings name the past defect the test now holds.
 6. The hosted site itself: every page, NQ and ES, 1366 and 375 px, dark and light.
@@ -51,7 +51,7 @@ Tools you have:
   QQQ 1038, SPY 1039 contracts). SPX is not listed there, and NDX only has the PM-settled NDXP weeklies.
 
 ## The work, in priority order
-Score each candidate as value to the trader × confidence ÷ (size × risk). Write the scored backlog into JOURNAL.md
+Score each candidate as value to the trader × confidence ÷ (size × risk). Write the scored backlog into docs/JOURNAL.md
 before starting. Start from these themes, go further, and drop what doesn't earn its place.
 
 1. **Data you can trust when a source fails.**
@@ -96,7 +96,7 @@ before starting. Start from these themes, go further, and drop what doesn't earn
   - Leave the Pine indicator and the paste text alone unless the owner asks. Never claim a TradingView compile or test that was not done.
   - In TradingView, use only the Pine Editor, menus and keyboard. Never click the chart, and restore its state afterwards.
 - **Editing files:**
-  - Many files mix CRLF and LF. terminal.css, index.html, gexsys/component.py and some tests use CRLF; app.js and JOURNAL.md use LF.
+  - Many files mix CRLF and LF. terminal.css, index.html, gexsys/component.py and some tests use CRLF; app.js and docs/JOURNAL.md use LF.
   - Edit with exact-match tools or Python byte replacements. Never use `sed -i`. Never rewrite a whole file.
 - **Git and deploy:**
   - One branch per task; each PR about 400 lines or fewer.
@@ -112,7 +112,7 @@ before starting. Start from these themes, go further, and drop what doesn't earn
 - **Secrets and the report:** never paste or commit tokens or secrets. Never commit OVERNIGHT_REPORT.md.
 
 ## How to work
-- **Decisions are yours.** Record each one and why in JOURNAL.md. Ask the owner only about:
+- **Decisions are yours.** Record each one and why in docs/JOURNAL.md. Ask the owner only about:
   - anything that costs money or needs an account;
   - downloading a font or a binary;
   - changing what a published number means. Labelling a number more honestly is your call.
@@ -130,7 +130,7 @@ before starting. Start from these themes, go further, and drop what doesn't earn
 - **Every 10 prompts** the hook asks for `/check`: check.py, the hosted sweep and the Source probe. Fix what fails and report it.
 
 ## Done means
-- The scored backlog is in JOURNAL.md. Each item is shipped, cut with the reason, or left open with the reason.
+- The scored backlog is in docs/JOURNAL.md. Each item is shipped, cut with the reason, or left open with the reason.
 - Each shipped item:
   - is merged with its tests;
   - is deployed and confirmed on the hosted site;

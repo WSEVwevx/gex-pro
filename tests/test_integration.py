@@ -333,6 +333,24 @@ class TestSingleServer(unittest.TestCase):
         finally:
             first.server_close()
 
+    def test_a_browser_that_drops_a_request_leaves_no_traceback(self):
+        import io, contextlib
+        from gexpro.server import ExclusiveHTTPServer
+        from http.server import BaseHTTPRequestHandler
+        srv = ExclusiveHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        try:
+            for exc, shown in ((ConnectionAbortedError(10053, "aborted"), False), (ConnectionResetError(), False),
+                               (BrokenPipeError(), False), (ValueError("a real bug"), True)):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    try:
+                        raise exc
+                    except Exception:
+                        srv.handle_error(None, ("127.0.0.1", 1))
+                self.assertEqual("Traceback" in err.getvalue(), shown, type(exc).__name__)
+        finally:
+            srv.server_close()
+
 
 class TestAlertsUseSameUnits(unittest.TestCase):
     def test_no_false_level_shift_from_futures_basis(self):

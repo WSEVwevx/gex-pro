@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import socket
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -181,6 +182,14 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):                      # Windows
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    def handle_error(self, request, client_address):
+        """A browser that drops a request (a reload, a closed tab) is not an error: one debug line, not a traceback
+        in window.log (54 of them by 7 Dec 2026, every one WinError 10053, burying anything real)."""
+        if isinstance(sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            log.debug("client %s went away mid-reply", client_address)
+            return
+        super().handle_error(request, client_address)
 
 
 def watch_idle(httpd, components, beats: Beats, after: float = IDLE_EXIT, every: float = 5.0,

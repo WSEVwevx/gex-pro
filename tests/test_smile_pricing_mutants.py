@@ -1,6 +1,6 @@
 """Tests that tools/stress/mutants.py asked for in gexsys/pricing.py and gexsys/smile.py (seed 20261129, 40 per file):
 each one fails on a mutant that the earlier tests let through. Exact values are by hand in the comments; tolerances
-were fixed before the first run. The survivors judged equivalent are listed in JOURNAL.md (2026-11-29)."""
+were fixed before the first run. The survivors judged equivalent are listed in docs/JOURNAL.md (2026-11-29)."""
 import math
 import unittest
 from datetime import timedelta
