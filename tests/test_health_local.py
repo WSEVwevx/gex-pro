@@ -27,7 +27,7 @@ class LseRow(unittest.TestCase):
                 "SPXW 2026-11-27": {"greeks_as_of": "2026-11-27T18:10:00Z", "first_seen": "2026-11-28T09:00:00+00:00"}}))
             r = c.health_row(pages=["Levels"])
         self.assertEqual(r["last_ok"], "2026-12-01T17:25:00+00:00")
-        self.assertIn("newest Greeks Nov 30 16:19 ET, first fetched Dec 01 12:25 ET", r["detail"])
+        self.assertIn("newest Greeks Nov 30 4:19 PM ET, first fetched Dec 01 12:25 PM ET", r["detail"])
         self.assertNotIn("UTC", r["detail"])
 
     def test_nothing_landed_is_still_waiting(self):

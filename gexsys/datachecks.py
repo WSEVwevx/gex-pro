@@ -48,7 +48,8 @@ def v1_open_interest(tradier_oi: dict, occ_oi: dict, tradier_at: datetime, occ_a
     if occ_at is None:
         return _r("V1", NC, "no OCC file on this PC yet")
     if td is None or od is None or td != od:
-        return _r("V1", NC, f"different as-of: Tradier fetched {tradier_at:%Y-%m-%d %H:%M} UTC, OCC {occ_at:%Y-%m-%d %H:%M} UTC")
+        return _r("V1", NC, f"different as-of: Tradier fetched {tradier_at.astimezone(marketcal.NY):%Y-%m-%d} {marketcal.clock(tradier_at)} ET, "
+                              f"OCC {occ_at.astimezone(marketcal.NY):%Y-%m-%d} {marketcal.clock(occ_at)} ET")
     both = [k for k in tradier_oi if k in occ_oi]
     if not both:
         return _r("V1", NC, "no contract in both lists")

@@ -256,7 +256,7 @@ class BriefingsComponent:
         for kind in schedule.KINDS:
             d = schedule.due(kind, now, self.is_trading_day, self.session_close)
             if d and now - d[0] > timedelta(minutes=30) and not self._path(schedule.slot_id(kind, d[0])).exists():
-                missing.append(f"{schedule.TITLES[kind]} for {d[0].astimezone(schedule.NY):%a %H:%M} ET")
+                missing.append(f"{schedule.TITLES[kind]} for {d[0].astimezone(schedule.NY):%a} {d[0].astimezone(schedule.NY).strftime('%I:%M %p').lstrip('0')} ET")
         hist = self.history()
         last = (hist[0].get("generated_at") or hist[0].get("slot")) if hist else None
         return [{"name": "Briefings", "provider": "GEX PRO (from the sources above)", "pages": ["Briefings"],

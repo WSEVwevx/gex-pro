@@ -131,4 +131,4 @@ def observed_basis(source_key: str, asof: datetime) -> Optional[tuple[float, dat
     if abs(got[0] / model - 1) > MAX_MODEL_GAP:
         log.warning("measured basis %.6f is %.2f%% from the carry model; not used", got[0], 100 * (got[0] / model - 1))
         return None
-    return got[0], got[1], f"measured {fs} / {ix} basis (15-minute median to {got[1].astimezone(marketcal.NY):%m-%d %H:%M} ET)"
+    return got[0], got[1], f"measured {fs} / {ix} basis (15-minute median to {got[1].astimezone(marketcal.NY):%m-%d} {marketcal.clock(got[1])} ET)"

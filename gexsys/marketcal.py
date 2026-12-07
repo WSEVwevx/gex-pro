@@ -281,6 +281,13 @@ def continuous_contract(root: str, on: datetime) -> str:
     raise RuntimeError("unreachable")
 
 
+def clock(t: datetime, seconds: bool = False) -> str:
+    """t in New York time, 12-hour: "4:30 PM" (or "4:30:05 PM"). Every time a trader reads; the owner does not
+    use 24-hour time (7 Dec 2026). Logs, file names and machine formats keep theirs."""
+    t = t.astimezone(NY)
+    return f"{t.hour % 12 or 12}:{t.minute:02d}" + (f":{t.second:02d}" if seconds else "") + (" AM" if t.hour < 12 else " PM")
+
+
 def option_expiry_time(d: date, root: str) -> datetime:
     """Expiry reference time used for time-to-expiry.
 

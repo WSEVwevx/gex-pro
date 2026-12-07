@@ -211,7 +211,7 @@ class LiveStream:
         now = self.now()
         w = self.window(now)
         open_now = bool(w and w[0] + EARLY + DOWN_AFTER <= now <= w[1] - EARLY)
-        detail = (f"connected since {st['connected_since'].astimezone(marketcal.NY):%H:%M} ET, {st['per_minute']} trades "
+        detail = (f"connected since {marketcal.clock(st['connected_since'])} ET, {st['per_minute']} trades "
                   f"in the last minute, {st['contracts']} contracts traded today, {st['month_gib']} GiB of 50 this month"
                   ) if st["live"] else None
         row = {"name": "Live option vol (LSE stream)", "provider": lse.CREDIT, "pages": ["Levels", "Live table", "Heatmap"],
@@ -220,14 +220,14 @@ class LiveStream:
         if st["live"]:
             row["fresh_h"] = 0.1
         elif open_now:
-            row["error"] = st["reason"] + (f" (since {st['down_since'].astimezone(marketcal.NY):%H:%M} ET)"
+            row["error"] = st["reason"] + (f" (since {marketcal.clock(st['down_since'])} ET)"
                                            if st["down_since"] else "")
         else:
             # off by design outside the session: "Working", with when it last streamed (the newest saved minute)
             last = self.last_saved()
             row["last_ok"] = row["last_ok"] or (last.isoformat() if last else None)
             row["detail"] = ("streams in the session only (5 minutes before the open to 5 after the close)"
-                             + (f"; last streamed {last.astimezone(marketcal.NY):%d %b %H:%M} ET" if last else ""))
+                             + (f"; last streamed {last.astimezone(marketcal.NY):%d %b} {marketcal.clock(last)} ET" if last else ""))
         return row
 
     def last_saved(self) -> Optional[datetime]:

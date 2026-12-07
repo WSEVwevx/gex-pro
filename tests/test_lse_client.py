@@ -219,7 +219,7 @@ class SessionCache(unittest.TestCase):
             self.assertEqual(land["SPXW 2026-11-25"]["greeks_as_of"], "2026-11-25 21:00:00")
             self.assertEqual(c.newest_landed("SPXW")["session"], "2026-11-25")
             self.assertEqual(c.newest_landed("SPXW", before=wed)["session"], "2026-11-24")
-            self.assertIn("newest Greeks Nov 25 16:00 ET", c.health_row()["detail"])           # 21:00 UTC, shown in ET
+            self.assertIn("newest Greeks Nov 25 4:00 PM ET", c.health_row()["detail"])           # 21:00 UTC, shown in ET
 
     def test_a_probe_that_finds_nothing_new_costs_one_call(self):
         t = [0.0]

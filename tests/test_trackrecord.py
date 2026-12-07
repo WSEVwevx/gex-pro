@@ -171,8 +171,8 @@ class TestSchedule(unittest.TestCase):
             c2.tick()
             why = {s["session"]: s.get("why", "") for s in c2.sessions() if s["status"] == "missed"}
             self.assertIn("the app was running but had no usable calculation", why["2026-10-21"])
-            self.assertIn("not running that day (it started 23 Oct 11:00 ET)", why["2026-10-22"])
-            self.assertIn("the app started at 11:00 ET, after the open", why["2026-10-23"])
+            self.assertIn("not running that day (it started 23 Oct 11:00 AM ET)", why["2026-10-22"])
+            self.assertIn("the app started at 11:00 AM ET, after the open", why["2026-10-23"])
         # the hosted build starts fresh every few minutes: its start time is no reason, so it says nothing more
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
             c = self.make(tmp, datetime(2026, 10, 23, 11, 0, tzinfo=NY), lambda d: {"NQ": None})

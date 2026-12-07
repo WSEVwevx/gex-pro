@@ -256,7 +256,7 @@ class MarketWorker(threading.Thread):
         log.info("published %s payload for slot %s", self.key, info["slot_et"])
         pc = self.cfg.publish
         if pc.desktop_notify and self.gate.first(slot):
-            self.notify_desktop(f"GEX PRO levels updated ({slot:%H:%M} ET)",
+            self.notify_desktop(f"GEX PRO levels updated ({marketcal.clock(slot)} ET)",
                                 "Open http://127.0.0.1:8765, click 'Copy for TradingView', "
                                 "paste into the indicator's Levels payload.")
         url = os.environ.get("GEX_PUBLISH_WEBHOOK_URL") or os.environ.get("GEX_ALERT_WEBHOOK_URL")
