@@ -7,6 +7,10 @@ Raw sample, 6 Dec 2026 (NDXP261207P23600000, Friday 4 Dec): series.data = [{"tim
 "timestamp": 1796394617022 (ms), "price": 1.03, "volume": 3}, ...]; the 5 ticks' volumes sum to 21, the chain's
 `volume` for that day, and the last tick's timestamp is the chain's `trade_date`: a tick's volume is its own size.
 Check (part of V13): per contract, the ticks' summed volume equals the chain's volume.
+SPX/SPXW also trade in Cboe's overnight session, which opens at 20:15 ET the evening before and counts in the next
+day's volume: the window starts there (marketcal.option_trade_window). With a midnight start, 4 Dec 2026 matched for
+only 92.8% of contracts, all the misses SPX/SPXW and short; the wider window matched SPXW261207P07350000 exactly
+(4187, checked 6 Dec). Days fetched with the midnight window (no "window" key) get their mismatched contracts again.
 Runs in the app's own thread on the shared rate limiter, never from 08:30 ET to 15 minutes after the close on a
 trading day; resumes where it stopped (state file). Local only, when Tradier is on. Nothing here deletes anything.
 """
@@ -34,6 +38,7 @@ TRIES = 3                         # a contract that fails this often is recorded
 IN_A_ROW = 5                      # this many failures in a row end the run (the network, not one contract)
 TAPE_RATE = 60                    # a minute, on top of the shared 90: at least 30 a minute stay for the live map
 ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
+WINDOW = 2                        # 1 (no key): from midnight ET; 2: from Cboe's overnight open the evening before
 
 
 def ticks(body: dict) -> list:
@@ -154,7 +159,9 @@ class TradierTape:
                         st.update(status="missed", why=f"older than Tradier's {TAPE_DAYS}-day tick window")
                 for d in self.window(now):
                     key = d.isoformat()
-                    st = self.state["days"].setdefault(key, {"status": "partial", "done": {}})
+                    st = self.state["days"].setdefault(key, {"status": "partial", "done": {}, "window": WINDOW})
+                    if st.get("window") != WINDOW and st["status"] in ("done", "partial"):
+                        self._requeue(st)
                     if st["status"] in ("done", "missed", "no chain"):
                         continue
                     if "want" not in st:
@@ -196,13 +203,25 @@ class TradierTape:
             self._save()
             return dict(self.state)
 
+    @staticmethod
+    def _requeue(st: dict) -> None:
+        """A day fetched with the midnight window: its contracts whose ticks did not sum to the chain's volume are
+        fetched again with the overnight one (the old responses stay in the raw files)."""
+        redo = [s for s, x in st["done"].items() if x[0] is None or x[1] != x[2]]
+        for s in redo:
+            del st["done"][s]
+        st.pop("fail", None)
+        st.pop("check", None)
+        st.update(status="partial", window=WINDOW, redone=len(redo))
+
     def _fetch(self, sym: str, under: str, d: date, chain_vol: float) -> list:
         """[ticks, summed volume, chain volume]."""
         p = self.provider or tradier.TradierProvider(raw=tradier_raw.RawStore(self.raw_root), limiter=_Both())
         self.provider = p
         p._under = under                      # the raw folder: the contract's underlying
-        body = p._get("/markets/timesales", symbol=sym, interval="tick", start=f"{d.isoformat()} 00:00",
-                      end=f"{d.isoformat()} 23:59", session_filter="all")
+        start, end = marketcal.option_trade_window(d)
+        body = p._get("/markets/timesales", symbol=sym, interval="tick", start=start.strftime("%Y-%m-%d %H:%M"),
+                      end=end.strftime("%Y-%m-%d %H:%M"), session_filter="all")
         t = ticks(body)
         return [len(t), sum(x.get("volume") or 0 for x in t), chain_vol]
 

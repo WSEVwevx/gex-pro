@@ -142,6 +142,16 @@ def previous_trading_day(d: date) -> date:
     return p
 
 
+CBOE_GTH_OPEN = time(20, 15)    # Cboe Global Trading Hours (SPX, SPXW, VIX options): opens 20:15 ET the evening before
+
+
+def option_trade_window(d: date) -> tuple[datetime, datetime]:
+    """The trades that count in trading day d's option volume, ET: from Cboe's overnight session, which opens at 20:15
+    ET the calendar evening before (Sunday for a Monday), to the end of d (the 16:15-17:00 curb included). SPX/SPXW
+    trade overnight; NDX, QQQ and SPY options do not, so for them the early part is simply empty."""
+    return datetime.combine(d - timedelta(days=1), CBOE_GTH_OPEN, NY), datetime.combine(d, time(23, 59), NY)
+
+
 def globex_day(d: date) -> tuple[datetime, datetime]:
     """The futures bars that belong to trading day d: from the reopen after the previous trading day (18:00 ET) to
     d's 17:00 ET halt. A weekend's Sunday open and a holiday's Globex morning fall inside it."""
