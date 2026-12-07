@@ -40,7 +40,7 @@ from dataclasses import replace
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -361,8 +361,11 @@ class TradierProvider:
             # outside cash hours the quotes are the last session's: solve each IV at its own quote time (the bid's, at least
             # the last close), then price gamma now (engine: greeks_time). Solved at now, Sunday 6 Dec 2026 read an
             # NDX daily IV of 58.6% and a +/-633 point NQ day: Friday's prices squeezed into Monday's few hours.
+            # Only SPX/SPXW trade overnight (Cboe GTH): any other root's quote time is capped at its last trading minute
+            # (the close + the 15-minute index/ETF curb). Mon 7 Dec 2026 08:00 UTC Tradier restamped Friday's NDXP
+            # quotes (183.9/197.6, unchanged) to 03:00 ET, and the NQ daily IV went 21.8% -> 51.3%.
             closed = marketcal.last_close(now)
-            contracts = [replace(c, greeks_time=min(max(r[1] or closed, closed), now)) if c.greeks_time is None and c.iv is None
+            contracts = [replace(c, greeks_time=quote_clock(c.root, r[1], closed, now)) if c.greeks_time is None and c.iv is None
                          else c for c, r in zip(contracts, rows)]
         warnings = ["Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is the "
                     "previous close's"]
@@ -518,6 +521,18 @@ def yahoo_price(sym: str) -> Optional[tuple]:
         return float(m["regularMarketPrice"]), datetime.fromtimestamp(int(m["regularMarketTime"]), timezone.utc)
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return None
+
+
+GTH_ROOTS = frozenset({"SPX", "SPXW"})    # Cboe Global Trading Hours: these quotes can be new overnight
+CURB = timedelta(minutes=15)               # index and broad-ETF options trade 15 minutes past the cash close
+
+
+def quote_clock(root: str, quoted: Optional[datetime], closed: datetime, now: datetime) -> datetime:
+    """Outside cash hours: the time a two-sided quote's IV is solved at. At least the last close; later only for a
+    root that trades then (GTH roots: up to now; others: up to the close + CURB), so a restamped stale quote never
+    shrinks the time to expiry."""
+    t = max(quoted or closed, closed)
+    return min(t, now if root in GTH_ROOTS else closed + CURB, now)
 
 
 class WithFallback:
