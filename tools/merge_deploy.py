@@ -5,9 +5,11 @@
 Decision 001, C4. Merge to live had a median of 5.2 min but up to 48.8 min (PRs 60-80, n=20) when the deploy was
 left to the push-triggered run, which often builds the previous commit because main's tests are still running.
 Steps (CLAUDE.md, Workflow):
-  1. refuse during the quiet window (08:30 ET to 15 min after the close on trading days) unless --fix;
+  1. inside the session window (08:30 ET to 15 min after the close on trading days) say that the running app keeps
+     its code until a restart after the close (the owner dropped the no-merge window on 7 Dec 2026);
   2. gh pr merge <n> --merge, only when the PR's `tests` check passed;
-  3. wait for the `Tests` run on main's merge commit to succeed;
+  3. wait for the `Tests` run on main's merge commit to succeed (or a later main commit's, when a newer push
+     cancelled it: tests_verdict);
   4. lane = the highest "lane N" among Website runs + 1; gh workflow run website.yml -f lane=<lane>;
   5. wait for that run's build job and read its "building <sha>" line; the built commit must be the merge commit or
      a later main commit (git merge-base --is-ancestor).
@@ -23,6 +25,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gexsys import marketcal  # noqa: E402
@@ -60,6 +63,19 @@ def built_sha(log: str) -> str | None:
     return m.group(1) if m else None
 
 
+def tests_verdict(runs: list, merge: str, descends: Callable[[str], bool]) -> Optional[str]:
+    """main's tests for the merge commit, from main's push runs (newest first): its own run's conclusion, unless that
+    run was cancelled or never made (tests.yml cancels a run in progress when a newer push lands), when a passing run
+    on a later main commit that contains it stands in. 7 Dec 2026: PR 192's merge got no completed run and the
+    script waited its full 20 minutes. None: keep waiting."""
+    own = [r for r in runs if r.get("headSha") == merge and r.get("event") == "push"]
+    if own and own[0]["status"] == "completed" and own[0]["conclusion"] != "cancelled":
+        return own[0]["conclusion"]
+    later = [r for r in runs if r.get("event") == "push" and r.get("headSha") != merge and r["status"] == "completed"
+             and r["conclusion"] == "success" and descends(r["headSha"])]
+    return "success" if later else None
+
+
 def wait(what: str, check, timeout_s: int, every_s: int = 15):
     end = time.monotonic() + timeout_s
     while time.monotonic() < end:
@@ -73,15 +89,14 @@ def wait(what: str, check, timeout_s: int, every_s: int = 15):
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("pr", type=int)
-    ap.add_argument("--fix", action="store_true", help="a live-data fix: allowed inside the quiet window")
+    ap.add_argument("--fix", action="store_true", help="accepted for old command lines; no effect since 7 Dec 2026")
     ap.add_argument("--dry-run", action="store_true", help="check and print the steps without merging or deploying")
     a = ap.parse_args(argv)
 
     now = datetime.now(timezone.utc)
-    if in_quiet_window(now) and not a.fix:
-        print(f"quiet window ({now.astimezone(marketcal.NY):%H:%M} ET): no merge or deploy until 15 min after the "
-              "close; pass --fix for a live-data fix")
-        return 2
+    if in_quiet_window(now):
+        print(f"in the session ({marketcal.clock(now)} ET): merging; the running app keeps its code until it is "
+              "restarted, which waits for the close")
 
     pr = json.loads(gh("pr", "view", str(a.pr), "-R", REPO, "--json", "state,statusCheckRollup,mergeCommit"))
     if pr["state"] != "MERGED":
@@ -101,12 +116,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"merge commit {merge[:7]}")
 
     def tests_done():
-        runs = json.loads(gh("run", "list", "-R", REPO, "--workflow", "tests.yml", "--commit", merge,
-                             "--json", "status,conclusion,event"))
-        runs = [r for r in runs if r["event"] == "push"]
-        if not runs or runs[0]["status"] != "completed":
-            return None
-        return runs[0]["conclusion"]
+        runs = json.loads(gh("run", "list", "-R", REPO, "--workflow", "tests.yml", "--branch", "main", "--event", "push",
+                             "-L", "30", "--json", "headSha,status,conclusion,event"))
+        git("fetch", "-q", "origin")                  # the later commits, for the ancestry check
+        return tests_verdict(runs, merge, lambda sha: git("merge-base", "--is-ancestor", merge, sha).returncode == 0)
     result = wait("main's tests on the merge commit", tests_done, 20 * 60)
     if result != "success":
         print(f"main's tests on {merge[:7]}: {result}; not deploying")
