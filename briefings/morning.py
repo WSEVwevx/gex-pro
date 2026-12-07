@@ -219,7 +219,8 @@ def market_brief(m: dict, record: list, session: str, now: datetime, kind: str =
         feed = ("estimate (OCC open interest with each strike's vol from the previous session's smile, Data: London "
                 "Strategic Edge; not graded)" if m.get("backup") and m.get("chain") == "occ+lse" else
                 "estimate (OCC open interest with one VIX-family vol per expiry, no skew; not graded)"
-                if m.get("backup") else "real time" if m.get("quality") == "RT" else "15-min delayed")
+                if m.get("backup") else "the Tradier full quoted chain on this PC" if m.get("chain") == "tradier" else
+                "real time" if m.get("quality") == "RT" else "15-min delayed")
         data = f"{m.get('options', '')} options, {feed}, calculated {_clock(t)} ET; open interest from the last close."
         if (now - t).total_seconds() > STALE_S:
             stale = f"Levels were last calculated {t:%a} {_clock(t)} ET: older than usual for a brief."

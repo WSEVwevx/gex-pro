@@ -65,7 +65,7 @@ def market_snapshot(w) -> dict | None:
         "bias": {k: b.get(k) for k in ("bias", "confidence", "day_type", "target", "range", "summary")} if b else None,
         "delta": r.get("delta"),
         "backup": bool(s.get("backup")),              # an estimate from the OCC backup (gexsys/providers/occ.py)
-        "chain": s.get("chain"),                       # occ+vix or occ+lse: which estimate (the brief's data line)
+        "chain": s.get("chain"),                       # tradier, or occ+vix / occ+lse: which estimate (the brief's data line)
     }
 
 

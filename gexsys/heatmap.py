@@ -34,6 +34,12 @@ SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "thi
 HOSTED_LABEL = "hosted build"
 
 
+def tradier_only(worker) -> bool:
+    """The Tradier chain is in use: the heatmap shows its snapshots only. The OCC estimates (the comparison worker
+    beside it, older folders, the hosted build) are a different, weaker model and never mix into its columns."""
+    return str(getattr(worker, "key", "")).endswith("-TRADIER")
+
+
 def parse_candles(raw: bytes) -> list:
     """[[unix seconds, open, high, low, close], ...] without empty bars."""
     r = json.loads(raw)["chart"]["result"][0]
@@ -81,8 +87,9 @@ def _p(v):
     return v.get("price") if isinstance(v, dict) else v
 
 
-def columns_from(folder: Path, since: datetime) -> list:
-    """Every saved snapshot after `since` in a worker's snapshot folder, oldest first."""
+def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) -> list:
+    """Every saved snapshot after `since` in a worker's snapshot folder, oldest first (with `provider`: only the
+    snapshots that provider made, e.g. not the fallback's when Tradier failed)."""
     cols = []
     for day in sorted(folder.glob("????????")):
         if not day.is_dir() or day.name < since.strftime("%Y%m%d"):
@@ -95,7 +102,7 @@ def columns_from(folder: Path, since: datetime) -> list:
                 t = datetime.fromisoformat(s["asof"])
             except (OSError, ValueError, KeyError):
                 continue
-            if t < since or s.get("status") == "UNAVAILABLE":
+            if t < since or s.get("status") == "UNAVAILABLE" or (provider and s.get("provider") != provider):
                 continue
             heat = s.get("heat")
             if heat and heat.get("v"):
@@ -183,7 +190,11 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
     m = (r.get("mapped") or {}).get("mapping") or {}
     since = datetime.fromtimestamp(candles[0][0], timezone.utc) - timedelta(hours=1) if candles else datetime.now(timezone.utc) - timedelta(days=5)
     local = hosted is not None or hosted_error is not None
-    if local:
+    if local and tradier_only(worker):
+        cols = columns_from(worker.store.root / worker.key, since, provider="TRADIER")
+        for c in cols:
+            c["src"] = SOURCE_LABEL["TRADIER"]
+    elif local:
         cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since)
     else:
         cols = columns_from(worker.store.root / worker.key, since)
@@ -198,7 +209,9 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
     if local:
         n_h = sum(1 for c in cols if c.get("src") == HOSTED_LABEL)
         out["counts"] = {"local": len(cols) - n_h, "hosted": n_h, "hosted_error": hosted_error}
-        out["source"] = ("candles: Yahoo Finance (delayed); GEX: snapshots saved on this PC"
+        out["source"] = ("candles: Yahoo Finance (delayed); GEX: Tradier full-chain snapshots saved on this PC (only these)"
+                         if tradier_only(worker) else
+                         "candles: Yahoo Finance (delayed); GEX: snapshots saved on this PC"
                          + (", and the hosted build's for the times this PC was off" if n_h else "")
                          + (f" (hosted copy unavailable: {hosted_error})" if hosted_error else ""))
     return out
@@ -251,7 +264,7 @@ class HeatmapCache:
             got = self._data.get(key)
             if got and time.time() - got[0] < self.ttl_s:
                 return got[1]
-        hc, herr = self.hosted(worker.cfg.market, tf)
+        hc, herr = ([], None) if tradier_only(worker) else self.hosted(worker.cfg.market, tf)
         try:
             out = build(worker, tf, hosted=hc, hosted_error=herr)
             self.note(worker.cfg.market)
