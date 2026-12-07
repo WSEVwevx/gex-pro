@@ -176,6 +176,16 @@ class EtfOnTheReference(unittest.TestCase):
         # the first-expiry ETF tag sits at S x factor: moved once, not twice
         self.assertEqual([x["price"] for x in ex["nearest"]["ranked_etf"]["call"]], [round(S * res.forward["etf_rebase"], 2)])
 
+    def test_outside_the_session_the_bands_stay_on_the_close(self):
+        # expected_moves labels its centre "last close" outside RTH: the forward reference must not replace it
+        from gexsys import extras
+        after = datetime(2026, 12, 7, 22, 30, tzinfo=timezone.utc)                # Mon 17:30 ET
+        snap = chain(etf=True)
+        res = engine.compute(snap, CFG, after)
+        self.assertNotEqual(res.spot, snap.spot)
+        em = extras.compute_extras(snap, CFG, res)["expected_move"]
+        self.assertEqual((em["anchor"], em["anchor_label"]), (snap.spot, "last close"))
+
 
 if __name__ == "__main__":
     unittest.main()

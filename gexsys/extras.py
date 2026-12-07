@@ -335,18 +335,22 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
     # only contracts still alive: on a monthly expiry day the AM-settled series settle at 09:30, and matching the
     # basket by DATE kept them in max pain, the OI / volume walls and the ratios until 16:00 (stress test B1)
     snap = dataclasses.replace(snap, contracts=[c for c in snap.contracts if c.expiration > res.asof])
+    quoted = snap.spot if res.forward else None
     if res.forward:
         # the forward path's reference and the ETF options on its basis (gexsys/engine.py, docs/METHODOLOGY.md 4a), so
         # the walls, bands and max pain below share the levels' price; the first-expiry tags then rebase by exactly 1
         snap = dataclasses.replace(snap, spot=res.spot, contracts=rebase_etf(snap.contracts, res.forward.get("etf_rebase", 1.0)))
     basket_cs = _basket_contracts(snap, res.basket)
+    # outside the cash session the bands stay centred on the index's last close, as expected_moves labels them, not
+    # on the forward path's reference
+    em_snap = snap if quoted is None or marketcal.session_state(res.asof) == "RTH" else dataclasses.replace(snap, spot=quoted)
     # IVs for the bands: the engine's own (vendor IV or solved), so contracts with solved IV count too
     with_iv = [r.contract if r.contract.iv else dataclasses.replace(r.contract, iv=r.iv) for r in res.rows if r.iv]
     return {
         "nearest": nearest_expiry_levels(snap, cfg, res),
         **volume_and_oi_walls(snap, res.basket),
         "max_pain": max_pain_by_expiry(snap, res.basket),
-        "expected_move": expected_moves(snap, res.basket, res.asof, with_iv or basket_cs),
+        "expected_move": expected_moves(em_snap, res.basket, res.asof, with_iv or basket_cs),
         "profile": profile_bins(res),
         "ratios": flow_ratios(snap, res.basket),
         "greeks": greek_exposures(snap, res),
