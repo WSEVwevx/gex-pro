@@ -41,7 +41,7 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 | V1 | Tradier open interest = OCC's, same contracts, same as-of date | pass: 100.0% of 11,636 NDX and 14,534 SPX contracts equal |
 | V2 | the chain is complete against the previous session | not comparable yet (needs two sessions) |
 | V3 | near-the-money quote age by the server's clock ≤ 120 s | pass: median 1 s (NDX and SPX) |
-| V4 | Tradier's index against Yahoo and the same-day parity forward F0 | NDX +0.13% vs Yahoo on the first fetch, not time-matched (Tradier's NDX has no time) |
+| V4 | Tradier's index against Yahoo and the same-day parity forward F0 | 7 Dec, 17 RTH passes: Tradier's NDX sat above Yahoo's ^NDX 1-minute bar every time (median +43 pts, +28.5 to +63.9; +0.16%), while F0 sat inside the bar; SPX: Tradier, F0 and Yahoo within the bar (median +0.55). So the forward path uses F0 (PR 192) |
 | V17-V20 | every response kept byte for byte; uploaded nightly, downloaded back and rebuilt | pass (Data health, "Tradier archive") |
 
 **What we learned the hard way.**
