@@ -46,7 +46,7 @@ def normalize(snap: ChainSnapshot, check_occ: bool = False, max_quote_age_s: Opt
               now: Optional[datetime] = None) -> ChainSnapshot:
     now = now or datetime.now(timezone.utc)
     counts = {"invalid": 0, "duplicate": 0, "bad_oi": 0, "bad_iv": 0, "bad_gamma": 0, "crossed_quote": 0,
-              "stale_quote": 0, "occ_mismatch": 0}
+              "stale_quote": 0, "occ_mismatch": 0, "bad_iv_after_expiry": 0}
     seen: dict[tuple, OptionContract] = {}
     for c in snap.contracts:
         if c.strike is None or not _fin(c.strike) or c.strike <= 0 or not c.multiplier or c.multiplier <= 0 \
@@ -69,7 +69,10 @@ def normalize(snap: ChainSnapshot, check_occ: bool = False, max_quote_age_s: Opt
             counts["bad_oi"] += 1
         if c.iv is not None and not (_fin(c.iv) and 0 < c.iv <= 5.0):
             upd["iv"] = None
-            counts["bad_iv"] += 1
+            # an option already expired (the day's 0DTE in the evening chain) has no IV to speak of and no exposure;
+            # counted apart, so it never makes the feed look corrupt (7 Dec 2026: 284 of NQ's 474 after the close)
+            expired = snap.fetched_at is not None and c.expiration <= snap.fetched_at
+            counts["bad_iv_after_expiry" if expired else "bad_iv"] += 1
         if c.gamma is not None and not (_fin(c.gamma) is not None and c.gamma >= 0):
             upd["gamma"] = None
             upd["greeks_quality"] = Quality.MISSING
