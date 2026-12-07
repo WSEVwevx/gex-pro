@@ -85,5 +85,47 @@ class WholePass(unittest.TestCase):
         self.assertTrue(math.isfinite(out["ref"]))
 
 
+class ForwardPass(unittest.TestCase):
+    """recount_forward on a same-day chain priced with a known forward F and discount: the reference is F (not the
+    quoted index price), every IV is the one it was priced at, and the SPY option sits at strike x F / SPY."""
+
+    def test_a_tiny_forward_pass(self):
+        from gexsys import marketcal
+        asof = datetime(2026, 12, 7, 16, 0, 0, tzinfo=UTC)          # Monday 11:00 ET
+        exp = marketcal.option_expiry_time(datetime(2026, 12, 7).date(), "SPXW")
+        t = (exp - asof).total_seconds() / V.YEAR
+        f, df, vol = 7210.0, math.exp(-0.04 * t), 0.30
+        opts = []
+        for k in range(7150, 7275, 25):
+            for call in (True, False):
+                mid = V.black(call, f, float(k), t, df, vol)
+                if mid < 0.2:
+                    continue
+                opts.append({"root_symbol": "SPXW", "option_type": "call" if call else "put", "strike": float(k),
+                             "expiration_date": "2026-12-07", "open_interest": 100 + k % 7, "contract_size": 100,
+                             "bid": mid - 0.05, "ask": mid + 0.05, "greeks": {}})
+        spy = {"root_symbol": "SPY", "option_type": "call", "strike": 725.0, "expiration_date": "2026-12-07",
+               "open_interest": 1000, "contract_size": 100, "bid": None, "ask": None, "greeks": {"mid_iv": 0.2}}
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            save(d, "a.gz", asof, "/v1/markets/quotes", {"symbols": "SPX,SPY"},
+                 {"quotes": {"quote": [{"symbol": "SPX", "last": 7230.0}, {"symbol": "SPY", "last": 720.0}]}})
+            save(d, "b.gz", asof, "/v1/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-07"},
+                 {"options": {"option": opts}})
+            save(d, "c.gz", asof, "/v1/markets/options/chains", {"symbol": "SPY", "expiration": "2026-12-07"},
+                 {"options": {"option": [spy]}})
+            out = V.recount_forward(d, "ES", asof)
+        self.assertLess(abs(out["ref"] - f), 1e-6)                   # the quoted 7230 is not the reference
+        self.assertEqual(out["fits"], 1)
+        # by hand: index contracts on the forward (cc = 1 at the reference), the SPY call by BSM at the reference
+        sv = vol * math.sqrt(t)
+        g = lambda k: df * math.exp(-0.5 * ((math.log(f / k) + 0.5 * sv * sv) / sv) ** 2) / (V.SQ2PI * f * sv)
+        want = sum((1 if o["option_type"] == "call" else -1) * o["open_interest"] * g(o["strike"]) * 100 * f * f * 0.01
+                   for o in opts)
+        ratio = f / 720.0
+        want += 1000 / ratio * V.gamma(f, 725.0 * ratio, t, 0.04, V.div("SPY"), 0.2) * 100 * f * f * 0.01
+        self.assertAlmostEqual(out["net"], want, delta=abs(want) * 1e-6)
+
+
 if __name__ == "__main__":
     unittest.main()
