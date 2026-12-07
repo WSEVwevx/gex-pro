@@ -179,6 +179,9 @@ def map_extras(ex: dict, ctx: MappingContext, tick: float) -> dict:
         n = dict(ex["nearest"])
         for k in ("zero_gamma", "call_wall", "put_wall"):
             n[k] = lv(n.get(k))
+        for k in ("ranked", "ranked_etf"):     # the 0DTE C / P / Ab levels: futures prices like the rest of the block
+            if isinstance(n.get(k), dict):
+                n[k] = {side: [lv(x) for x in (v or [])] for side, v in n[k].items()}
         out["nearest"] = n
     for k in ("vol_call", "vol_put", "oi_call", "oi_put"):
         out[k] = lv(ex.get(k))

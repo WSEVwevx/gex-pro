@@ -32,7 +32,7 @@ def recent_changes(limit: int = 8) -> list[dict]:
         return []
     try:
         out = subprocess.run([g, "log", f"-n{limit}", "--format=%h%x09%cI%x09%s", "--", str(PINE.relative_to(ROOT))],
-                             cwd=ROOT, capture_output=True, text=True, timeout=10,
+                             cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
         return []
