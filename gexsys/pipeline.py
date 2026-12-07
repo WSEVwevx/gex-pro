@@ -39,6 +39,11 @@ def _futures_ref(cfg: MarketConfig, snap, override: Optional[tuple], provider=No
     if override:
         return override[0], override[1], "manual", s, st
     mode = cfg.futures_ref.get("mode", "none")
+    # Tradier's NDX is a derived value with no quote time: the basis is then looked up at the snapshot's fetch time
+    # (the 15-minute futures / index median up to then, so the last close's outside cash hours). Without it NQ had
+    # no futures mapping at all on the Tradier path (fac=0 in the paste, 7 Dec 2026). The shown "as of" is unchanged.
+    if mode in ("observed", "carry") and st is None and s:
+        st = snap.fetched_at
     if mode == "manual" and cfg.futures_ref.get("price"):
         t = cfg.futures_ref.get("time")
         return float(cfg.futures_ref["price"]), datetime.fromisoformat(t) if t else st, "manual", s, st
