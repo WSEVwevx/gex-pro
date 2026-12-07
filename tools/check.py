@@ -124,6 +124,15 @@ def livevol():
     return run(["tools/verify_livevol.py", days[-1].name, "--every", "30"], "ALL MATCH at every one")
 
 
+def tradier():
+    """The independent recount of the newest Tradier session pass on this PC (tools/verify_tradier.py). No Tradier data
+    here (GitHub, a PC without the key) is a SKIP, never a pass."""
+    base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
+    if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
+        return None, "SKIP no Tradier responses saved on this PC"
+    return run(["tools/verify_tradier.py", "--base", str(base)], "ALL MATCH")
+
+
 def main() -> int:
     sys.stdout.reconfigure(errors="replace")          # a failure message with an unusual character must still print
     quick = "--quick" in sys.argv
@@ -139,6 +148,7 @@ def main() -> int:
                   ("audit", lambda: run(["-m", "gexsys", "audit"], "0 failed")),
                   ("track", lambda: run(["tools/verify_track.py"], "ALL MATCH")),
                   ("livevol", livevol),
+                  ("tradier", tradier),
                   ("site", site)]
     failed, skipped = [], []
     for name, fn in steps:
