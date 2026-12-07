@@ -334,6 +334,8 @@ if barstate.isfirst
                         sA := s
                 else if na(sB)
                     sB := s
+                else if s.prov == sB.prov and nz(s.ts) > nz(sB.ts)
+                    sB := s
             else if not mktOK and not str.contains(otherMkts, s.mkt)
                 otherMkts += (otherMkts == "" ? "" : ",") + s.mkt
 hasA = not na(sA)
@@ -702,7 +704,7 @@ drawLevel(float p, string name, string tag, color col, int width, string style, 
             array.push(gLabels, lblMode != "Off" and not tagMode ? label.new(bar_index + lblX, p, lbl(item, p), style = label.style_label_left,
                  color = lblBgCol, textcolor = col, size = lSz, textalign = text.align_left) : label(na))
             array.push(tgP, p)
-            array.push(tgName, short)
+            array.push(tgName, short + tag)
             array.push(tgFull, fullItem)
             array.push(tgCol, col)
             array.push(tgStr, strength)
@@ -743,7 +745,8 @@ drawKey(Snap s, float f, float o, bool isSecond) =>
     int maxC = rankC
     int maxP = rankP
     int maxA = rankA
-    if showRank and rks != ""
+    bool firstSrc = not isSecond or not okA          // the alerts follow the first source that can be drawn
+    if rks != ""
         float top = 0.0
         for item in str.split(rks, ",")
             array<string> pr = str.split(str.substring(item, 1), ":")
@@ -763,24 +766,24 @@ drawKey(Snap s, float f, float o, bool isSecond) =>
                 if kind == "C" and nC < maxC
                     nC += 1
                     string r = str.tostring(nC)
-                    if not isSecond and sane(rp)
+                    if firstSrc and sane(rp)
                         array.push(zC, rp)
                     drawLevel(rp, "C" + r + "|Call level #" + r, tag, color.new(cPos, tr2(tr, nC <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nC == 1 ? "highest positive net GEX: the main call-side concentration. If price moves beyond it, the next call level may take over" : ordinal(nC) + " highest positive net GEX") + shTxt, "🔵")
+                         (nC == 1 ? "highest positive net GEX: the main call-side concentration. If price moves beyond it, the next call level may take over" : ordinal(nC) + " highest positive net GEX") + shTxt, "🔵", true, showRank)
                 else if kind == "P" and nP < maxP
                     nP += 1
                     string r = str.tostring(nP)
-                    if not isSecond and sane(rp)
+                    if firstSrc and sane(rp)
                         array.push(zP, rp)
                     drawLevel(rp, "P" + r + "|Put level #" + r, tag, color.new(cNeg, tr2(tr, nP <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nP == 1 ? "most negative net GEX: the main put-side concentration. Below it dealer hedging can speed up selling" : ordinal(nP) + " most negative net GEX") + shTxt, "🟠")
+                         (nP == 1 ? "most negative net GEX: the main put-side concentration. Below it dealer hedging can speed up selling" : ordinal(nP) + " most negative net GEX") + shTxt, "🟠", true, showRank)
                 else if kind == "A" and nA < maxA
                     nA += 1
                     string r = str.tostring(nA)
-                    if not isSecond and sane(rp)
+                    if firstSrc and sane(rp)
                         array.push(zA, rp)
                     drawLevel(rp, "Ab" + r + "|Absolute GEX #" + r, tag, color.new(cAG, tr2(tr, nA <= 2 ? 0 : T_WEAK)), wRank, lnStyle(styRank), stren,
-                         (nA == 1 ? "greatest total gamma exposure (call + put GEX combined): often a magnet" : ordinal(nA) + " highest total gamma exposure") + shTxt, "◻")
+                         (nA == 1 ? "greatest total gamma exposure (call + put GEX combined): often a magnet" : ordinal(nA) + " highest total gamma exposure") + shTxt, "◻", true, showRank)
     true
 
 // One IV horizon: ±1σ (and ±2σ) around the anchor, e.g. tags D+1σ / D-2σ, with what the band means on hover
@@ -828,13 +831,13 @@ drawMore(Snap s, float f, float o, bool isSecond) =>
                 string d = str.substring(array.get(parts, 0), 5)
                 drawLevel(mapP(str.tonumber(array.get(parts, 1)), f, o), nm("MP " + d, "Max pain " + d), tag, color.new(cMP, tr2(tr, T_LIGHT)), wMP, lnStyle(styMP), na, "", "•", false)
             k += 1
-    if showEM and not na(s.ema)
+    if not na(s.ema)          // registered even when hidden, so the IV band alert does not depend on the view
         if ivD and not na(s.emd)
-            ivBand(s, f, o, tag, tr, "D", "today's session", s.emd, s.ivd, "", true)
+            ivBand(s, f, o, tag, tr, "D", "today's session", s.emd, s.ivd, "", showEM)
         if ivW and not na(s.emw)
-            ivBand(s, f, o, tag, tr + 10, "W", "the week", s.emw, s.ivw, s.emx, isFull)
+            ivBand(s, f, o, tag, tr + 10, "W", "the week", s.emw, s.ivw, s.emx, showEM and isFull)
         if ivM and not na(s.emm)
-            ivBand(s, f, o, tag, tr + 20, "M", "the monthly expiry", s.emm, s.ivm, s.emmx, isFull)
+            ivBand(s, f, o, tag, tr + 20, "M", "the monthly expiry", s.emm, s.ivm, s.emmx, showEM and isFull)
     true
 
 // GEX profile: "base/width/v1,v2,..." with v in -99..99; bin i is centred at base + i*width (index prices).
@@ -1129,7 +1132,8 @@ if barstate.islast
         Snap so = okA ? sA : sB
         float fo = okA ? facA : facB
         float oo = okA ? offA : offB
-        if so.opn != ""
+        [_r, _s, soFirst, soEtf] = rankedOf(so)
+        if so.opn != "" and soFirst and not soEtf
             int t930 = timestamp("America/New_York", year(time, "America/New_York"), month(time, "America/New_York"), dayofmonth(time, "America/New_York"), 9, 30)
             for item in str.split(so.opn, ",")
                 array<string> f = str.split(item, ":")
@@ -1415,13 +1419,17 @@ canDraw = okA or okB
 
 nearest = na(cwF) and na(pwF) and na(zgF) ? na : math.min(nz(math.abs(close - cwF), 1e12), nz(math.abs(close - pwF), 1e12), nz(math.abs(close - zgF), 1e12))
 // ta.cross must run on every bar (v6 `and` is lazy), so evaluate first and combine afterwards
-xCW = ta.cross(close, cwF)
-xPW = ta.cross(close, pwF)
-xZG = ta.cross(close, zgF)
-crossedMajor = canDraw and (xCW or xPW) and not ((hasA and sA.bt != "") or (hasB and sB.bt != ""))
-crossedZG    = canDraw and xZG and not ((hasA and sA.bt != "") or (hasB and sB.bt != ""))
-approaching  = canDraw and not na(nearest) and nearest <= alApproachTicks * syminfo.mintick and nz(nearest[1], 1e12) > alApproachTicks * syminfo.mintick
+// a level that moved more than 0.05% since the last bar (a new paste, the 09:30 remap) crossing price is not price
+// crossing the level: no cross alert then
+float jumpTol = close * 0.0005
+xCW = ta.cross(close, cwF) and math.abs(cwF - nz(cwF[1], cwF)) <= jumpTol
+xPW = ta.cross(close, pwF) and math.abs(pwF - nz(pwF[1], pwF)) <= jumpTol
+xZG = ta.cross(close, zgF) and math.abs(zgF - nz(zgF[1], zgF)) <= jumpTol
 anyStale     = (hasA and staleOf(sA)) or (hasB and staleOf(sB))
+// stale levels raise only the stale alert: never "crossed the call wall" on hours-old levels
+crossedMajor = canDraw and not anyStale and (xCW or xPW) and not ((hasA and sA.bt != "") or (hasB and sB.bt != ""))
+crossedZG    = canDraw and not anyStale and xZG and not ((hasA and sA.bt != "") or (hasB and sB.bt != ""))
+approaching  = canDraw and not anyStale and not na(nearest) and nearest <= alApproachTicks * syminfo.mintick and nz(nearest[1], 1e12) > alApproachTicks * syminfo.mintick
 // a backtest paste's levels are from another day: no alerts against today's prices
 btMode       = (hasA and sA.bt != "") or (hasB and sB.bt != "")
 
@@ -1437,14 +1445,14 @@ if barstate.isrealtime and not btMode
         lastZg := timenow
     // C1 / P1 / Ab1 touched, a new gamma zone, an IV band tagged
     float tolA = alApproachTicks * syminfo.mintick
-    if alRank and cool(lastRk)
+    if alRank and not anyStale and cool(lastRk)
         array<float> lv = array.from(array.size(zC) > 0 ? array.get(zC, 0) : na, array.size(zP) > 0 ? array.get(zP, 0) : na, array.size(zA) > 0 ? array.get(zA, 0) : na)
         array<string> ln = array.from("C1", "P1", "Ab1")
         for [k, v] in lv
             if not na(v) and high >= v - tolA and low <= v + tolA and cool(lastRk)
                 alert(syminfo.ticker + " touched " + array.get(ln, k) + " " + ps(v) + " (price " + ps(close) + ").", alert.freq_once_per_bar)
                 lastRk := timenow
-    if alZone
+    if alZone and not anyStale
         string zn = ""
         for z in zones()
             if close >= z.lo and close <= z.hi
@@ -1454,7 +1462,7 @@ if barstate.isrealtime and not btMode
             lastZn := timenow
         if zn != ""
             lastZone := zn
-    if alBand and cool(lastBd)
+    if alBand and not anyStale and cool(lastBd)
         for [k, v] in ivP
             if high >= v - tolA and low <= v + tolA and cool(lastBd)
                 alert(syminfo.ticker + " touched the " + array.get(ivN, k) + " IV band " + ps(v) + ".", alert.freq_once_per_bar)

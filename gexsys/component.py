@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import threading
 import time
@@ -243,7 +244,7 @@ class GexComponent:
                          "last_ok": ok or _last_saved(w),
                          "error": w.last_error if w.failures else None, "fresh_h": 2,
                          "note": "first refresh in progress" if not ok and not w.failures
-                         else f"the last calculation was {calc}" if calc and calc != "OK" else None,
+                         else on_backup(w, summ) or (f"the last calculation was {calc}" if calc and calc != "OK" else None),
                          "detail": detail})
             if silent:                              # it publishes no paste and maps nothing the pages show
                 continue
@@ -255,7 +256,7 @@ class GexComponent:
                          "error": None, "fresh_h": 1 if trading else None,
                          "note": None,
                          "detail": "; ".join(x for x in (f"the paste on the site is the {pub['slot_et']} ET one" if pub.get("slot_et") else None,
-                                                        "from the OCC estimate (the paste marks it)" if est else None) if x) or None})
+                                                        paste_source(pub.get("payload"))) if x) or None})
             # the website's index -> futures conversion: the measured NQ=F / ^NDX basis, or the carry model when
             # Yahoo's minute bars fail (that model sat ~20 NQ / 6 ES points below the market, stress test C1)
             mapping = ((getattr(w, "result", None) or {}).get("mapped") or {}).get("mapping") or {}
@@ -393,3 +394,23 @@ class GexComponent:
                 _write(data / f"pine-{which}-{m}.txt",
                        combine([p for p in map(pick, [w for w in workers if w.cfg.market == m]) if p]))
         return {w.key: (w.health()["status"], (w.result or {}).get("summary", {}).get("status")) for w in workers}
+
+
+def paste_source(payload: Optional[str]) -> Optional[str]:
+    """Which chain made a published paste, read from the paste itself (its prov= token), not from the worker now:
+    on 7 Dec 2026 the row said "from the OCC estimate" while the 11:30 paste on the site was prov=TRADIER, because
+    Tradier had failed after it was published and the worker had fallen back."""
+    m = re.search(r"(?:^|;)prov=([A-Z]+)", payload or "")
+    if not m:
+        return None
+    prov = m.group(1)
+    return ("from the Tradier chain (this PC)" if prov == "TRADIER" else
+            "from the OCC estimate (the paste marks it)" if prov.startswith("OCC") else f"from {prov}")
+
+
+def on_backup(worker, summ: dict) -> Optional[str]:
+    """The Tradier worker running on its OCC backup: the row is amber (works, on a backup), not green. On 7 Dec 2026
+    Tradier reset NQ's connections for six minutes and the row stayed green with the OCC provider named."""
+    if not heatmap.tradier_only(worker) or not summ or summ.get("chain") == "tradier":
+        return None
+    return "on the backup: the Tradier chain did not answer, so this is the OCC estimate until it does"

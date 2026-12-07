@@ -164,7 +164,8 @@ class TestPasteRow(unittest.TestCase):
         w = SimpleNamespace(cfg=SimpleNamespace(market="NQ", source="NDX"), label="OCC", last_success=time.time(), failures=0,
                             last_error=None, health=lambda: {"status": "ok", "calc_status": "OK"},
                             result={"summary": {"backup": "OCC open interest + VIX-family vols: an estimate"}},
-                            published={"slot_et": "2026-11-19 16:30", "published_at": (datetime.now(timezone.utc) - timedelta(hours=29)).isoformat()})
+                            published={"slot_et": "2026-11-19 16:30", "payload": "GEX1;fv=6;prov=OCC;mkt=NQ",
+                                       "published_at": (datetime.now(timezone.utc) - timedelta(hours=29)).isoformat()})
         g = GexComponent([])
         g.workers = {"NQ-OCC": w}
         for state in ("CLOSED",):                         # outside trading an old paste is not late

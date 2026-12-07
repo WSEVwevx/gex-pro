@@ -38,6 +38,7 @@ from . import engine as eng
 from . import marketcal, pricing
 from .levels import RANK0_N, RANK0_WINDOW, LevelConfig, ranked_levels, summarize
 from .models import ChainSnapshot, OptionContract, OptionType
+from .providers.common import rebase_etf
 from .providers.occ import curve_iv
 
 NICE_WIDTHS = (0.5, 1, 2, 2.5, 5, 10, 25, 50, 100, 250)
@@ -187,6 +188,16 @@ def _sessions(first: date, last: date) -> int:
 SESSIONS_A_YEAR = 252       # as in the VIX1D methodology (v2.0)
 
 
+def quote_clock(contracts: list[OptionContract], e: datetime, t0: datetime, asof: datetime) -> datetime:
+    """Where expiry e's implied variance is counted from: the time its IVs were solved at. A provider that stamps
+    quotes off hours (Tradier: greeks_time, the quote's own time, later than the close only for Cboe GTH roots) gives
+    the median stamp of that expiry's contracts; otherwise t0. 7 Dec 2026 overnight: SPXW quotes from the overnight
+    session counted from Friday's close made a 175-197 point ES "daily" band, three calendar days of variance."""
+    ts = sorted(c.greeks_time for c in contracts if c.expiration == e and c.iv and c.greeks_time is not None)
+    if not ts:
+        return t0
+    return min(max(ts[len(ts) // 2], t0), asof)
+
 def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_from: list[OptionContract]) -> Optional[dict]:
     if snap.spot is None or not basket:
         return None
@@ -215,7 +226,7 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
         if iv and snap.vol_points and t0 < asof:
             iv = curve_iv(snap.vol_points, (e - t0).total_seconds() / 86400)
         if iv:
-            w[e], iv_of[e] = iv * iv * (e - t0).total_seconds() / eng.YEAR_SECONDS, iv
+            w[e], iv_of[e] = iv * iv * (e - quote_clock(ivs_from, e, t0, asof)).total_seconds() / eng.YEAR_SECONDS, iv
     if not w or not days:
         return None                     # no usable IV for the session's expirations: no band (not a centre alone)
     nxt = sd + timedelta(days=1)
@@ -240,7 +251,8 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
         # ordinary nights too narrow; one session scored better on both indexes. The VIX1D methodology counts 252 sessions a year.
         dvar, day_iv, method = one * one / SESSIONS_A_YEAR, one, "one session at VIX1D (backup, market closed)"
     out.update(daily_points=snap.spot * math.sqrt(dvar), daily_iv=day_iv,
-               daily_iv_expiry=used.date().isoformat(), daily_method=method, variance_from=t0.isoformat())
+               daily_iv_expiry=used.date().isoformat(), daily_method=method,
+               variance_from=quote_clock(ivs_from, used, t0, asof).isoformat())
     # where price sits in the prior-close band, in band widths (decision 001, C1). Only while the band is centred on
     # the prior close (RTH); elsewhere it is centred on price and the figure would always be 0. NQ 2026-11-23 17:39 UTC:
     # +1.99 after a +7% day, which the page did not say. Unitless, so the futures mapping leaves it unchanged.
@@ -334,14 +346,22 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
     # only contracts still alive: on a monthly expiry day the AM-settled series settle at 09:30, and matching the
     # basket by DATE kept them in max pain, the OI / volume walls and the ratios until 16:00 (stress test B1)
     snap = dataclasses.replace(snap, contracts=[c for c in snap.contracts if c.expiration > res.asof])
+    quoted = snap.spot if res.forward else None
+    if res.forward:
+        # the forward path's reference and the ETF options on its basis (gexsys/engine.py, docs/METHODOLOGY.md 4a), so
+        # the walls, bands and max pain below share the levels' price; the first-expiry tags then rebase by exactly 1
+        snap = dataclasses.replace(snap, spot=res.spot, contracts=rebase_etf(snap.contracts, res.forward.get("etf_rebase", 1.0)))
     basket_cs = _basket_contracts(snap, res.basket)
+    # outside the cash session the bands stay centred on the index's last close, as expected_moves labels them, not
+    # on the forward path's reference
+    em_snap = snap if quoted is None or marketcal.session_state(res.asof) == "RTH" else dataclasses.replace(snap, spot=quoted)
     # IVs for the bands: the engine's own (vendor IV or solved), so contracts with solved IV count too
     with_iv = [r.contract if r.contract.iv else dataclasses.replace(r.contract, iv=r.iv) for r in res.rows if r.iv]
     return {
         "nearest": nearest_expiry_levels(snap, cfg, res),
         **volume_and_oi_walls(snap, res.basket),
         "max_pain": max_pain_by_expiry(snap, res.basket),
-        "expected_move": expected_moves(snap, res.basket, res.asof, with_iv or basket_cs),
+        "expected_move": expected_moves(em_snap, res.basket, res.asof, with_iv or basket_cs),
         "profile": profile_bins(res),
         "ratios": flow_ratios(snap, res.basket),
         "greeks": greek_exposures(snap, res),

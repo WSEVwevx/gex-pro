@@ -19,13 +19,15 @@ reveal who is long or short; every sign convention is a modelling assumption.
 """
 from __future__ import annotations
 
+import bisect
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Optional
 
 from .models import ChainSnapshot, OptionContract, OptionType, Quality, SourceKind
 from . import marketcal, parity, pricing
+from .providers.common import rebase_etf
 
 try:                      # optional: the runtime is the standard library; numpy only makes the profile faster
     import numpy as _np
@@ -258,18 +260,35 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
 
     fits, fwd_info = {}, None
     if cfg.forward_math and not _is_futures(snap):
-        s, fits, fwd_info = forward_terms(snap, basket_set, s, asof)
+        quoted = s
+        # fitted over the whole configured chain even when cfg.expirations picks one expiry (the first-expiry tags,
+        # gexsys/extras.py): a short expiry's discount comes from the long ones, and the reference from today's
+        fit_set = basket_set if not cfg.expirations else set(select_basket(snap, replace(cfg, expirations=None), asof))
+        s, fits, fwd_info = forward_terms(snap, fit_set | basket_set, s, asof)
         warnings += fwd_info.pop("warnings")
+        # converted ETF options onto the reference's basis (their ratio was taken against the quoted index price)
+        snap = replace(snap, contracts=rebase_etf(snap.contracts, s / quoted))
+        fwd_info["etf_rebase"] = s / quoted
     rows: list[ContractExposure] = []
     scale = unit_scale(cfg.unit, s)
-    # each expiration's quoted IVs by strike: the fallback when a contract has neither an IV nor a
-    # solvable mid (typically deep in the money, where the mid sits below intrinsic value)
-    smile: dict[datetime, list[tuple[float, float]]] = {}
+    # the fallback when a contract has neither an IV nor a solvable mid (typically deep in the money, where the mid
+    # sits below intrinsic value): every basket contract's own IV (the vendor's, else solved from its quote at the
+    # quote's time), by (root, expiry), read by borrow_iv (docs/METHODOLOGY.md, "IV order"). Built before any
+    # contract borrows, so the result never depends on the order of the feed.
     n_borrowed = 0
     usable = lambda v: v is not None and 0 < v <= MAX_IV
+    own: dict[int, float] = {}
     for c in snap.contracts:
-        if usable(c.iv) and c.expiration in basket_set:
-            smile.setdefault(c.expiration, []).append((c.strike, c.iv))
+        if c.expiration not in basket_set:
+            continue
+        iv = c.iv if usable(c.iv) else None
+        if iv is None:
+            tq = (c.expiration - (c.greeks_time or asof)).total_seconds() / YEAR_SECONDS
+            iv = _solve_iv(c, s, tq, snap) if tq > 0 else None
+            iv = iv if usable(iv) else None
+        if iv is not None:
+            own[id(c)] = iv
+    smile = iv_smiles((c, own[id(c)]) for c in snap.contracts if id(c) in own)
     for c in snap.contracts:
         if c.expiration not in basket_set:
             excluded["expired_or_outside_basket"] += 1
@@ -298,12 +317,11 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         need = gamma is None or cfg.recompute_greeks == "always"
         if need:
             if iv is None:
-                # solve at the quote's own time (the feed is delayed: greeks_time), price it at asof
-                tq = t if c.greeks_time is None else (c.expiration - c.greeks_time).total_seconds() / YEAR_SECONDS
-                iv = _solve_iv(c, s, tq, snap) if tq > 0 else None
-            if iv is None and smile.get(c.expiration):
-                iv = min(smile[c.expiration], key=lambda kv: abs(kv[0] - c.strike))[1]
-                n_borrowed += 1
+                # solved at the quote's own time (the feed is delayed: greeks_time), priced at asof (above)
+                iv = own.get(id(c))
+            if iv is None:
+                iv = borrow_iv(smile, c.root, c.expiration, c.strike)
+                n_borrowed += iv is not None
             if iv is not None and iv > 0:
                 gamma, gq = _contract_gamma_at(c, s, t, iv, snap), Quality.MODEL_CALC
             elif cfg.recompute_greeks == "always":
@@ -432,7 +450,14 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
     same_day = sorted((f for f in usable.values() if f.expiry.astimezone(marketcal.NY).date() == today), key=lambda f: f.t)
     warnings = []
     nearest = sorted(usable.values(), key=lambda f: f.t)
-    if same_day:
+    state = marketcal.session_state(asof)
+    # live quotes: the cash session, or Cboe's overnight session for its roots (inside the futures' hours; not weekends)
+    live = state == "RTH" or bool(nearest and nearest[0].root in marketcal.GTH_ROOTS and state == "ETH")
+    if not live and nearest:
+        # the cash market is closed and these options do not trade now: their forward is the last session's quotes
+        # (7 Dec 2026, 05:00 UTC: NDXP's read 26,859.7 against the official close 26,895.39), so the close stands
+        ref, ref_src = s, f"quoted price (the market is closed and {nearest[0].root} options do not trade now)"
+    elif same_day:
         ref, ref_src = same_day[0].forward, f"{same_day[0].root} {today.isoformat()} parity forward"
     elif nearest:
         # no expiry today (a weekend, a holiday): the nearest forward carried back, S = F exp(-(r - q) T), with the
@@ -455,6 +480,33 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
     return ref, usable, info
 
 
+def iv_smiles(pairs) -> dict:
+    """{(root, expiry): [(strike, iv), ...] by strike, and (None, expiry): the same over every root}; several IVs at
+    one strike (the call and the put, or two roots) are averaged."""
+    acc: dict = {}
+    for c, iv in pairs:
+        for key in ((c.root, c.expiration), (None, c.expiration)):
+            acc.setdefault(key, {}).setdefault(c.strike, []).append(iv)
+    return {k: sorted((x, sum(v) / len(v)) for x, v in d.items()) for k, d in acc.items()}
+
+
+def borrow_iv(smile: dict, root: str, expiration, strike: float) -> Optional[float]:
+    """The fallback IV (docs/METHODOLOGY.md, "IV order"): the same root and expiry if it has any IV, else the same
+    expiry over every root; linear in strike between the nearest IVs below and above, flat beyond the ends."""
+    pts = smile.get((root, expiration)) or smile.get((None, expiration))
+    if not pts:
+        return None
+    i = bisect.bisect_left(pts, (strike, -math.inf))
+    if i < len(pts) and pts[i][0] == strike:
+        return pts[i][1]
+    if i == 0:
+        return pts[0][1]
+    if i == len(pts):
+        return pts[-1][1]
+    (k0, v0), (k1, v1) = pts[i - 1], pts[i]
+    return v0 + (v1 - v0) * (strike - k0) / (k1 - k0)
+
+
 def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usable) -> Optional[tuple]:
     """(gamma, quality, iv, carry, IV source) for a contract of a fitted (root, expiry), or None.
     IV: the mid on (F, DF) when the quote passes V5; else the vendor's (ORATS) IV; else the nearest strike's."""
@@ -462,14 +514,20 @@ def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usabl
         return None
     iv, src = None, ""
     if parity.quote_check(c.root, c.bid, c.ask) is None:
-        iv, _why = parity.implied_vol(c.mid, fit.forward, c.strike, t, fit.df, c.option_type == OptionType.CALL)
+        # solved at the quote's own time when the provider set one (outside cash hours: the last session's quotes,
+        # gexsys/providers/tradier.py quote_clock), on the same forward and the same rate; gamma is priced now. Solved
+        # at now, Friday's NDXP quotes squeezed into Monday's hours read a 53% daily IV (7 Dec 2026 replay, 09:00 UTC)
+        tq = t if c.greeks_time is None else (c.expiration - c.greeks_time).total_seconds() / YEAR_SECONDS
+        tq = tq if tq > 0 else t
+        iv, _why = parity.implied_vol(c.mid, fit.forward, c.strike, tq, fit.df ** (tq / t), c.option_type == OptionType.CALL)
         iv, src = (iv, "quote") if iv is not None and usable(iv) else (None, "")
     if iv is None:
         vendor = c.vendor_iv if c.vendor_iv is not None else c.iv
         if usable(vendor):
             iv, src = vendor, "vendor"
-    if iv is None and smile.get(c.expiration):
-        iv, src = min(smile[c.expiration], key=lambda kv: abs(kv[0] - c.strike))[1], "nearest strike"
+    if iv is None:
+        iv = borrow_iv(smile, c.root, c.expiration, c.strike)
+        src = "nearest strike" if iv is not None else src
     if iv is None:
         return None
     cT = fit.forward / ref

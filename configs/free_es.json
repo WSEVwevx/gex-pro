@@ -7,7 +7,8 @@
     "grid_pct": 0.05,
     "grid_steps": 201,
     "recompute_greeks": "always",
-    "max_spot_age_s": 1800
+    "max_spot_age_s": 1800,
+    "forward_math": true
   },
   "levels": {
     "top_n": 6,

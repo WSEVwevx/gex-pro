@@ -49,8 +49,6 @@ def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionC
     without it, the index contracts' strikes stand in. An ETF option without an IV gets one solved from its own
     bid/ask first (IV is unchanged by the scaling)."""
     strikes = sorted(set(index_strikes) if index_strikes else {c.strike for c in index_contracts})
-    gaps = sorted(b - a for a, b in zip(strikes, strikes[1:]) if b > a)
-    tol = 0.75 * (gaps[len(gaps) // 2] if gaps else 1.0)
     out: list[OptionContract] = []
     for c in etf_contracts:
         # no IV, or a placeholder above 500% (stress test B1: the engine then dropped it, and with it the quote
@@ -63,13 +61,41 @@ def merge_etf(index_contracts: list[OptionContract], etf_contracts: list[OptionC
                                          c.option_type == OptionType.CALL, pricing.QUOTE_TOL, pricing.QUOTE_MAX_VOL_ERR)
             c = replace(c, iv=iv if iv and iv <= 5.0 else None)
         k = c.strike * ratio
-        i = bisect.bisect_left(strikes, k)
-        near = min((strikes[j] for j in (i - 1, i) if 0 <= j < len(strikes)), key=lambda s: abs(s - k), default=None)
-        out.append(replace(c, symbol=f"{c.symbol}@{index_key}", strike=k,
-                           group_strike=near if near is not None and abs(near - k) <= tol else round(k, 2),
+        out.append(replace(c, symbol=f"{c.symbol}@{index_key}", strike=k, group_strike=group_strike(strikes, k),
                            multiplier=index_multiplier,
                            open_interest=None if c.open_interest is None else c.open_interest / ratio,
                            volume=None if c.volume is None else c.volume / ratio,
                            bid=None, ask=None, last=None, gamma=None, delta=None, greeks_quality=Quality.MISSING,
                            div_yield=etf_q))
+    return out
+
+
+def group_strike(strikes: list[float], k: float) -> float:
+    """The listed index strike that groups a converted ETF strike k: the nearest of the sorted `strikes`, if within
+    0.75 x their usual (median) spacing, else k itself to the cent."""
+    gaps = sorted(b - a for a, b in zip(strikes, strikes[1:]) if b > a)
+    tol = 0.75 * (gaps[len(gaps) // 2] if gaps else 1.0)
+    i = bisect.bisect_left(strikes, k)
+    near = min((strikes[j] for j in (i - 1, i) if 0 <= j < len(strikes)), key=lambda s: abs(s - k), default=None)
+    return near if near is not None and abs(near - k) <= tol else round(k, 2)
+
+
+def rebase_etf(contracts: list[OptionContract], factor: float) -> list[OptionContract]:
+    """Converted ETF options (merge_etf: the only contracts with their own div_yield) moved onto a new index price basis: the ratio becomes
+    ratio x factor, where factor = new index price / the one merge_etf used. Strikes scale by factor and open
+    interest and volume by 1 / factor, so every ETF option keeps its own moneyness (K / S) and its dollar gamma;
+    grouping is redone against the listed index strikes. Index contracts are returned unchanged. Used by the
+    forward path (gexsys/engine.py): Tradier's derived NDX read 0.16% above the parity forward on 7 Dec 2026, which
+    put every QQQ strike about 40 NDX points high against the reference."""
+    if factor == 1.0:
+        return contracts
+    strikes = sorted({c.strike for c in contracts if c.div_yield is None})
+    out = []
+    for c in contracts:
+        if c.div_yield is not None:
+            k = c.strike * factor
+            c = replace(c, strike=k, group_strike=group_strike(strikes, k),
+                        open_interest=None if c.open_interest is None else c.open_interest / factor,
+                        volume=None if c.volume is None else c.volume / factor)
+        out.append(c)
     return out

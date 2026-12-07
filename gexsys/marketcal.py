@@ -143,6 +143,7 @@ def previous_trading_day(d: date) -> date:
 
 
 CBOE_GTH_OPEN = time(20, 15)    # Cboe Global Trading Hours (SPX, SPXW, VIX options): opens 20:15 ET the evening before
+GTH_ROOTS = frozenset({"SPX", "SPXW"})    # the option roots that trade in Cboe Global Trading Hours (quotes new overnight)
 
 
 def option_trade_window(d: date) -> tuple[datetime, datetime]:

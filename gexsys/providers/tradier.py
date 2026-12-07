@@ -523,7 +523,7 @@ def yahoo_price(sym: str) -> Optional[tuple]:
         return None
 
 
-GTH_ROOTS = frozenset({"SPX", "SPXW"})    # Cboe Global Trading Hours: these quotes can be new overnight
+GTH_ROOTS = marketcal.GTH_ROOTS           # Cboe Global Trading Hours: these quotes can be new overnight
 CURB = timedelta(minutes=15)               # index and broad-ETF options trade 15 minutes past the cash close
 
 
