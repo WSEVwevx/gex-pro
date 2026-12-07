@@ -410,7 +410,7 @@ class Tiers(unittest.TestCase):
         self.assertEqual((self.count(f"symbol=NDX&expiration={EXP}"), self.count(f"symbol=NDX&expiration={FAR}")), (2, 1))
         self.assertEqual(self.count("/expirations?symbol=NDX"), 1)          # once a day
         self.assertTrue(any(c.expiration.date().isoformat() == FAR for c in s.contracts if c.root == "NDXP"))
-        self.assertTrue(any("later expiries as of 11:00:00 ET" in w for w in s.warnings))
+        self.assertTrue(any("later expiries as of 11:00:00 AM ET" in w for w in s.warnings))
         self.t[0] += tradier.FAR_S - 60                                     # 5 min after the far batch: refetched
         s = self.p.fetch_snapshot("NDX", 45, True)
         self.assertEqual(self.count(f"symbol=NDX&expiration={FAR}"), 2)
@@ -428,7 +428,7 @@ class Tiers(unittest.TestCase):
         self.p.fetch_snapshot("NDX", 45, True)
         row = self.p.health_row()
         t = row["tiers"]["NDX"]
-        self.assertEqual((t["near_at"], t["far_at"], t["near_n"], t["far_n"]), ("11:01:00", "11:00:00", 1, 1))
+        self.assertEqual((t["near_at"], t["far_at"], t["near_n"], t["far_n"]), ("11:01:00 AM", "11:00:00 AM", 1, 1))
         self.assertEqual(t["age_s"]["near"], 5.0)                           # quotes 5 s old at the server's clock
         self.assertEqual(row["ratelimit"], {"allowed": "120", "available": "101", "used": "3"})
         self.assertIn("101 of 120 a minute left", row["note"])

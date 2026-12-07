@@ -425,7 +425,7 @@ class LseClient:
             bits.insert(0, f"plan {plan}")
         def et(v):
             t = _when(v)
-            return f"{t.astimezone(marketcal.NY):%b %d %H:%M} ET" if t else "?"
+            return f"{t.astimezone(marketcal.NY):%b %d} {marketcal.clock(t)} ET" if t else "?"
         if last:
             bits.append(f"newest Greeks {et(last.get('greeks_as_of'))}, first fetched {et(last.get('first_seen'))}")
         why = why_not_here()

@@ -633,7 +633,7 @@ function render(){
     <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real time" : s && s.chain === "tradier" ? "not shown real time" : "15-min delayed"}</b></span>
     ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
     ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip">Updated <b>${ago(s.asof)}</b></span>`) : ""}
-    <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(h.next_publish_et.slice(11)) + " ET" : "-"}</b></span>
+    <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(hm12(h.next_publish_et.slice(11))) + " ET" : "-"}</b></span>
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
   $("banner").innerHTML = !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`
     : s && s.backup ? ""          // the estimate is named by the Data chip and the price's "Estimate ·" tag (owner, 3 Dec 2026: no banner)
@@ -668,8 +668,10 @@ function render(){
 }
 
 // a paste slot ("2026-11-19 16:30" ET): the time alone if it is today's, else with its day, so an old paste never reads as today's
-const slotTxt = slot => slot.slice(0, 10) === new Date().toLocaleDateString("en-CA", ET) ? `${slot.slice(11)} ET`
-  : `${new Date(slot.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"})}, ${slot.slice(11)} ET`;
+// "16:30" -> "4:30 PM": every time a trader reads is 12-hour (owner, 7 Dec 2026)
+const hm12 = s => { const [h, m] = s.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+const slotTxt = slot => slot.slice(0, 10) === new Date().toLocaleDateString("en-CA", ET) ? `${hm12(slot.slice(11))} ET`
+  : `${new Date(slot.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"})}, ${hm12(slot.slice(11))} ET`;
 // the time of the price every level is measured from (after the close it is the 16:00 print, not a live quote)
 const refAt = t => t ? ` · ${new Date(t).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})} ET` : "";
 // which math made the numbers: one badge, the same everywhere (banner, key number), from the summary itself
@@ -1313,7 +1315,7 @@ function sessionLabel(d){
 }
 function tickClock(){
   const d = new Date(), [lab, cls] = sessionLabel(d);
-  $("clock").innerHTML = `<i class="dot dot-inl ${cls}"></i>${d.toLocaleTimeString("en-US", {...ET, hour12:false})} ET · ${lab}`;
+  $("clock").innerHTML = `<i class="dot dot-inl ${cls}"></i>${d.toLocaleTimeString("en-US", ET)} ET · ${lab}`;
 }
 setInterval(tickClock, 1000); tickClock();
 
@@ -1446,7 +1448,7 @@ const HELP = {
   track_smile: {title: "Smile estimate: its own record", tldr: "Plans from the smile estimate, graded on their own.",
     body: `<p>On this PC, with its local data key, the options chain gives each strike its own implied vol from the previous session's smile. Study occ_lse_accuracy found those vols closer to a full option chain's closing quotes than one vol per expiry (10 of 10 sessions, at the money). Plans made from it are frozen before the open and graded like the main record, but kept in their own series, so they never mix with the record built on full option chains. The TradingView paste stays on hold: no study could check the levels against a full chain.</p>`},
   track_occ: {title: "OCC estimate: its own record", tldr: "Plans from the levels the site shows since 19 Nov, graded on GitHub, apart from the main record.",
-    body: `<p>Since the free full option chains stopped on 19 Nov, the public site's levels are an estimate: OCC open interest with one VIX-family implied vol per expiry${STATIC ? "" : " (this PC's levels come from your Tradier chain and are not graded here)"}. The main record above only freezes plans made from a full option chain, so this series grades the estimate itself, with the same rules, in its own folder of the public track record. GitHub writes it, so it does not need this PC to be on.</p><p>A plan is frozen at about 10:00 ET from the last calculation before 09:30. The sessions from 25 Nov until GitHub began writing were rebuilt from the history archive's pre-open snapshots: labelled rebuilt and counted apart, never in the live figures. 23 and 24 Nov have no archived snapshot and are not in this series.</p><p><b>±1σ here</b> is the estimate's: the index × VIX1D × √(1/252) (NQ also × VXN / VIX), from the previous close before the open. The main record used the full chain's at-the-money vol, so the two hit rates are not one method. <b>Levels:</b> an estimate keeps one call and one put level, so this series has C1 and P1 only. <b>Early closes</b> (13:00 ET) are flagged: their ±1σ is still a full session's. Fewer than 20 graded sessions mean little.</p>`},
+    body: `<p>Since the free full option chains stopped on 19 Nov, the public site's levels are an estimate: OCC open interest with one VIX-family implied vol per expiry${STATIC ? "" : " (this PC's levels come from your Tradier chain and are not graded here)"}. The main record above only freezes plans made from a full option chain, so this series grades the estimate itself, with the same rules, in its own folder of the public track record. GitHub writes it, so it does not need this PC to be on.</p><p>A plan is frozen at about 10:00 ET from the last calculation before 09:30. The sessions from 25 Nov until GitHub began writing were rebuilt from the history archive's pre-open snapshots: labelled rebuilt and counted apart, never in the live figures. 23 and 24 Nov have no archived snapshot and are not in this series.</p><p><b>±1σ here</b> is the estimate's: the index × VIX1D × √(1/252) (NQ also × VXN / VIX), from the previous close before the open. The main record used the full chain's at-the-money vol, so the two hit rates are not one method. <b>Levels:</b> an estimate keeps one call and one put level, so this series has C1 and P1 only. <b>Early closes</b> (1:00 PM ET) are flagged: their ±1σ is still a full session's. Fewer than 20 graded sessions mean little.</p>`},
   track_log: {title: "Every session", tldr: "The plan and its grade, one row per market per day.",
     body: `<p><b>Close</b> shows the close and how far it moved from the plan's price in expected moves (σ). <b>In band</b> means the close landed inside ± one expected move. Hover a wall result to see its price.</p><p>A plan marked <b>rebuilt</b> was frozen after the open from snapshots saved before it. Its data is still timestamped before the open, so no later information is used.</p>`},
   backtest: {title: "Historical backtest", tldr: "Decades of data on how well implied volatility predicts the next day's range.",
@@ -1755,7 +1757,7 @@ function renderTrackOcc(){
   $("trkOccNote").textContent = "Plans from OCC open interest with one VIX-family vol per expiry (the public site's estimate since 19 Nov), "
     + "frozen at about 10:00 ET on GitHub and graded the same way as the record above, never mixed with it. "
     + "Rebuilt sessions come from the archive's pre-open snapshots and are counted apart. Levels: C1 and P1 only."
-    + (early.length ? ` Early close${early.length === 1 ? "" : "s"} (13:00 ET, a full session's ±1σ): ${early.join(", ")}.` : "")
+    + (early.length ? ` Early close${early.length === 1 ? "" : "s"} (1:00 PM ET, a full session's ±1σ): ${early.join(", ")}.` : "")
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
     + (cp && cp.error ? ` The last copy from GitHub failed (${cp.error}); these figures are from the copy before it.` : "");
 }
@@ -1939,7 +1941,7 @@ function renderTrack(){
     const reg = (p.regime || "").toLowerCase(), regCol = p.regime === "POSITIVE" ? "var(--pos)" : p.regime === "NEGATIVE" ? "var(--neg)" : "var(--zg)";
     const tail = s.status === "pending" ? `<span class="trk-tag">waiting for the close</span>` : s.status === "no_prices" ? `<span class="trk-tag bad">no price data</span>` : "";
     const rb = rebuilt(s) ? `<span class="trk-tag" title="Frozen later from saved snapshots; the data is timestamped ${esc(new Date(p.asof).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET, before the open">rebuilt</span>` : "";
-    const fix = s.correction ? `<span class="trk-tag" title="Graded first on the 15:59 minute bar (${esc(num(s.correction.recorded, 2))}), which misses the closing print. Shown here on the official close, ${esc(num(s.correction.official, 2))}. The original grade stays in the public record.">corrected</span>` : "";
+    const fix = s.correction ? `<span class="trk-tag" title="Graded first on the 3:59 PM minute bar (${esc(num(s.correction.recorded, 2))}), which misses the closing print. Shown here on the official close, ${esc(num(s.correction.official, 2))}. The original grade stays in the public record.">corrected</span>` : "";
     return `<tr><td>${esc(day)}</td><td>${esc(s.market)}</td><td><span style="color:${regCol}">${esc(reg)}</span> · ${esc(p.bias || "-")}</td><td class="m">${num(p.ref, 2)}</td><td class="m">${num(p.em, 0)}</td>
       <td class="m">${o ? `${num(o.close, 2)} <span class="${o.move >= 0 ? "c-good" : "c-bad"}">${signed(o.move_em, 2)}σ</span>` : "-"}</td>
       <td>${o ? yes(o.em_close) : "-"}</td><td>${o ? wall(o.cw) : "-"}</td><td>${o ? wall(o.pw) : "-"}</td><td>${o ? yes(o.bias_hit, "right", "wrong") : "-"}</td><td>${tail}${rb}${fix}</td></tr>`;
@@ -2251,7 +2253,8 @@ function hmSteady(vals){
 }
 // New York time for the heatmap's axis and crosshair (the chart library would show UTC)
 const hmFmt = {
-  hm: new Intl.DateTimeFormat("en-US", {...ET, hour: "2-digit", minute: "2-digit", hourCycle: "h23"}),
+  hm: new Intl.DateTimeFormat("en-US", {...ET, hour: "2-digit", minute: "2-digit", hourCycle: "h23"}),   // matching only ("09:30")
+  hm12: new Intl.DateTimeFormat("en-US", {...ET, hour: "numeric", minute: "2-digit"}),                 // what the axis shows
   day: new Intl.DateTimeFormat("en-US", {timeZone: "UTC", month: "short", day: "numeric"}),      // the chart's day marks are UTC midnights
   full: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}),
   wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", day: "numeric"}),
@@ -2265,7 +2268,7 @@ function hmAsOf(h, tf){
 }
 function hmTimeOpts(){
   return {localization: {timeFormatter: t => hmFmt.full.format(new Date(t * 1000)) + " ET", priceFormatter: p => num(p, 2)},
-    timeScale: {tickMarkFormatter: (t, type) => type < 3 ? hmFmt.day.format(new Date(t * 1000)) : hmFmt.hm.format(new Date(t * 1000))}};
+    timeScale: {tickMarkFormatter: (t, type) => type < 3 ? hmFmt.day.format(new Date(t * 1000)) : hmFmt.hm12.format(new Date(t * 1000))}};
 }
 // cash opens (09:30 ET, a marker each day) and futures-session starts (the first bar after 18:00 ET or after a gap)
 function hmSessions(times){
@@ -2432,7 +2435,7 @@ class HeatPrimitive {
         ctx.globalAlpha = 1;
         ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.45)`;
         const pt = new Date(P.t * 1000);       // the profile's own time: after a source outage it is not "now"
-        ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm.format(pt)}`, Math.round(px0 * hr), fs + 2 * vr);
+        ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(pt)}`, Math.round(px0 * hr), fs + 2 * vr);
         if(hmShowLv) for(const m of hm._marks || []){
           const y = this.series.priceToCoordinate(m.p); if(y == null) continue;
           const Y = Math.round(y * vr) + .5;
@@ -2717,7 +2720,12 @@ function renderStockChart(c){
   const tDay = new Date(tl).toLocaleDateString("en-US", {...ET, weekday: "short", month: "short", day: "numeric"});
   $("scInfo").insertAdjacentHTML("beforeend", `<span class="dim">as of ${esc(scRange === "daily" ? tDay : tDay + ", " + etTime(tl) + " ET")}</span>`);
   if(!scChart){
+    // the bars carry New York wall-clock time as UTC (chartTimeET), so the labels read them in UTC, 12-hour
+    const u12 = new Intl.DateTimeFormat("en-US", {timeZone: "UTC", hour: "numeric", minute: "2-digit"}),
+      uDay = new Intl.DateTimeFormat("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
     scChart = LC.createChart($("scBox"), Object.assign({autoSize: true}, hmColors()));
+    scChart.applyOptions({localization: {timeFormatter: t => uDay.format(new Date(t * 1000)) + (scRange === "daily" ? "" : ", " + u12.format(new Date(t * 1000)) + " ET")},
+      timeScale: {tickMarkFormatter: (t, type) => type < 3 ? null : u12.format(new Date(t * 1000))}});   // deep-merged: hmColors keeps its timeScale
     scSeries = scChart.addCandlestickSeries({borderVisible: false, priceLineVisible: true});
     $("scBox").appendChild($("scMsg"));
   } else scChart.applyOptions(hmColors());

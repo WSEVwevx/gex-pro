@@ -48,7 +48,7 @@ class NoJumpAtLoad(unittest.TestCase):
         self.assertIn('...[...document.querySelectorAll("[data-reserve]")].filter(e => e.offsetParent)', JS)   # a hidden one would save 0
 
     def test_the_bars_keep_their_width(self):
-        self.assertIn("@media(min-width:1181px){.topbar .clock{min-width:248px}#copyAll{min-width:296px}.pagebar{min-height:50px}}", CSS)
+        self.assertIn("@media(min-width:1181px){.topbar .clock{min-width:272px}#copyAll{min-width:296px}.pagebar{min-height:50px}}", CSS)
         self.assertIn('data-m="NQ">NQ</button><button role="tab" aria-selected="false" data-m="ES">ES</button></div>', HTML)
 
     def test_the_level_history_chart_has_its_height_before_drawing(self):

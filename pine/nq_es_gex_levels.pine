@@ -1281,7 +1281,7 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
             float mins = (s.nx - timenow) / 60000.0
             due := mins <= 0
             t := t + (due ? " · NEW PASTE READY" : mins < 60 ? " · next " + str.tostring(math.ceil(mins)) + "m"
-                 : " · next " + str.format_time(int(s.nx), "EEE HH:mm", "America/New_York") + " ET")
+                 : " · next " + str.format_time(int(s.nx), "EEE h:mm a", "America/New_York") + " ET")
         c := bad or due ? cWarn : cDim
     else if not ok
         t := k == "reg" ? "BLOCKED" : "-"

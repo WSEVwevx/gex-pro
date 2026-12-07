@@ -151,10 +151,10 @@ class TrackRecordComponent:
             return why
         up = self.up_since.astimezone(NY)
         if up <= datetime.combine(d, OPEN, NY):
-            return why + " (the app was running but had no usable calculation before 09:30 ET)"
+            return why + " (the app was running but had no usable calculation before 9:30 AM ET)"
         if up.date() == d:
-            return why + f": the app started at {up:%H:%M} ET, after the open (before that the PC was off, asleep or signed out, or the app was closed)"
-        return why + f": the app was not running that day (it started {up:%d %b %H:%M} ET)"
+            return why + f": the app started at {up.strftime('%I:%M %p').lstrip('0')} ET, after the open (before that the PC was off, asleep or signed out, or the app was closed)"
+        return why + f": the app was not running that day (it started {up:%d %b} {up.strftime('%I:%M %p').lstrip('0')} ET)"
 
     def sessions(self) -> list[dict]:
         out = [s for s in map(self._read, sorted((self.dir / "sessions").glob("*.json"))) if s]

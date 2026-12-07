@@ -23,10 +23,10 @@ def node(src):
 class Paste(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_an_old_paste_shows_its_day_and_todays_does_not(self):
-        src = line("const ET =") + "\nconst slotTxt =" + JS.split("const slotTxt =", 1)[1].split("\nconst refAt", 1)[0]
+        src = line("const ET =") + "\n" + line("const hm12 =") + "\nconst slotTxt =" + JS.split("const slotTxt =", 1)[1].split("\nconst refAt", 1)[0]
         today = 'new Date().toLocaleDateString("en-CA", ET)'
         out = json.loads(node(src + f'\nconsole.log(JSON.stringify([slotTxt("2026-11-19 16:30"), slotTxt({today} + " 09:45")]))'))
-        self.assertEqual(out, ["Thu, Nov 19, 16:30 ET", "09:45 ET"])
+        self.assertEqual(out, ["Thu, Nov 19, 4:30 PM ET", "9:45 AM ET"])   # 12-hour (owner, 7 Dec 2026)
 
     def test_the_button_and_the_indicator_page_use_it(self):
         self.assertIn('`Copy for TradingView · ${slotTxt(ws.find(w=>w.published).published.slot_et)}`', JS)
@@ -79,7 +79,7 @@ class OneCodeOnePrice(unittest.TestCase):
 class Heatmap(unittest.TestCase):
     def test_the_latest_profile_carries_its_own_time(self):
         self.assertNotIn('"GEX now"', JS)
-        self.assertIn('ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm.format(pt)}`', JS)
+        self.assertIn('ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(pt)}`', JS)
 
     def test_the_live_table_help_names_its_own_codes(self):
         self.assertIn("+G = the strikes near price with the most positive net GEX, −G = the most negative, AG = the most total gamma", JS)

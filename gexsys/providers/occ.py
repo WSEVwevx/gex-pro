@@ -386,7 +386,7 @@ class OccProvider:
         newest = main.newest_tick.astimezone(marketcal.NY)
         gap = (f"; LSE's IVs vs our own from the trade prices: median gap {main.gap_median_pts:.2f} vol pts "
                f"over {main.checked} trades, {main.dropped_gap} dropped over 5") if main.gap_median_pts is not None else ""
-        return out, [f"vol: {CREDIT}, live trades, newest {newest:%H:%M:%S} ET; 0DTE {'in' if zero else 'out (no 0DTE smile yet)'}; "
+        return out, [f"vol: {CREDIT}, live trades, newest {marketcal.clock(newest, seconds=True)} ET; 0DTE {'in' if zero else 'out (no 0DTE smile yet)'}; "
                      f"{main.contracts} {source_key} contracts traded today, {len(main.fits)} expiries fitted today{gap}"]
 
     def fetch_snapshot(self, source_key: str, max_dte: float = 45, include_0dte: bool = True) -> ChainSnapshot:

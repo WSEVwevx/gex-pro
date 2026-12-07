@@ -62,7 +62,7 @@ class Live(unittest.TestCase):
         self.assertEqual(today(s, "NDX"), [])                       # AM-settled: expired at the open
         self.assertTrue(all(c.iv for c in today(s, "QQQ")))         # QQQ takes the NDX live smile at the same x
         line = s.warnings[0]
-        self.assertTrue(line.startswith("vol: Data: London Strategic Edge, live trades, newest 14:29:00 ET; 0DTE in;"), line)
+        self.assertTrue(line.startswith("vol: Data: London Strategic Edge, live trades, newest 2:29:00 PM ET; 0DTE in;"), line)
         self.assertFalse(any("0DTE left out" in w for w in s.warnings))
         self.assertIn("NDX", p.live_info)
         self.assertEqual(s.source, "occ+lse")
@@ -132,7 +132,7 @@ class Labels(unittest.TestCase):
         with mock.patch.dict(os.environ, {"GEX_LSE": "", "LSE_KEY": ""}):
             r = next(r for r in g.sources() if r["name"] == "NQ options chain")
         self.assertEqual(r["provider"], f"OCC open interest + today's live smile ({CREDIT} stream) + Yahoo prices (NDX)")
-        self.assertTrue(r["detail"].startswith("each strike's vol from today's live trades (newest 14:29:00 ET, 120 contracts"))
+        self.assertTrue(r["detail"].startswith("each strike's vol from today's live trades (newest 2:29:00 PM ET, 120 contracts"))
         self.assertIn("0DTE in", r["detail"])
 
     def test_the_page_names_live_vol_from_the_data(self):

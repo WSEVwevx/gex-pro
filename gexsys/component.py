@@ -220,7 +220,7 @@ class GexComponent:
             # the OCCLSE worker on the VIX-family curve for now: say why the smile was not used (its own warning)
             why_not = next((x.split(": ", 1)[1] for x in summ.get("warnings") or [] if x.startswith("smile unavailable")), None)
             lv = sm.get("live")
-            detail = (f"each strike's vol from today's live trades (newest {datetime.fromisoformat(lv['newest']).astimezone(marketcal.NY):%H:%M:%S} ET, {lv['contracts']} "
+            detail = (f"each strike's vol from today's live trades (newest {marketcal.clock(datetime.fromisoformat(lv['newest']), seconds=True)} ET, {lv['contracts']} "
                       f"contracts, {lv['fitted']} expiries fitted, LSE vs own IV median gap {lv['gap_pts']} vol pts): every "
                       f"level, 0DTE {'in' if lv['zero_dte'] else 'left out (too few trades yet)'}"
                       if lse_on and lv else

@@ -375,7 +375,7 @@ class TradierProvider:
             warnings.append("NDX price is Tradier's derived value (no time stamp)")
         if tier.get("far_at") and tier.get("near_at") and tier["far_at"] < tier["near_at"]:
             warnings.append(f"expiries 0-{NEAR_DTE} days out: this refresh; later expiries as of "
-                            f"{tier['far_at'].astimezone(marketcal.NY):%H:%M:%S} ET (refreshed every {FAR_S // 60} min)")
+                            f"{marketcal.clock(tier['far_at'], seconds=True)} ET (refreshed every {FAR_S // 60} min)")
         if not rt:
             warnings.append(f"quotes not shown to be real-time: near-the-money quotes {age:.0f}s old"
                             if age is not None and in_rth else "market closed: quotes are from the last session")
@@ -494,7 +494,7 @@ class TradierProvider:
             bits.append({"RT": "quotes measured real-time", "DL": "quotes not shown to be real-time"}[self.last_quality])
         tiers = {}
         for sym, t in sorted(self.tiers.items()):
-            et = lambda x: x.astimezone(marketcal.NY).strftime("%H:%M:%S") if x else None
+            et = lambda x: marketcal.clock(x, seconds=True) if x else None
             tiers[sym] = {"near_at": et(t.get("near_at")), "far_at": et(t.get("far_at")), "near_n": t.get("near_n"),
                           "far_n": t.get("far_n"), "age_s": t.get("age_s")}
             if t.get("near_n") or t.get("far_n"):
