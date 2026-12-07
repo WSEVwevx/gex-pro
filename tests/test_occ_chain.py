@@ -310,7 +310,8 @@ class TestHealthRows(unittest.TestCase):
             return {r["name"]: (status(r, now), r) for r in g.sources()}
 
     def test_the_chain_row_names_its_sources_and_the_paste_is_working(self):
-        got = self.rows(worker(published={"slot_et": "2026-11-19 16:30", "published_at": "2026-11-19T21:30:00+00:00"}))
+        got = self.rows(worker(published={"slot_et": "2026-11-19 16:30", "published_at": "2026-11-19T21:30:00+00:00",
+                                          "payload": "GEX1;fv=6;prov=OCC;mkt=NQ"}))
         st, row = got["NQ options chain"]
         self.assertEqual(st, "ok")
         self.assertIn("OCC open interest + VIX-family closes + VXN (Yahoo)", row["provider"])
@@ -319,6 +320,31 @@ class TestHealthRows(unittest.TestCase):
         st, row = got["NQ TradingView paste"]
         self.assertEqual(st, "ok")
         self.assertIn("the paste on the site is the 2026-11-19 16:30 ET one; from the OCC estimate", row["detail"])
+
+    def test_the_paste_row_names_the_chain_that_made_the_paste(self):
+        # 7 Dec 2026: the 11:30 paste was prov=TRADIER, but the row said "from the OCC estimate" after a fallback
+        from gexsys.component import paste_source
+        self.assertEqual(paste_source("GEX1;fv=6;prov=TRADIER;mkt=NQ"), "from the Tradier chain (this PC)")
+        self.assertEqual(paste_source("GEX1;fv=6;prov=OCCLSE;mkt=NQ"), "from the OCC estimate (the paste marks it)")
+        self.assertIsNone(paste_source(None))
+        w = worker(est=True, published={"slot_et": "2026-12-07 11:30", "published_at": "2026-12-07T16:30:00+00:00",
+                                        "payload": "GEX1;fv=6;prov=TRADIER;mkt=NQ"})
+        self.assertEqual(self.rows(w)["NQ TradingView paste"][1]["detail"],
+                         "the paste on the site is the 2026-12-07 11:30 ET one; from the Tradier chain (this PC)")
+
+    def test_the_tradier_worker_on_its_backup_is_amber(self):
+        from gexsys.component import on_backup
+        w = worker(est=True)
+        w.key = "NQ-TRADIER"
+        g = GexComponent([])
+        g.workers = {"NQ-TRADIER": w}
+        with mock.patch("gexsys.marketcal.session_state", return_value="CLOSED"):
+            row = next(r for r in g.sources() if r["name"] == "NQ options chain")
+        self.assertEqual(status(row, datetime.now(timezone.utc)), "partial")
+        self.assertIn("on the backup", row["note"])
+        self.assertIsNone(on_backup(w, {"chain": "tradier"}))
+        w.key = "NQ-OCC"
+        self.assertIsNone(on_backup(w, {"chain": "occ"}))                     # the OCC worker is not a backup
 
     def test_a_failing_chain_is_red(self):
         w = worker(ok=False)
