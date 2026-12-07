@@ -151,8 +151,21 @@ jobs:
             const {data: head} = await github.rest.git.getCommit({...repo, commit_sha: built});
             const {data: ver} = await github.rest.git.createCommit({...repo, tree: head.tree.sha, parents: [built],
               message: `Pages deployment for run ${context.runId}`});
-            const {data: d} = await github.request("POST /repos/{owner}/{repo}/pages/deployments", {...repo,
-              artifact_id: Number(process.env.ARTIFACT_ID), oidc_token: await core.getIDToken(), pages_build_version: ver.sha});
+            // another run's deployment still in progress, or a Pages server error: wait and ask again (up to 10 min)
+            // instead of failing. 7 Dec 2026: six of nine merges in a row failed here while one deployment ran.
+            let d;
+            for (let i = 0; ; i++) {
+              try {
+                ({data: d} = await github.request("POST /repos/{owner}/{repo}/pages/deployments", {...repo,
+                  artifact_id: Number(process.env.ARTIFACT_ID), oidc_token: await core.getIDToken(), pages_build_version: ver.sha}));
+                break;
+              } catch (e) {
+                const busy = /in progress deployment/i.test(e.message || "") || (e.status || 0) >= 500;
+                if (!busy || i >= 40) throw e;
+                core.info(`Pages busy (${e.status}: ${(e.message || "").slice(0, 120)}); retry ${i + 1} of 40 in 15 s`);
+                await new Promise(r => setTimeout(r, 15000));
+              }
+            }
             core.info(`deployment ${d.id} as ${ver.sha}`);
             core.setOutput("page_url", d.page_url);
             const bad = ["deployment_failed", "deployment_content_failed", "deployment_cancelled", "deployment_lost", "deployment_attempt_error"];

@@ -100,5 +100,23 @@ class TestNormalize(unittest.TestCase):
         self.assertEqual(n.contracts[0].quote_quality, Quality.STALE)
 
 
+class ExpiredContracts(unittest.TestCase):
+    def test_bad_ivs_of_expired_options_do_not_make_the_feed_look_corrupt(self):
+        # 7 Dec 2026, 4:15 PM ET: the evening chain still held the day's 0DTE with IVs above 500%; 284 of them pushed
+        # NQ past the 2% corrupt share and the result read DEGRADED every evening
+        live = [contract(100 + i, iv=0.2) for i in range(90)]
+        expired = [contract(100 + i, iv=9.0, exp=ASOF - timedelta(minutes=15)) for i in range(10)]
+        n = normalize(chain(live + expired))
+        self.assertFalse(any("may be corrupt" in w for w in n.warnings), n.warnings)
+        self.assertIn("normalize: 10 bad iv after expiry", n.warnings)
+        self.assertTrue(all(c.iv is None for c in n.contracts if c.expiration <= ASOF))     # still dropped
+
+    def test_live_options_with_bad_ivs_still_count(self):
+        live = [contract(100 + i, iv=0.2) for i in range(90)] + [contract(200 + i, iv=9.0) for i in range(10)]
+        n = normalize(chain(live))
+        self.assertTrue(any("may be corrupt" in w for w in n.warnings))
+        self.assertIn("normalize: 10 bad iv", n.warnings)
+
+
 if __name__ == "__main__":
     unittest.main()

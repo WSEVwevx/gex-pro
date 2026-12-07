@@ -47,5 +47,25 @@ class BuiltCommit(unittest.TestCase):
         self.assertIsNone(md.built_sha("rebuilding nothing\n"))
 
 
+class TestsVerdict(unittest.TestCase):
+    def run_(self, sha, conclusion="success", status="completed"):
+        return {"headSha": sha, "status": status, "conclusion": conclusion, "event": "push"}
+
+    def test_its_own_run_decides(self):
+        self.assertEqual(md.tests_verdict([self.run_("m")], "m", lambda s: False), "success")
+        self.assertEqual(md.tests_verdict([self.run_("m", "failure")], "m", lambda s: True), "failure")
+        self.assertIsNone(md.tests_verdict([self.run_("m", None, "in_progress")], "m", lambda s: True))
+
+    def test_a_cancelled_or_missing_run_is_covered_by_a_later_passing_one(self):
+        # 7 Dec 2026: PR 192's merge got no completed run (a newer push cancelled it)
+        later = self.run_("n")
+        self.assertEqual(md.tests_verdict([later, self.run_("m", "cancelled")], "m", lambda s: s == "n"), "success")
+        self.assertEqual(md.tests_verdict([later], "m", lambda s: s == "n"), "success")
+
+    def test_only_a_later_commit_that_contains_it_counts(self):
+        self.assertIsNone(md.tests_verdict([self.run_("other")], "m", lambda s: False))       # not a descendant
+        self.assertIsNone(md.tests_verdict([self.run_("n", "failure")], "m", lambda s: True))   # a failure is not a pass
+
+
 if __name__ == "__main__":
     unittest.main()
