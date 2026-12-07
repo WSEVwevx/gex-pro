@@ -49,6 +49,20 @@ allowed of Tradier's 120). Outside it, every 30 minutes.
 - 7 Dec, 08:00 UTC: Tradier restamped Friday's NDXP quotes to Monday 03:00 ET with unchanged prices. Solved at that time, the NQ daily IV read 51.3% instead of 21.8% (PR 186).
 - Measured 7 Dec in the session: Tradier calls per minute median 44, the highest 82 over 2 minutes, never fewer than 109 of 120 left.
 
+**Streaming (measured 7 Dec 2026, 17:05-17:07 UTC; not built).** One `POST /v1/markets/events/session` call (a market-data
+session, no REST budget after it), then `wss://ws.tradier.com/v1/markets/events` with `filter: quote, trade`. A 120 s sample
+of SPX, NDX and the 40 0DTE SPXW/NDXP contracts nearest the money:
+- 8,835 quotes and 2,298 trades. Each contract's quote updated every 0.49 s (median over 41 symbols); option quotes
+  arrived 1.04 s after their bid/ask time (median; 90% within 1.34 s, the most 6.3 s); SPX 0.24 s.
+- **NDX is not streamed** (no message in 120 s): it is a derived value, and REST is the only source of it. Under the
+  forward path the reference is the parity forward F0 anyway.
+- Against REST: the near tier's quotes are 4 s old at the fetch (median, session_watch), but levels are recomputed
+  every 60 s, so the refresh, not the quote age, bounds freshness. Open interest is fixed for the day, and IVs move
+  slowly within a minute, so a streamed chain would change the levels very little.
+- **Decision:** not built for the levels. The stream's real use is the trades: every print with price and size,
+  live, which the nightly tape (timesales) only gives the next morning. A live flow panel (volume by strike,
+  trade vs bid/ask) is the case for building it. Not started: it needs its own study first.
+
 ## OCC chain (`gexsys/providers/occ.py`)
 
 | | |
