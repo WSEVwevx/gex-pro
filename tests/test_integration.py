@@ -99,6 +99,22 @@ class TestPipeline(unittest.TestCase):
             self.assertIn("TradingView", r["summary"]["mapping_note"])
             self.assertIn("fac=0;", r["pine"])
 
+    def test_an_index_price_without_a_time_is_mapped_at_the_fetch_time(self):
+        # Tradier's NDX (a derived value) has no quote time; the basis is looked up at the snapshot's fetch time
+        from types import SimpleNamespace
+        from datetime import datetime, timezone
+        from unittest import mock
+        from gexsys import pipeline
+        t = datetime(2026, 12, 7, 6, 0, tzinfo=timezone.utc)
+        snap = SimpleNamespace(spot=26602.68, spot_time=None, fetched_at=t)
+        cfg = SimpleNamespace(futures_ref={"mode": "observed"}, source="NDX", market="NQ")
+        with mock.patch("gexsys.basis.observed_basis", return_value=(1.0106, t, "measured")) as ob:
+            fp, ft, mode, sp, stime = pipeline._futures_ref(cfg, snap, None)
+        ob.assert_called_once_with("NDX", t)
+        self.assertEqual((round(fp, 2), ft, mode, sp, stime), (round(26602.68 * 1.0106, 2), t, "measured", 26602.68, t))
+        snap.spot = None                                   # no price at all: still nothing to map
+        self.assertEqual(pipeline._futures_ref(cfg, snap, None)[2], "none")
+
     def test_futures_options_csv_identity(self):
         c = cfgmod.from_dict({"market": "MES", "source": "ES_FOP", "provider": {
             "name": "csv", "path": str(ROOT / "tests" / "data" / "es_fop_sample.csv")},
