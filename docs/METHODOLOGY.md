@@ -92,8 +92,16 @@ their exposures use OI·multiplier·S, which is also unchanged.
 
 * Rate and dividend yield: `GEX_RISK_FREE_RATE` (default 4%) and `GEX_DIV_YIELD_<SOURCE>` (defaults
   SPX 1.3%, NDX 0.7%, SPY 1.3%, QQQ 0.6%) are used whenever gamma is recomputed.
-* IV order: the vendor's IV; else solved from the bid/ask mid; else the nearest strike's IV in the
-  same expiration (counted in the warnings). With `recompute_greeks = "always"` the vendor's own gamma
+* IV order: the vendor's IV; else solved from the bid/ask mid (at the quote's own time); else a
+  borrowed IV (counted in the warnings). The borrowed IV, fixed 7 Dec 2026 so that it never depends
+  on the order of the feed:
+  - the smile: every basket contract's own IV (the two steps above), grouped by (root, expiration);
+    where several IVs share a strike (the call and the put) they are averaged;
+  - the curve used: the contract's own root and expiration if it has any IV, else the same
+    expiration over every root;
+  - the value: the IV at the same strike if there is one (so a deep in-the-money call takes the
+    out-of-the-money put's IV at its strike, as put-call parity implies); else linear in strike
+    between the nearest IVs below and above; beyond the ends, the end's IV. With `recompute_greeks = "always"` the vendor's own gamma
   is never used: Cboe rounds it to 4 decimals, which overstated deep in-the-money 0DTE gamma by ~40x.
 
 ### 4d. The previous session's smile (`gexsys/smile.py`, rules v1, this PC only)
