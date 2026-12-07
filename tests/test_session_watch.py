@@ -91,6 +91,34 @@ class Record(unittest.TestCase):
         self.assertIn("NDX near tier quote age: median 6 s, max 8 s over 3 samples", rep)
         self.assertIn("NDX far tier quote age: median 110 s, max 200 s over 2 samples", rep)
 
+    def test_a_failing_row_records_its_error(self):
+        # 7 Dec 2026: the Tradier row went "failing" three times and the log kept no reason (it read "detail" only)
+        def failing(path):
+            base = app()
+            if path == "/api/sources":
+                return base(path) + [{"name": "Tradier options chain (this PC only)", "status": "failing",
+                                      "error": "HTTP 504 Gateway Timeout", "detail": "calls since start 9"}]
+            return base(path)
+        self.run_session([app(), failing])
+        rep = SW.report(date(2026, 12, 2))
+        self.assertIn("Tradier options chain (this PC only): - -> failing  HTTP 504 Gateway Timeout", rep)
+
+    def test_far_tier_target_is_its_refresh_and_early_closes_end_the_session(self):
+        def with_tiers(near, far):
+            base = app()
+
+            def fetch(path):
+                if path == "/api/sources":
+                    return base(path) + [{"name": "Tradier options chain (this PC only)", "status": "ok",
+                                          "tiers": {"NDX": {"age_s": {"near": near, "far": far}}}}]
+                return base(path)
+            return fetch
+        # 27 Nov 2026 closes at 13:00 ET: the 13:00 sample is after the close
+        self.run_session([with_tiers(4.0, 200.0), with_tiers(6.0, 250.0), with_tiers(900.0, 900.0)], start="2026-11-27T12:50")
+        rep = SW.report(date(2026, 11, 27))
+        self.assertIn("NDX near tier quote age: median 5 s, max 6 s over 2 samples in the session (target: under 120 s)", rep)
+        self.assertIn(f"NDX far tier quote age: median 225 s, max 250 s over 2 samples in the session (target: under {SW.FAR_S + 120} s)", rep)
+
     def test_no_log_says_so(self):
         self.assertIn("no session log", SW.report(date(2026, 12, 3)))
 

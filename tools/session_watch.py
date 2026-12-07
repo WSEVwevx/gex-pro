@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gexsys import marketcal  # noqa: E402
+from gexsys.providers.tradier import FAR_S  # noqa: E402
 
 NY, UTC = marketcal.NY, timezone.utc
 BASE = "http://127.0.0.1:8765"
@@ -60,7 +61,7 @@ def sample(fetch=get, now: datetime | None = None) -> dict:
     try:
         src = fetch("/api/sources")
         rows = src if isinstance(src, list) else src.get("sources", src.get("rows", []))
-        out["sources"] = {r.get("name"): [r.get("status"), str(r.get("detail") or r.get("reason") or "")[:160]]
+        out["sources"] = {r.get("name"): [r.get("status"), str(r.get("error") or r.get("detail") or r.get("reason") or "")[:160]]   # the error first: a failing row says why
                           for r in rows if isinstance(r, dict)}
         tiers = {sym: t.get("age_s") for r in rows if isinstance(r, dict) and isinstance(r.get("tiers"), dict)
                  for sym, t in r["tiers"].items() if isinstance(t, dict)}
@@ -138,16 +139,17 @@ def report(d: date, every: float = 300.0) -> str:
                 last[name] = status
     ages: dict = {}
     for r in rows:
-        if r.get("et", "") < "09:30:00" or r.get("et", "") >= "16:00:00":
-            continue                 # quote age counts in the session only
+        if marketcal.session_state(datetime.fromisoformat(r["utc"])) != "RTH":
+            continue                 # quote age counts in the session only (the calendar knows early closes)
         for sym, a in (r.get("tiers") or {}).items():
             for k, v in (a or {}).items():
                 if isinstance(v, (int, float)):
                     ages.setdefault((sym, k), []).append(v)
     for (sym, k), v in sorted(ages.items()):
         v = sorted(v)
+        target = 120 if k == "near" else FAR_S + 120      # the far tier is refreshed every FAR_S by design
         out.append(f"{sym} {k} tier quote age: median {statistics.median(v):.0f} s, max {v[-1]:.0f} s over {len(v)} samples "
-                   f"in the session (target: under 120 s)")
+                   f"in the session (target: under {target} s)")
     for m in ("NQ", "ES"):
         lv = [(r["et"], r["levels"][m]) for r in rows if m in (r.get("levels") or {}) and "error" not in r["levels"][m]]
         if not lv:
