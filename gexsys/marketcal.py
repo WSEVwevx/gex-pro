@@ -289,6 +289,13 @@ def clock(t: datetime, seconds: bool = False) -> str:
     return f"{t.hour % 12 or 12}:{t.minute:02d}" + (f":{t.second:02d}" if seconds else "") + (" AM" if t.hour < 12 else " PM")
 
 
+def slot_text(slot_et: str) -> str:
+    """A paste slot as stored ("2026-12-07 13:00", New York time) as a trader reads it: "2026-12-07 1:00 PM"."""
+    d, hm = slot_et.split(" ", 1)
+    h, m = (int(x) for x in hm.split(":")[:2])
+    return f"{d} {h % 12 or 12}:{m:02d} {'AM' if h < 12 else 'PM'}"
+
+
 def option_expiry_time(d: date, root: str) -> datetime:
     """Expiry reference time used for time-to-expiry.
 

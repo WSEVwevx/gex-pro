@@ -3,7 +3,7 @@
 Written once a day by the hosted build (python -m gexpro archive, .github/workflows/website.yml) to the repository's
 `archive` branch: public, timestamped by git, append-only. One folder per trading day, days/YYYY-MM-DD/:
 
-  {M}-open.json      the saved snapshot the plan uses: the last usable one in the 30 hours before 09:30 ET
+  {M}-open.json      the saved snapshot the plan uses: the last usable one in the 30 hours before 9:30 AM ET
   {M}-midday.json    the usable one nearest 12:00 ET (within 30 minutes; ties: the earlier one)
   {M}-close.json     the last usable one at or before the close (within 60 minutes; early closes from marketcal)
   {M}-{k}-estimate.json  (k = open, midday, close; from rules 4) when no usable snapshot exists for k, the OCC estimate
@@ -11,7 +11,7 @@ Written once a day by the hosted build (python -m gexpro archive, .github/workfl
                      Never {M}-{k}.json: a study that reads {M}-open.json still gets only full-chain snapshots, and one
                      that wants estimates must ask for them by name. The manifest's "missing" says which slots hold one.
   {M}-candidates.json  every snapshot seen for that day, so the choice can be re-derived by anyone
-  calendar.json      the ForexFactory weekly calendar as last fetched before 09:30 ET (in the 30 hours before), unchanged:
+  calendar.json      the ForexFactory weekly calendar as last fetched before 9:30 AM ET (in the 30 hours before), unchanged:
                      what was listed before the open (from 2026-11-19; the feed has no history of its own)
   {sym}-1m.json      1-minute bars [unix s, open, high, low, close, volume]: NQ=F and ES=F for the whole Globex day
                      (18:00 ET after the previous trading day to 17:00 ET), ^NDX and ^GSPC for the cash session; futures files
@@ -122,7 +122,7 @@ def calendar_copy(folder: Path, d: date) -> Optional[tuple[str, str]]:
     return best[:2] if best else None
 
 
-WHY = {"open": "no usable snapshot in the 30 hours before 09:30 ET", "midday": "no usable snapshot within 30 minutes of 12:00 ET",
+WHY = {"open": "no usable snapshot in the 30 hours before 9:30 AM ET", "midday": "no usable snapshot within 30 minutes of 12:00 PM ET",
        "close": "no usable snapshot in the hour before the close"}
 
 
@@ -235,7 +235,7 @@ def build_day(d: date, folders: dict[str, Path], now: datetime, get: Callable[[s
     if cal:
         files["calendar.json"] = (calendar / cal[0]).read_bytes()
     else:
-        gaps.append("calendar: no ForexFactory copy fetched in the 30 hours before 09:30 ET")
+        gaps.append("calendar: no ForexFactory copy fetched in the 30 hours before 9:30 AM ET")
     files["manifest.json"] = _json({
         "session": d.isoformat(), "rules_version": RULES_VERSION, "written_at": now.astimezone(timezone.utc).isoformat(),
         "build_commit": commit, "early_close": d in marketcal.early_closes(d.year), "roll_week": roll_week(d),
@@ -298,7 +298,7 @@ def health_row(idx: Optional[dict]) -> dict:
     first = lambda gaps: next((g for g in gaps if KEPT not in g), gaps[0])
     why = lambda d: f" ({first(pend[d])})" if pend.get(d) else ""
     errs = ([idx["error"]] if idx.get("error") else []) + \
-           ([f"{len(idx['missing'])} trading day(s) missing after 18:00 ET: {', '.join(d + why(d) for d in idx['missing'][-3:])}"]
+           ([f"{len(idx['missing'])} trading day(s) missing after 6:00 PM ET: {', '.join(d + why(d) for d in idx['missing'][-3:])}"]
             if idx.get("missing") else [])
     row["error"] = "; ".join(errs) or None
     if pend and not row["error"]:

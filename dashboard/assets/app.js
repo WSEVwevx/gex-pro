@@ -58,12 +58,20 @@ reserve();
 document.body.classList.add("first");                       // cards fade in once, on the first paint only
 setTimeout(() => document.body.classList.remove("first"), 600);
 let settleT = 0;
+// a page's own loads in flight: its cards keep their reserved heights until the data lands, then are measured (a slow
+// Track record load released them at 0.9 s and the page collapsed and regrew, sweep 7 Dec 2026)
+const loading = {};
+function pageLoad(p, ...loads){
+  loading[p] = (loading[p] || 0) + 1;
+  Promise.allSettled(loads).then(() => { loading[p]--; if(page === p) settle(); });
+}
 function settle(){                                           // after a page has drawn: remember its cards' real heights
   clearTimeout(settleT);
   settleT = setTimeout(() => {
     const v = document.querySelector("[id$=View]:not([hidden])");
-    if(!v) return;
-    [...v.querySelectorAll(".card"), ...[...document.querySelectorAll("[data-reserve]")].filter(e => e.offsetParent)].forEach(c => {
+    if(!v || loading[page]) return;
+    // the page bar is two rows high on Levels once its chips fill in: its height is kept for Levels only
+    [...v.querySelectorAll(".card"), ...[...document.querySelectorAll("[data-reserve]")].filter(e => e.offsetParent && (e.id !== "pagebar" || page === "levels"))].forEach(c => {
       if([...c.querySelectorAll(".skeleton")].some(k => k.offsetParent)) return;     // still loading: keep the reservation
       c.style.minHeight = "";
       cardH[cardKey(c)] = Math.round(c.getBoundingClientRect().height);
@@ -208,6 +216,7 @@ function setPage(p){
   VIEW_IDS.forEach(v => { $(v + "View").hidden = v !== p; });
   if(arriving){ const vw = $(p + "View"); vw.classList.remove("view-enter"); void vw.offsetWidth; vw.classList.add("view-enter"); }
   page = p;
+  if(p !== "levels") $("pagebar").style.minHeight = "";       // its reserved height is Levels' (settle)
   settle();
   $("pageTitle").textContent = (PAGES.find(x => x[0] === p) || ["", "Levels"])[1];
   $("tabs").hidden = $("status").hidden = NO_MARKET_PAGES.includes(p);
@@ -217,10 +226,10 @@ function setPage(p){
   if(p === "briefings") loadBriefings();
   if(p === "news") renderNews();
   if(p === "indicator") loadIndicator();
-  if(p === "backtest"){ loadPastes(); loadArchive(); loadStudies(); }
+  if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies());
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
-  if(p === "track") loadTrack();
+  if(p === "track") pageLoad(p, loadTrack());
   if(p === "health"){ loadSources(); loadMathCheck(); loadAbout(); }
   if(p === "screener") loadScreener();
   if(p === "heatmap" && window.__hmOpen) window.__hmOpen();
@@ -437,7 +446,7 @@ function renderIndicator(){
   const pub = data && data.workers.find(w => w.published);
   $("indPasteTime").textContent = pub ? `${slotTxt(pub.published.slot_et)} paste` : "Waiting for the first paste";
   // the cadence: the OCC estimate is pasted every slot since 2 Dec 2026 (it was held before, sweep of 28 Nov 2026)
-  $("indCadence").textContent = "A new paste every 30 minutes (:00 and :30 ET), plus 09:45 ET.";
+  $("indCadence").textContent = "A new paste every 30 minutes (:00 and :30 ET), plus 9:45 AM ET.";
 }
 async function copyCode(){
   if(!ind) return;
@@ -1265,7 +1274,7 @@ const curW = () => data && (data.workers.find(x => x.market === market && x.resu
 
 // ---------- clock and session state (New York)
 // Times come only from the build's market calendar (gexsys/marketcal.py via data.calendar): the state changes and the
-// cash sessions in UTC. Without them the page says the session is unknown instead of assuming 09:30 or 16:00.
+// cash sessions in UTC. Without them the page says the session is unknown instead of assuming 9:30 AM or 4:00 PM.
 const etDay = d => d.toLocaleDateString("en-CA", ET);
 function calState(d, cal){
   const st = (cal && cal.states) || [];
@@ -1384,10 +1393,10 @@ const HELP = {
   screener: {title: "Index drivers", tldr: "The handful of stocks that move NQ and ES, and how many points each is worth today.",
     body: `<p>A few giant companies make up most of the Nasdaq-100 and a big share of the S&P 500, so their moves <b>are</b> the futures' moves. This page shows the biggest weights in the index for the market you pick (NQ or ES at the top).</p><p><b>Index pts</b> = the stock's weight × its % move today × the futures price: roughly how many points of NQ or ES that stock explains. The bars show who is lifting and who is dragging. <b>Pre / after</b> is the latest pre-market or after-hours move, and the line above it says what those moves imply for the future before the cash open. <b>Rel vol</b> is today's volume against the 3-month average (1.5× or more is highlighted).</p><p>Watch the <b>earnings</b> dates: when a top-five name reports after the close, NQ and ES often gap on it overnight.</p>`,
     watch: ["Top names all red but the future green = narrow, fragile move", "A mega cap reporting AMC = overnight gap risk for NQ / ES"]},
-  pastes: {title: "9:30 pastes for backtesting", tldr: "The exact levels from each past session's open, ready to paste into the indicator.",
-    body: `<p>Every session, the paste from the last calculation before 9:30 ET is saved, the same one the Track record grades. Copy a day, paste it into the indicator's <b>Levels payload</b>, then scroll your chart back to that day: every level, tag, zone and IV band is drawn as it was at that open, plus the closing levels of the sessions before it.</p><p>The indicator marks it "Backtest" with the date instead of "stale", and its alerts stay off. Click <b>Copy for TradingView</b> at the top of any page and paste that to go back to live levels.</p><p>The website keeps these permanently from now on; days before this feature go back as far as the saved snapshots did (about a week).</p>`,
+  pastes: {title: "9:30 AM pastes for backtesting", tldr: "The exact levels from each past session's open, ready to paste into the indicator.",
+    body: `<p>Every session, the paste from the last calculation before 9:30 AM ET is saved, the same one the Track record grades. Copy a day, paste it into the indicator's <b>Levels payload</b>, then scroll your chart back to that day: every level, tag, zone and IV band is drawn as it was at that open, plus the closing levels of the sessions before it.</p><p>The indicator marks it "Backtest" with the date instead of "stale", and its alerts stay off. Click <b>Copy for TradingView</b> at the top of any page and paste that to go back to live levels.</p><p>The website keeps these permanently from now on; days before this feature go back as far as the saved snapshots did (about a week).</p>`,
     watch: ["Compare where price reacted with the C / P tags and the walls that day", "Use Copy both on a layout with NQ and ES charts"]},
-  studies: {title: "Backtesting studies", tldr: "Do the 9:30 levels give an edge? Tested against random levels, split by conditions, and as a rule, with the sample each still needs.",
+  studies: {title: "Backtesting studies", tldr: "Do the 9:30 AM levels give an edge? Tested against random levels, split by conditions, and as a rule, with the sample each still needs.",
     body: `<p>Four studies, each fixed in a written definition file before any result (its hash is on each card, so any result can be rerun exactly). They use only what was known before each session's 9:30 open, checked by a look-ahead audit on every build.</p><p><b>No proven edge yet</b> means no study has an interval that excludes zero, or a split or rule that survives its correction for the number of tests. That is a valid result: with few sessions, real edges and noise look alike.</p><p>Every trade on this page is hypothetical. Nothing here is advice.</p>`,
     watch: ["The verdict stays \"no proven edge yet\" until a study has enough sessions", "A study with too few sessions shows its count only, never a rate"]},
   studies_need: {title: "Sample needed", tldr: "How many sessions each study has, how many it needs, and when that is reached at today's rate.",
@@ -1405,11 +1414,11 @@ const HELP = {
   archive: {title: "History archive", tldr: "GEX PRO's own options history, saved every trading day since Nov 18, 2026.",
     body: `<p>Free options-chain history does not exist, so the site keeps its own. After 5:15 pm ET every trading day it saves, per market: the snapshot the 9:30 plan used, the one nearest noon and the last one before the close (levels, ranked levels, expected move, regime, the gamma profile and the 9:30 futures mapping), the list of every snapshot it chose from, and 1-minute bars for the future (the whole overnight-to-5 pm day) and the index (the cash session).</p><p>Files are only ever added, never changed: each day has a manifest with a SHA-256 fingerprint of every file, and a check fails if any saved file changes. Futures bars name their contract and flag roll weeks. Studies on this page say how many sessions they need and how many exist.</p>`,
     watch: ["A study needs enough sessions before its result means anything", "Missing days are listed, never skipped quietly"]},
-  pastes_week: {title: "Whole weeks", tldr: "A week of 9:30 levels in one paste, each day drawn on its own day.",
+  pastes_week: {title: "Whole weeks", tldr: "A week of 9:30 AM levels in one paste, each day drawn on its own day.",
     body: `<p>One paste holds every day of the week. On the chart, each day's zero gamma, call wall, put wall, abs gamma and top three call and put levels are drawn only across that day's 9:30 to 4 pm ET session, so Monday's levels never run into Tuesday's.</p><p>The panel reads "Backtest week" with the dates and alerts stay off. Click <b>Copy for TradingView</b> at the top to go back to live levels.</p>`,
     watch: ["Scroll day by day and note which levels price respected", "Compare with the reaction stats on the Track record page"]},
   level_history: {title: "Level history", tldr: "Each past session's key levels and how that day traded around them.",
-    body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the grey column is the expected-move band, the line is the day's range with a tick at the close, and the coloured dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis, so they line up with a back-adjusted continuous chart.</p>`,
+    body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 AM ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the grey column is the expected-move band, the line is the day's range with a tick at the close, and the coloured dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis, so they line up with a back-adjusted continuous chart.</p>`,
     watch: ["A wall that keeps holding day after day is a level the market respects", "Days that closed outside the grey band were bigger than the options priced in"]},
   plan: {title: "Today's plan", tldr: "The regime, the key levels and what each side of them means, built from the latest data.",
     body: `<p>The plan uses the first expiry's levels (the same C / P / Ab as the TradingView indicator) and the gamma flip. Each line is a zone: <b>above C1</b> (positive-gamma extension), <b>between the flip and C1</b> (positive gamma: two-way trade), <b>between P1 and the flip</b> (negative gamma: moves extend) and <b>below P1</b>. The highlighted line is where price is now.</p><p><b>Day range ±1σ</b> is the range the options market prices in from the previous close. <b>Data today</b> lists the medium- and high-impact US releases still ahead; <b>Earnings ahead</b> lists drivers reporting before the next open, with the move their options price in and what that is worth in index points.</p>`},
@@ -1432,7 +1441,7 @@ const HELP = {
     body: `<p>${STATIC ? "This site uses only free sources: OCC open interest for the options chains" : "On this PC the options chains are your Tradier account's full quoted chains (read-only), checked against OCC open interest and LSE's implied vols, with the free OCC estimate as the backup"}, Yahoo Finance for prices, candles and the VIX family, ForexFactory for the calendar, Truth Social for posts, slickcharts for index weights and the CFTC for positioning. When one fails, its page keeps the <b>last good copy</b> instead of going blank, so a failure is easy to miss. This page shows each one.</p><p><b>Green</b> = working. <b>Amber</b> = late (no new data for longer than usual) or working only partly, e.g. on a backup source. <b>Red</b> = the last try failed. A red dot on <b>Data health</b> in the menu means something failed.</p>`,
     watch: ["Red options chain = levels and the TradingView paste are not updating", "The weekly CFTC report is normally up to 10 days old: that is still green"]},
   track: {title: "Live track record", tldr: "What GEX PRO said before each open, graded against what the market did.",
-    body: `<p>At every session, the levels from the <b>last calculation timestamped before 09:30 ET</b> are frozen as that day's plan: expected move, regime, walls, zero gamma, bias. Nothing can be changed afterwards. After the close, the plan is graded against the index's open, high, low and close.</p><p>Everything is in index points (NDX for NQ, SPX for ES), so the futures basis can't flatter or hurt the result. Missed sessions are listed, not hidden.</p><p>Small samples lie. Until about 20 sessions are graded, read the numbers as a diary, not as proof. The 95% range shows how uncertain each rate still is.</p>`,
+    body: `<p>At every session, the levels from the <b>last calculation timestamped before 9:30 AM ET</b> are frozen as that day's plan: expected move, regime, walls, zero gamma, bias. Nothing can be changed afterwards. After the close, the plan is graded against the index's open, high, low and close.</p><p>Everything is in index points (NDX for NQ, SPX for ES), so the futures basis can't flatter or hurt the result. Missed sessions are listed, not hidden.</p><p>Small samples lie. Until about 20 sessions are graded, read the numbers as a diary, not as proof. The 95% range shows how uncertain each rate still is.</p>`,
     watch: ["The 95% range narrows as sessions add up", "\"rebuilt\" = frozen later from saved snapshots, using only data from before the open"]},
   track_scorecard: {title: "Scorecard", tldr: "Each claim the model makes, and how often it came true.",
     body: `<p><b>Expected move:</b> a fair one-sigma band should contain the close about 68% of the time. Much more means the band is too wide; much less, too narrow.</p><p><b>Regime:</b> the model says negative-gamma sessions should range wider than positive-gamma ones, measured in expected moves.</p><p><b>Walls:</b> a wall is <i>touched</i> when price trades within 5% of an expected move of it, and <i>held</i> when the close stays on the near side.</p><p><b>Plain levels:</b> the same test on price levels with no options meaning, run on every session in the backtest history (SPX from 1990, NDX from 2009) at the same distances from price as the walls actually touched. A real wall should beat this. History uses the previous close and the 30-day vol index, so it is a close match, not an exact one.</p><p><b>Bias:</b> only Bullish and Bearish calls are graded, against the close vs the plan's price. Compare it with the baseline, which always picks the more common direction.</p>`},
@@ -1448,7 +1457,7 @@ const HELP = {
   track_smile: {title: "Smile estimate: its own record", tldr: "Plans from the smile estimate, graded on their own.",
     body: `<p>On this PC, with its local data key, the options chain gives each strike its own implied vol from the previous session's smile. Study occ_lse_accuracy found those vols closer to a full option chain's closing quotes than one vol per expiry (10 of 10 sessions, at the money). Plans made from it are frozen before the open and graded like the main record, but kept in their own series, so they never mix with the record built on full option chains. The TradingView paste stays on hold: no study could check the levels against a full chain.</p>`},
   track_occ: {title: "OCC estimate: its own record", tldr: "Plans from the levels the site shows since 19 Nov, graded on GitHub, apart from the main record.",
-    body: `<p>Since the free full option chains stopped on 19 Nov, the public site's levels are an estimate: OCC open interest with one VIX-family implied vol per expiry${STATIC ? "" : " (this PC's levels come from your Tradier chain and are not graded here)"}. The main record above only freezes plans made from a full option chain, so this series grades the estimate itself, with the same rules, in its own folder of the public track record. GitHub writes it, so it does not need this PC to be on.</p><p>A plan is frozen at about 10:00 ET from the last calculation before 09:30. The sessions from 25 Nov until GitHub began writing were rebuilt from the history archive's pre-open snapshots: labelled rebuilt and counted apart, never in the live figures. 23 and 24 Nov have no archived snapshot and are not in this series.</p><p><b>±1σ here</b> is the estimate's: the index × VIX1D × √(1/252) (NQ also × VXN / VIX), from the previous close before the open. The main record used the full chain's at-the-money vol, so the two hit rates are not one method. <b>Levels:</b> an estimate keeps one call and one put level, so this series has C1 and P1 only. <b>Early closes</b> (1:00 PM ET) are flagged: their ±1σ is still a full session's. Fewer than 20 graded sessions mean little.</p>`},
+    body: `<p>Since the free full option chains stopped on 19 Nov, the public site's levels are an estimate: OCC open interest with one VIX-family implied vol per expiry${STATIC ? "" : " (this PC's levels come from your Tradier chain and are not graded here)"}. The main record above only freezes plans made from a full option chain, so this series grades the estimate itself, with the same rules, in its own folder of the public track record. GitHub writes it, so it does not need this PC to be on.</p><p>A plan is frozen at about 10:00 AM ET from the last calculation before 09:30. The sessions from 25 Nov until GitHub began writing were rebuilt from the history archive's pre-open snapshots: labelled rebuilt and counted apart, never in the live figures. 23 and 24 Nov have no archived snapshot and are not in this series.</p><p><b>±1σ here</b> is the estimate's: the index × VIX1D × √(1/252) (NQ also × VXN / VIX), from the previous close before the open. The main record used the full chain's at-the-money vol, so the two hit rates are not one method. <b>Levels:</b> an estimate keeps one call and one put level, so this series has C1 and P1 only. <b>Early closes</b> (1:00 PM ET) are flagged: their ±1σ is still a full session's. Fewer than 20 graded sessions mean little.</p>`},
   track_log: {title: "Every session", tldr: "The plan and its grade, one row per market per day.",
     body: `<p><b>Close</b> shows the close and how far it moved from the plan's price in expected moves (σ). <b>In band</b> means the close landed inside ± one expected move. Hover a wall result to see its price.</p><p>A plan marked <b>rebuilt</b> was frozen after the open from snapshots saved before it. Its data is still timestamped before the open, so no later information is used.</p>`},
   backtest: {title: "Historical backtest", tldr: "Decades of data on how well implied volatility predicts the next day's range.",
@@ -1474,7 +1483,7 @@ const HELP = {
     body: `<p>Behind the candles is the net dealer gamma from every GEX PRO snapshot, each one shown from the moment it was taken until the next, with neighbouring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (hedging leans against moves, so price tends to stall or pin there); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the colour scale under the chart says how much gamma the brightest colour means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncoloured rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
     watch: ["Price stalling at a bright blue band = positive-gamma support or resistance", "Price slicing through orange = negative gamma, moves can extend"]},
   paste: {title: "The scheduled paste", tldr: "One text block that carries all levels to TradingView.",
-    body: `<p>Published every 30 minutes (:00 and :30 ET), plus 09:45 ET, from the same calculation as the Levels page (the paste names its chain, Tradier on this PC or the OCC estimate, and the indicator shows it). One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
+    body: `<p>Published every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, from the same calculation as the Levels page (the paste names its chain, Tradier on this PC or the OCC estimate, and the indicator shows it). One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
 };
 const PAGE_HELP = {levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", health: "health"};
 let exKey = null;
@@ -1702,8 +1711,7 @@ async function loadTrack(){
   try { trk = await (await fetchFresh(API.track)).json(); }
   catch(e){ trk = trk || {error: offline()}; }
   renderTrack();
-  loadTrackSmile();
-  loadTrackOcc();
+  await Promise.allSettled([loadTrackSmile(), loadTrackOcc()]);    // the page's heights are measured after both
 }
 // the smile estimate's separate record (trackrecord/smile_series.py): this PC only, so the hosted copy never asks
 let trkSmile = null;
@@ -1724,12 +1732,12 @@ function renderTrackSmile(){
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const pend = (trkSmile.sessions || []).filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM)).length;
-  $("trkSmileNote").textContent = "Plans frozen before 09:30 ET from the OCC chain with each strike's vol from the previous session's smile (an estimate), "
+  $("trkSmileNote").textContent = "Plans frozen before 9:30 AM ET from the OCC chain with each strike's vol from the previous session's smile (an estimate), "
     + "graded the same way as the record above, never mixed with it, and not on the public site."
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
     + (() => {     // mornings rebuilt from GitHub's save (the catch-up): their own statistics, never in the figures above
       const R = (trkSmile.stats_rebuilt || {})[trkM] || (trkSmile.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0;
-      return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off at 09:30) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}.` : "";
+      return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off at 9:30 AM) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}.` : "";
     })();
 }
 // the OCC estimate's separate record (trackrecord/occ_series.py): written on GitHub, this PC reads a copy from git
@@ -1755,7 +1763,7 @@ function renderTrackOcc(){
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls (live) · baseline ${pct(bi.baseline)}` : "no directional calls graded yet (live)");
   const pend = mine.filter(s => s.status === "pending").length, early = (trkOcc.early_close || []).map(sday);
   $("trkOccNote").textContent = "Plans from OCC open interest with one VIX-family vol per expiry (the public site's estimate since 19 Nov), "
-    + "frozen at about 10:00 ET on GitHub and graded the same way as the record above, never mixed with it. "
+    + "frozen at about 10:00 AM ET on GitHub and graded the same way as the record above, never mixed with it. "
     + "Rebuilt sessions come from the archive's pre-open snapshots and are counted apart. Levels: C1 and P1 only."
     + (early.length ? ` Early close${early.length === 1 ? "" : "s"} (1:00 PM ET, a full session's ±1σ): ${early.join(", ")}.` : "")
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
@@ -1888,15 +1896,17 @@ function renderTrack(){
   trkFilters();
   const S = trk.stats[trkM] || trk.stats.ALL || {sessions: 0};
   const n = S.sessions || 0;
+  // the newest graded session, so a record that stopped growing says where it stops (sweep, 7 Dec 2026)
+  const lastGraded = trk.sessions ? trk.sessions.filter(s => s.status === "graded" && (trkM === "ALL" || s.market === trkM)).map(s => s.session).sort().pop() : null;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {};
   $("trkKpis").innerHTML =
-    kpi("Sessions graded", num(n, 0), trk.started ? `since ${esc(trk.started)} · ${S.early ? `<span class="trk-tag warn">early: ${n} of ${trk.rules.min_sample}</span>` : `<span class="trk-tag good">sample ok</span>`}` : "starts with the next session")
+    kpi("Sessions graded", num(n, 0), trk.started ? `${esc(sday(trk.started))}${lastGraded ? ` – ${esc(sday(lastGraded))}` : ""} · ${S.early ? `<span class="trk-tag warn">early: ${n} of ${trk.rules.min_sample}</span>` : `<span class="trk-tag good">sample ok</span>`}` : "starts with the next session")
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const proof = trk.proof_url ? ` Every plan and grade is committed to a public git branch as it happens: <a href="${esc(trk.proof_url)}" target="_blank" rel="noopener">see the history</a>.` : "";
   $("trkNote").innerHTML = (S.early ? `Early days: ${n} graded session${n === 1 ? "" : "s"}. The numbers need about ${trk.rules.min_sample} sessions before they mean much, and 100+ to be convincing. ` : "")
-    + `Each plan uses the last GEX PRO calculation timestamped before the 09:30 ET open, frozen once and graded after the close against the index's open, high, low and close. Missed sessions stay in the list.` + proof;
+    + `Each plan uses the last GEX PRO calculation timestamped before the 9:30 AM ET open, frozen once and graded after the close against the index's open, high, low and close. Missed sessions stay in the list.` + proof;
   // scorecard
   const row = (name, st, meaning) => st ? `<tr><td>${name}</td><td class="m"><b>${pct(st.rate)}</b></td><td class="m">${st.n ? `${st.k}/${st.n}` : "-"}</td><td class="m">${ciTxt(st)}</td><td class="trk-mean">${meaning}</td></tr>` : "";
   const rp = (S.range_em || {}).positive || {}, rn = (S.range_em || {}).negative || {};
@@ -1945,7 +1955,7 @@ function renderTrack(){
     return `<tr><td>${esc(day)}</td><td>${esc(s.market)}</td><td><span style="color:${regCol}">${esc(reg)}</span> · ${esc(p.bias || "-")}</td><td class="m">${num(p.ref, 2)}</td><td class="m">${num(p.em, 0)}</td>
       <td class="m">${o ? `${num(o.close, 2)} <span class="${o.move >= 0 ? "c-good" : "c-bad"}">${signed(o.move_em, 2)}σ</span>` : "-"}</td>
       <td>${o ? yes(o.em_close) : "-"}</td><td>${o ? wall(o.cw) : "-"}</td><td>${o ? wall(o.pw) : "-"}</td><td>${o ? yes(o.bias_hit, "right", "wrong") : "-"}</td><td>${tail}${rb}${fix}</td></tr>`;
-  }).join("")}</table>` : `<div>${stateHtml("empty", "No sessions yet", "A session is added when its plan is frozen before the 9:30 ET open, and graded after the close.")}</div>`;
+  }).join("")}</table>` : `<div>${stateHtml("empty", "No sessions yet", "A session is added when its plan is frozen before the 9:30 AM ET open, and graded after the close.")}</div>`;
   renderBacktest();
 }
 // each graded session's move from the plan price against the ±1σ band; ALL pairs NQ and ES day by day
@@ -2270,7 +2280,7 @@ function hmTimeOpts(){
   return {localization: {timeFormatter: t => hmFmt.full.format(new Date(t * 1000)) + " ET", priceFormatter: p => num(p, 2)},
     timeScale: {tickMarkFormatter: (t, type) => type < 3 ? hmFmt.day.format(new Date(t * 1000)) : hmFmt.hm12.format(new Date(t * 1000))}};
 }
-// cash opens (09:30 ET, a marker each day) and futures-session starts (the first bar after 18:00 ET or after a gap)
+// cash opens (9:30 AM ET, a marker each day) and futures-session starts (the first bar after 18:00 ET or after a gap)
 function hmSessions(times){
   const opens = [], starts = [];
   times.forEach((t, i) => {
@@ -2402,7 +2412,7 @@ class HeatPrimitive {
           ctx.restore();
         }
       }
-      // session markers: a faint line at each 09:30 ET cash open, with the day on top
+      // session markers: a faint line at each 9:30 AM ET cash open, with the day on top
       const Hpx = sc.bitmapSize.height, fs = Math.round((parseFloat(cssVar("--fs-xs")) || 10.5) * vr);
       ctx.font = `600 ${fs}px ${cssVar("--mono") || "monospace"}`;
       ctx.fillStyle = ctx.strokeStyle = `rgba(${cssVar("--fg-rgb")},.28)`;
@@ -2769,7 +2779,8 @@ let lhAt = 0;
 function loadLevelHistory(){
   if(trk && trk.sessions && Date.now() - lhAt < 10 * 60e3) return renderLevelHistory();
   lhAt = Date.now();
-  fetchFresh(API.track).then(r => r.json()).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); }).catch(() => { lhAt = 0; });
+  fetchFresh(API.track).then(r => r.json()).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); })
+    .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; });
 }
 function renderLevelHistory(){
   const w = curW(), mp = w && w.result && w.result.mapped && w.result.mapped.mapping;
@@ -2777,9 +2788,9 @@ function renderLevelHistory(){
   const f = (mp && mp.factor) || 1, o = (mp && mp.offset) || 0, fut = p => p == null ? null : Math.round((p * f + o) * 4) / 4;
   const all = trk.sessions.filter(s => s.market === market).sort((a, b) => b.session.localeCompare(a.session));
   const ss = all.filter(s => s.plan), gaps = all.filter(s => !s.plan && (!ss.length || s.session >= ss[ss.length - 1].session) && s.status !== "pending");
-  $("lhSub").textContent = ss.length ? `${market} · ${ss.length} session${ss.length === 1 ? "" : "s"} since ${new Date(ss[ss.length - 1].session + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"})}` : "";
-  $("lhNote").textContent = `Levels from the last calculation before each 9:30 ET open (the same plan the Track record grades), converted to ${market} with today's basis so they match a back-adjusted continuous chart (${market}1!). The TradingView indicator draws the last few sessions' closing levels on the chart ("Past sessions' levels" in its settings).`;
-  if(!ss.length){ $("lhTable").innerHTML = `<div>${stateHtml("empty", `No ${market} sessions saved yet`, "The 9:30 ET paste of each session is saved here once that session has opened.")}</div>`; $("lhChart").innerHTML = ""; return; }
+  $("lhSub").textContent = ss.length ? `${market} · ${ss.length} session${ss.length === 1 ? "" : "s"}, ${sday(ss[ss.length - 1].session)} – ${sday(ss[0].session)}` : "";
+  $("lhNote").textContent = `Levels from the last calculation before each 9:30 AM ET open (the same plan the Track record grades), converted to ${market} with today's basis so they match a back-adjusted continuous chart (${market}1!). The TradingView indicator draws the last few sessions' closing levels on the chart ("Past sessions' levels" in its settings).`;
+  if(!ss.length){ $("lhTable").innerHTML = `<div>${stateHtml("empty", `No ${market} sessions saved yet`, "The 9:30 AM ET paste of each session is saved here once that session has opened.")}</div>`; $("lhChart").innerHTML = ""; return; }
   const day = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
   const wl = x => !x ? `<span class="dim">-</span>` : x.held ? `<span class="trk-tag good">held</span>` : x.closed_beyond ? `<span class="trk-tag bad">broke</span>` : `<span class="dim">not reached</span>`;
   const px = v => v == null ? "-" : num(fut(v), 2);

@@ -12,7 +12,7 @@ CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8
 class InlineStyles(unittest.TestCase):
     def test_the_count_does_not_grow(self):
         lines = [l for l in JS.splitlines() if re.search(r"style=|\.style\b", l)]
-        self.assertLessEqual(len(lines), 57, "a new inline style: use a class in terminal.css unless the value is data")
+        self.assertLessEqual(len(lines), 58, "a new inline style: use a class in terminal.css unless the value is data")   # 58: the page bar's measured height (7 Dec 2026)
 
     def test_no_static_colour_or_display_toggle(self):
         self.assertNotRegex(JS, r'style="color:var\(--[a-z0-9]+\)"')         # a fixed colour is a class

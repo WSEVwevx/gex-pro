@@ -70,7 +70,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
   </nav>
 
   <main class="area">
-    <div class="pagebar">
+    <div class="pagebar" id="pagebar" data-reserve>
       <h1 id="pageTitle">Levels</h1>
       <div class="seg" role="tablist" id="tabs" aria-label="Market"><button role="tab" aria-selected="false" data-m="NQ">NQ</button><button role="tab" aria-selected="false" data-m="ES">ES</button></div>
       <div class="seg dens" id="density" role="group" aria-label="Detail"><button type="button" data-d="glance" aria-pressed="false" title="The price, the plan, the map and the paste">Glance</button><button type="button" data-d="work" aria-pressed="true" title="Today's full screen">Work</button><button type="button" data-d="study" aria-pressed="false" title="Everything, with history and the full numbers open">Study</button></div>
@@ -120,7 +120,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Level history</h2><span class="sub" id="lhSub"></span></div>
         <div class="chartwrap" id="lhWrap"><svg id="lhChart" role="img" aria-label="Each past session's range and close against its zero gamma, call wall and put wall"></svg></div>
         <div class="legend"><span><i class="sw pos"></i>Call wall</span><span><i class="sw neg"></i>Put wall</span><span><i class="sw zg"></i>Zero gamma</span><span><i class="sw band"></i>±1σ expected move</span><span><i class="sw ink3"></i>Day's range and close</span></div>
-        <div class="trk-log" id="lhTable"></div>
+        <div class="trk-log" id="lhTable"><div class="expl"><span class="skeleton sk-line">Loading the saved sessions</span></div></div>
         <div class="expl" id="lhNote"></div>
       </section>
       </details>
@@ -349,7 +349,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card" data-help="studies" id="stCard">
         <div class="head"><h2>Verdict</h2><span class="sub" id="stSub"></span><span class="spacer"></span>
           <div class="filters" id="stMarket" role="tablist" aria-label="Market"></div></div>
-        <div class="trk-kpis" id="stKpis"></div>
+        <div class="trk-kpis" id="stKpis"><div class="skeleton">Loading</div></div>
         <div class="expl" id="stNote"></div>
       </section>
       <section class="card mt-3" data-help="studies_need">
@@ -370,12 +370,12 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       </section>
       <section class="card mt-3" data-help="pastes_week">
         <div class="head"><h2>Whole weeks</h2><span class="sub" id="weeksSub"></span></div>
-        <div class="expl">A week's 9:30 levels in one paste: the indicator draws each day's levels across that day's session only (9:30 to 4 pm ET), so you can scroll through the whole week. Zero gamma, the walls, abs gamma and the top three call and put levels of each day.</div>
+        <div class="expl">A week's 9:30 AM levels in one paste: the indicator draws each day's levels across that day's session only (9:30 AM to 4:00 PM ET), so you can scroll through the whole week. Zero gamma, the walls, abs gamma and the top three call and put levels of each day.</div>
         <div id="weeksList"></div>
       </section>
       <section class="card mt-3" data-help="pastes" id="pastesCard">
-        <div class="head"><h2>9:30 pastes for backtesting</h2><span class="sub" id="pastesSub"></span></div>
-        <div class="expl">The levels exactly as they stood at each past session's 9:30 ET open. Copy one, paste it into the indicator's <b>Levels payload</b>, and scroll your chart back to that day to see how price traded around them. The indicator shows "Backtest" with the date and turns its alerts off; click <b>Copy for TradingView</b> at the top to go back to live levels.</div>
+        <div class="head"><h2>9:30 AM pastes for backtesting</h2><span class="sub" id="pastesSub"></span></div>
+        <div class="expl">The levels exactly as they stood at each past session's 9:30 AM ET open. Copy one, paste it into the indicator's <b>Levels payload</b>, and scroll your chart back to that day to see how price traded around them. The indicator shows "Backtest" with the date and turns its alerts off; click <b>Copy for TradingView</b> at the top to go back to live levels.</div>
         <div id="pastesList"></div>
       </section>
     </div>
@@ -423,8 +423,8 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="card" data-help="paste">
           <div class="eyebrow">Then paste the levels</div>
           <div class="big sm mt-2" id="indPasteTime">-</div>
-          <div class="expl mt-2"><span id="indCadence">A new paste every 30 minutes (:00 and :30 ET), plus 09:45 ET.</span> Click below, then in TradingView: indicator settings &gt; <b>Levels payload</b> &gt; Ctrl+A, Ctrl+V &gt; OK.</div>
-          <div class="actions"><button class="btn" id="indPaste">Copy levels for TradingView</button><button class="btn ghost" id="indPastesJump">Past days' 9:30 levels</button></div>
+          <div class="expl mt-2"><span id="indCadence">A new paste every 30 minutes (:00 and :30 ET), plus 9:45 AM ET.</span> Click below, then in TradingView: indicator settings &gt; <b>Levels payload</b> &gt; Ctrl+A, Ctrl+V &gt; OK.</div>
+          <div class="actions"><button class="btn" id="indPaste">Copy levels for TradingView</button><button class="btn ghost" id="indPastesJump">Past days' 9:30 AM levels</button></div>
         </div>
       </section>
       <section class="card mt-3">
