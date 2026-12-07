@@ -160,6 +160,24 @@ class TestExpectedMove(unittest.TestCase):
         self.assertAlmostEqual(ex.expected_moves(live, basket, TUE_CLOSE + timedelta(hours=9), live.contracts)["daily_points"],
                                100 * math.sqrt(0.2 ** 2 * 15 / 8760))
 
+    def test_quotes_stamped_overnight_count_from_their_own_time(self):
+        """7 Dec 2026: SPXW quotes from Cboe's overnight session carry their own time (greeks_time) while the index's
+        last print is the close; counted from the close, the ES "daily" band read 175-197 points (three days)."""
+        snap, basket = self.mk()
+        snap = replace(snap, spot_time=TUE_CLOSE)
+        stamp = TUE_CLOSE + timedelta(hours=9)                                   # Wed 01:00 ET, overnight session
+        cs = [replace(c, greeks_time=stamp) for c in snap.contracts]
+        em = ex.expected_moves(replace(snap, contracts=cs), basket, stamp + timedelta(minutes=5), cs)
+        self.assertAlmostEqual(em["daily_points"], 100 * math.sqrt(0.2 ** 2 * 15 / 8760))    # Wed 01:00 -> 16:00
+        # a stamp at the close (a root that does not trade overnight) keeps the old count from the close
+        cs = [replace(c, greeks_time=TUE_CLOSE) for c in snap.contracts]
+        em = ex.expected_moves(replace(snap, contracts=cs), basket, stamp, cs)
+        self.assertAlmostEqual(em["daily_points"], 100 * math.sqrt(0.2 ** 2 * 24 / 8760))
+        # in the session the clock is now, whatever the stamps (one-sided quotes carry the vendor's hourly time)
+        cs = [replace(c, greeks_time=ASOF - timedelta(hours=1)) for c in snap.contracts]
+        self.assertEqual(ex.expected_moves(replace(snap, contracts=cs), basket, ASOF, cs)["daily_points"],
+                         ex.expected_moves(snap, basket, ASOF, snap.contracts)["daily_points"])
+
     def test_the_backup_band_does_not_grow_on_frozen_quotes(self):
         """The backup's IV is a curve read at the time left from now; with the variance clock at the quote it grew all
         weekend (NQ 2026-11-21: 1,257 to 1,324 points on unchanged prices)."""
