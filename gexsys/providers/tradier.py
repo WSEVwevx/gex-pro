@@ -193,7 +193,8 @@ class TradierProvider:
         for q in _list((data.get("quotes") or {}).get("quote")):
             last, bid, ask = _f(q.get("last")), _f(q.get("bid")), _f(q.get("ask"))
             price = last if last and last > 0 else (0.5 * (bid + ask) if bid and ask else None)
-            out[q.get("symbol")] = {"price": price, "prev": _f(q.get("prevclose")), "time": _ms(q.get("trade_date"))}
+            out[q.get("symbol")] = {"price": price, "prev": _f(q.get("prevclose")), "close": _f(q.get("close")),
+                                    "time": _ms(q.get("trade_date"))}
         return out
 
     def expirations(self, symbol: str, now: Optional[datetime] = None) -> list[str]:
@@ -327,6 +328,17 @@ class TradierProvider:
         q = self.quotes(source_key, etf)
         spot_q = q.get(source_key) or {}
         spot = spot_q.get("price")
+        derived_note = None
+        if spot and spot_q.get("time") is None and marketcal.session_state(now) != "RTH":
+            # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: 26602.68 while Friday
+            # closed at 26895.39 and NQ futures implied about 26710). The levels say "reference is the last close", so
+            # use it: today's close when Tradier has one, else the previous close before today's session.
+            closed_today = marketcal.last_close(now).astimezone(marketcal.NY).date() == now.astimezone(marketcal.NY).date()
+            ref = spot_q.get("close") if closed_today else (spot_q.get("close") or spot_q.get("prev"))
+            if ref:
+                derived_note = (f"{source_key} outside cash hours: the last close {ref:,.2f} (Tradier's derived value "
+                                f"{spot:,.2f} not used)")
+                spot = ref
         if not spot:
             raise ProviderUnavailable(f"no Tradier price for {source_key}")
         rows = self._chain(source_key, src.multiplier, now, max_dte, include_0dte)
@@ -344,7 +356,9 @@ class TradierProvider:
         contracts = [replace(r[0], quote_quality=qual) for r in rows]
         warnings = ["Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is the "
                     "previous close's"]
-        if source_key == "NDX":
+        if derived_note:
+            warnings.append(derived_note)
+        elif source_key == "NDX":
             warnings.append("NDX price is Tradier's derived value (no time stamp)")
         if tier.get("far_at") and tier.get("near_at") and tier["far_at"] < tier["near_at"]:
             warnings.append(f"expiries 0-{NEAR_DTE} days out: this refresh; later expiries as of "

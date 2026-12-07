@@ -104,6 +104,29 @@ class Snapshot(unittest.TestCase):
                 (c(150.0), NOW - timedelta(seconds=999))]                     # far from the money: ignored
         self.assertEqual(tradier.TradierProvider.quote_age(rows, 100.0, NOW), 20.0)
 
+    def test_outside_cash_hours_a_derived_index_uses_the_last_close(self):
+        lim = SimpleNamespace(wait=lambda: None)
+        def at(t, close=None):
+            f = Fake()
+            orig = f.__call__
+            def call(req, timeout=None):
+                r = orig(req, timeout)
+                if "/markets/quotes" in req.full_url and close is not None:
+                    body = json.loads(r.read())
+                    body["quotes"]["quote"][0]["close"] = close
+                    r = io.BytesIO(json.dumps(body).encode())
+                return r
+            p = tradier.TradierProvider(token="test-token-not-real", opener=call, clock=t.timestamp, limiter=lim)
+            return p.fetch_snapshot("NDX")
+        sun = datetime(2026, 12, 7, 3, 30, tzinfo=timezone.utc)               # Sunday 22:30 ET
+        s = at(sun)
+        self.assertEqual(s.spot, 25900.0)                                     # Friday's close, not the derived 26000
+        self.assertTrue(any("derived value 26,000.00 not used" in w for w in s.warnings))
+        self.assertEqual(at(NOW).spot, 26000.0)                               # in the session: the live value
+        mon_eve = datetime(2026, 12, 7, 22, 0, tzinfo=timezone.utc)           # Monday 17:00 ET, after the close
+        self.assertEqual(at(mon_eve, close=26050.0).spot, 26050.0)            # today's close
+        self.assertEqual(at(mon_eve).spot, 26000.0)                           # no close yet: never Friday's
+
     def test_no_etf_price_means_index_options_only(self):
         s = provider(Fake(qqq=False)).fetch_snapshot("NDX", 45, True)
         self.assertFalse(any(c.symbol.endswith("@NDX") for c in s.contracts))
