@@ -110,6 +110,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/rawsave.py` | the morning save of raw OCC/Yahoo inputs (branch `raw`) |
 | `gexpro/occ_seed.py` | the OCC record's backfill from the `archive` branch (plans, 09:30 pastes, 1-minute bars from 25 Nov), what counts as the occ+vix series, and the git copy for this PC |
 | `gexpro/tradier_archive.py` | the Tradier archive (local only, when Tradier is on): each night packs every complete ET day of the saved responses (verbatim tar + compact `.jsonl.xz`), checks V20, uploads to the PRIVATE repo gex-pro-data (release `YYYY-MM`, manifest in git), downloads back (V19); disk report V21; never deletes |
+| `gexpro/cloud_capture.py` | Tradier while this PC is off: the capture times (10 min before the open, every 15 min, 20 min after the close; marketcal), the PC's `PC_ACTIVE_UNTIL` heartbeat that makes the cloud skip, the capture run in the PRIVATE repo gex-pro-data (`capture.yml` there, its own `TRADIER_KEY` secret), and the PC's pull every 10 min (SHA-256 checked, never overwrites, snapshots marked `capture: cloud`, raw responses stay private); Data health row with the month's Actions minutes |
 | `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; ticks from Cboe's overnight open (20:15 ET the evening before, `marketcal.option_trade_window`) to the end of the day; tick sizes checked against the chain's volume; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
 | `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
@@ -159,6 +160,7 @@ TradingView's Pine Editor before anyone calls them done; `tests/test_pine_static
 | `.github/workflows/watchdog.yml` | every 15 min: restarts the website build if it stalled (`tools/watchdog.py`) |
 | `.github/workflows/cloud.yml` | GitHub as the database after the site stops (A4): five builds a trading day (open, freeze, midday, close, grade) picked by marketcal; pushes nothing until the repository variable `CLOUD_WRITES=1` (the overlap) |
 | (morning.yml, removed 1 Dec 2026) | the morning save runs in every `cloud.yml` run instead (`gexpro rawsave`) |
+| `.github/workflows/capture-trigger.yml` | dispatch only (no key, no data): waits for each Tradier capture time and starts the PRIVATE repo's `capture.yml` (`CAPTURE_DISPATCH_TOKEN`), then its own next run; hourly cron restarts the chain |
 | `.github/workflows/probe.yml` | Sundays 23:00 UTC: does every source answer from GitHub (`tools/probe_sources.py`) |
 | `.github/scripts/tested_commit.py` | the newest commit whose tests passed, the only one the website builds |
 

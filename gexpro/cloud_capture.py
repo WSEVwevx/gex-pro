@@ -1,0 +1,367 @@
+"""Tradier chains while this PC is off: captured on GitHub's servers in the PRIVATE repo, pulled back here.
+
+The owner wants the Tradier data whether the PC is on or not (7 Dec 2026). They allowed Tradier captures in the
+private repo while the PC is off (5 Dec 2026). The key is that repo's secret TRADIER_KEY, added by the owner.
+Nothing from Tradier goes to the public repo or the site.
+
+How it runs:
+  1. The public repo's chain (.github/workflows/capture-trigger.yml) wakes at each capture time (slots(), from
+     marketcal) and starts the private repo's capture.yml with that time. It only dispatches: it never sees a key or
+     any data. Public runs are free; GitHub's own schedule is unreliable here (cloud.yml notes 1 run of about 70).
+  2. capture.yml is skipped, at no cost, while this PC captures: the PC keeps the private repo's variable
+     PC_ACTIVE_UNTIL a few minutes ahead (CloudCapture.heartbeat) whenever its Tradier pass worked in the last
+     3 minutes. Otherwise it runs `python -m gexpro cloud-capture` at the newest tested public commit: the same
+     pipeline as the PC (gexsys/pipeline.py run_once), every response kept byte for byte (tradier_raw), each
+     snapshot marked "capture": "cloud". It uploads one tar.gz per capture, with its SHA-256, to the private
+     release cloud-YYYYMMDD (ET day).
+  3. This PC (CloudCapture.pull, every 10 minutes) downloads new captures, checks each SHA-256, and copies their
+     snapshots into its own Tradier snapshot folders, never over a file and never where it has its own snapshot
+     within a minute. The heatmap, the history and the levels' history then cover the time the PC was off, each
+     cloud column named "GitHub: Tradier cloud capture". The raw responses stay in the private release (kept for good).
+
+Capture times: 10 minutes before the open (the plan's inputs), every 15 minutes in the session, and 20 minutes after
+the close (grading and history). About 28 a day. A capture takes about 2 minutes of the private repo's 2,000 free
+minutes a month, and none while the PC captures.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import math
+import re
+import tarfile
+import tempfile
+import threading
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable, Optional
+
+from gexsys import atomic, marketcal
+from gexsys.storage import SnapshotStore
+
+from .tradier_archive import Gh, REPO
+
+log = logging.getLogger(__name__)
+
+PRE_OPEN = timedelta(minutes=10)       # before the open: the plan's inputs
+EVERY = timedelta(minutes=15)          # in the session
+AFTER_CLOSE = timedelta(minutes=20)    # after the close: grading and history
+COVER_S = 12 * 60                      # the PC's heartbeat covers this far ahead...
+BEAT_S = 3 * 60                        # ...renewed this often while its Tradier pass worked within BEAT_S
+PULL_S = 10 * 60
+KEEP_DAYS = 10                         # releases looked at by each pull
+MINUTES_FREE = 2000                    # GitHub Free: private repos' Actions minutes a month
+CLOUD_LABEL = "GitHub: Tradier cloud capture"
+SNAP = re.compile(r"^snapshots/(NQ|ES)-TRADIER/(\d{8})/(\d{6}_\d{6})\.json$")
+FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
+
+
+# ------------------------------------------------------------------------------------------------- when
+def slots(d: date) -> list[datetime]:
+    """The capture times of one ET day (UTC-aware), from marketcal: none on a day without a session."""
+    if not marketcal.is_trading_day(d):
+        return []
+    o, c = marketcal.rth_open_dt(d), marketcal.rth_close_dt(d)
+    out, t = [o - PRE_OPEN], o
+    while t < c:
+        out.append(t)
+        t += EVERY
+    out.append(c + AFTER_CLOSE)
+    return [x.astimezone(timezone.utc) for x in out]
+
+
+def next_slot(now: datetime) -> datetime:
+    """The first capture time more than 30 seconds after now (within the next two weeks)."""
+    d0 = now.astimezone(marketcal.NY).date()
+    for i in range(15):
+        for t in slots(d0 + timedelta(days=i)):
+            if t > now + timedelta(seconds=30):
+                return t
+    raise RuntimeError("no capture time in the next two weeks")
+
+
+def trigger_plan(now: datetime, max_wait_s: int = 3300) -> tuple[int, Optional[int]]:
+    """(seconds to wait, the slot to start then as unix seconds, or None when the next slot is further than
+    max_wait_s: the chain then just waits and starts its next link)."""
+    t = next_slot(now)
+    wait = (t - now).total_seconds()
+    return (max(0, math.ceil(wait)), int(t.timestamp())) if wait <= max_wait_s else (max_wait_s, None)
+
+
+# ------------------------------------------------------------------------------------------------- the capture (GitHub)
+class CloudStore(SnapshotStore):
+    """The snapshot store of a cloud capture: every snapshot says where it was made."""
+    def save(self, market, summary, raw=None):
+        return super().save(market, dict(summary, capture="cloud"), raw)
+
+
+def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> dict:
+    """One capture of both markets into out/ (snapshots/, tradier_raw/, report.json). Only in the private repo's
+    capture job (gexsys/providers/tradier.py cloud_capture_here). Returns the report."""
+    from gexsys import config as cfgmod
+    from gexsys.pipeline import run_once
+    from gexsys.providers import tradier
+    from gexsys.providers.tradier_raw import RawStore
+    if not tradier.cloud_capture_here():
+        raise RuntimeError("cloud capture runs only in the private repo's capture job")
+    out = Path(out)
+    raw, store = RawStore(out / "tradier_raw"), CloudStore(str(out / "snapshots"))
+    report = {"started": (now or datetime.now(timezone.utc)).isoformat(), "markets": {}}
+    for path in configs:
+        cfg = cfgmod.load(path)
+        p = tradier.TradierProvider(raw=raw, yahoo=tradier.yahoo_price)
+        try:
+            s = run_once(cfg, p, store)["summary"]
+            report["markets"][cfg.market] = {"asof": s["asof"], "status": s["status"], "calls": p.calls,
+                                             "warnings": len(s.get("warnings") or [])}
+        except Exception as e:                    # noqa: BLE001 - one market's failure must not lose the other
+            report["markets"][cfg.market] = {"error": f"{type(e).__name__}: {str(e)[:200]}", "calls": p.calls}
+    report["raw_saved"], report["raw_failed"] = raw.saved, raw.failed
+    atomic.write_text(out / "report.json", json.dumps(report, indent=1, sort_keys=True))
+    return report
+
+
+def pack(out: Path, dest: Path, started: datetime) -> tuple[str, Path, Path]:
+    """(release tag, the tar.gz, its .sha256) of one capture folder."""
+    et = started.astimezone(marketcal.NY)
+    tag, name = f"cloud-{et:%Y%m%d}", f"cloud-{et:%Y%m%d-%H%M%S}.tar.gz"
+    dest = Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    tgz = dest / name
+    with tarfile.open(tgz, "w:gz") as tf:
+        for f in sorted(p for p in Path(out).rglob("*") if p.is_file()):
+            tf.add(f, arcname=f.relative_to(out).as_posix())
+    sha = dest / (name + ".sha256")
+    sha.write_text(_sha(tgz) + "\n", encoding="utf-8")
+    return tag, tgz, sha
+
+
+def _sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------------------------------------- this PC
+def snapshot_members(tf: tarfile.TarFile) -> list[tuple[tarfile.TarInfo, str, str, str]]:
+    """(member, folder key, ET day folder, stem) of each snapshot in a capture; anything unexpected is refused."""
+    out = []
+    for m in tf.getmembers():
+        if not m.isfile() or m.name.startswith(("/", "\\")) or ".." in Path(m.name).parts:
+            raise RuntimeError(f"unexpected member {m.name!r}")
+        g = SNAP.match(m.name)
+        if g:
+            out.append((m, f"{g.group(1)}-TRADIER", g.group(2), g.group(3)))
+    return out
+
+
+def _secs(stem: str) -> int:
+    return int(stem[0:2]) * 3600 + int(stem[2:4]) * 60 + int(stem[4:6])
+
+
+def own_within(folder: Path, stem: str, s: int = 60) -> bool:
+    """This PC already has a snapshot within s seconds of stem in folder (its own pass wins)."""
+    t = _secs(stem)
+    return folder.is_dir() and any(abs(_secs(p.stem[:13]) - t) <= s for p in folder.glob("*.json")
+                                   if re.match(r"^\d{6}_\d{6}$", p.stem) and p.stem != stem)
+
+
+class CloudCapture:
+    """This PC's side: the heartbeat that keeps the cloud quiet while the PC captures, and the pull that brings the
+    cloud's captures in. Runs in the local app with Tradier on (gexsys/providers/tradier.py enabled)."""
+    name = "cloud_capture"
+
+    def __init__(self, base: Path, workers: Callable[[], dict], gh: Optional[Gh] = None,
+                 clock: Callable[[], float] = time.time):
+        self.base = Path(base)
+        self.snapshots = self.base / "snapshots"
+        self.workers = workers
+        self.gh = gh or Gh()
+        self.clock = clock
+        self.state_path = self.base / "cloud_capture.json"
+        self.state = self._load()
+        self.started = False
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict:
+        try:
+            return json.loads(self.state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"imported": {}, "last_pull": None, "last_ok": None, "error": None, "beat_at": None,
+                    "beat_error": None, "runs": None}
+
+    def _save(self) -> None:
+        atomic.write_text(self.state_path, json.dumps(self.state, indent=1, sort_keys=True))
+
+    def _now(self) -> datetime:
+        return datetime.fromtimestamp(self.clock(), timezone.utc)
+
+    # -------------------------------------------------------------------------------- heartbeat
+    def tradier_ok_at(self) -> Optional[datetime]:
+        """The newest successful Tradier pass of any market on this PC."""
+        best = None
+        for w in (self.workers() or {}).values():
+            p = getattr(getattr(w, "provider", None), "primary", None)
+            t = getattr(p, "last_ok", None)
+            if isinstance(t, datetime) and (best is None or t > best):
+                best = t
+        return best
+
+    def heartbeat(self, now: Optional[datetime] = None) -> bool:
+        """While this PC's Tradier pass works, keep PC_ACTIVE_UNTIL (unix seconds) COVER_S ahead, renewed every
+        BEAT_S: the private repo skips its captures until then. True when it was renewed now."""
+        now = now or self._now()
+        ok = self.tradier_ok_at()
+        if ok is None or (now - ok).total_seconds() > BEAT_S:
+            return False
+        last = self.state.get("beat_at")
+        if last and (now - datetime.fromisoformat(last)).total_seconds() < BEAT_S:
+            return False
+        try:
+            self.gh.run(["variable", "set", "PC_ACTIVE_UNTIL", "-R", REPO, "--body", str(int(now.timestamp()) + COVER_S)])
+            self.state.update(beat_at=now.isoformat(), beat_error=None)
+            return True
+        except RuntimeError as e:
+            self.state["beat_error"] = str(e)[:200]
+            return False
+
+    # -------------------------------------------------------------------------------- pull
+    def pull(self, now: Optional[datetime] = None) -> dict:
+        """Bring in every new capture of the last KEEP_DAYS days. Returns {"captures": n, "snapshots": n}."""
+        now = now or self._now()
+        got = {"captures": 0, "snapshots": 0}
+        with self._lock:
+            self.state["last_pull"] = now.isoformat()
+            try:
+                first = (now.astimezone(marketcal.NY).date() - timedelta(days=KEEP_DAYS)).strftime("%Y%m%d")
+                tags = [t for t in self.gh.run(["release", "list", "-R", REPO, "-L", "60", "--json", "tagName",
+                                                "-q", ".[].tagName"]).split()
+                        if re.match(r"^cloud-\d{8}$", t) and t[6:] >= first]
+                for tag in sorted(tags):
+                    assets = self.gh.assets(tag) or {}
+                    for name in sorted(n for n in assets if n.endswith(".tar.gz")):
+                        if name in self.state["imported"] or name + ".sha256" not in assets:
+                            continue                       # done, or its checksum is not up yet
+                        n = self._import(tag, name)
+                        self.state["imported"][name] = n
+                        got["captures"] += 1
+                        got["snapshots"] += n
+                self.state["runs"] = self._runs(now)
+                self.state.update(last_ok=now.isoformat(), error=None)
+            except (RuntimeError, OSError, ValueError, tarfile.TarError) as e:
+                self.state["error"] = f"{type(e).__name__}: {str(e)[:200]}"
+            self._save()
+        return got
+
+    def _import(self, tag: str, name: str) -> int:
+        """Copy one capture's snapshots in. Returns how many were added."""
+        added = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            tgz = self.gh.download(tag, name, Path(tmp))
+            want = self.gh.download(tag, name + ".sha256", Path(tmp)).read_text(encoding="utf-8").split()[0]
+            if _sha(tgz) != want:
+                raise RuntimeError(f"{name}: SHA-256 differs from its .sha256")
+            with tarfile.open(tgz) as tf:
+                for m, key, day, stem in snapshot_members(tf):
+                    folder = self.snapshots / key / day
+                    dest = folder / f"{stem}.json"
+                    if dest.exists() or own_within(folder, stem):
+                        continue
+                    data = json.loads(tf.extractfile(m).read().decode("utf-8"))
+                    if data.get("capture") != "cloud":
+                        raise RuntimeError(f"{name}: {m.name} is not marked as a cloud capture")
+                    folder.mkdir(parents=True, exist_ok=True)
+                    atomic.write_text(dest, json.dumps(data, separators=(",", ":")))
+                    added += 1
+        return added
+
+    def _runs(self, now: datetime) -> dict:
+        """This month's capture runs from GitHub's run list: started, captured (not skipped), and billed minutes
+        (each job rounded up to a whole minute, as GitHub bills; from the runs' start and end times)."""
+        out = self.gh.run(["run", "list", "-R", REPO, "-w", "capture.yml", "-L", "500", "--json",
+                           "createdAt,startedAt,updatedAt,conclusion,status"])
+        month = now.strftime("%Y-%m")
+        runs = [r for r in json.loads(out or "[]") if str(r.get("createdAt", "")).startswith(month)]
+        mins, ran = 0, 0
+        for r in runs:
+            if r.get("conclusion") in ("success", "failure") and r.get("startedAt") and r.get("updatedAt"):
+                s = (datetime.fromisoformat(r["updatedAt"].replace("Z", "+00:00"))
+                     - datetime.fromisoformat(r["startedAt"].replace("Z", "+00:00"))).total_seconds()
+                if s > 20:                         # a skipped job ends in seconds and is not billed
+                    ran += 1
+                    mins += math.ceil(s / 60)
+        newest = max((r["createdAt"] for r in json.loads(out or "[]") if r.get("createdAt")), default=None)
+        return {"month": month, "started": len(runs), "captured": ran, "minutes": mins, "newest": newest}
+
+    # -------------------------------------------------------------------------------- app component
+    def routes(self) -> dict:
+        return {}
+
+    def busy(self) -> bool:
+        return False
+
+    def start(self) -> None:
+        from gexsys.providers import tradier
+        if tradier.why_not_here() or not tradier.enabled():
+            return
+        self.started = True
+
+        def loop():
+            last_pull = 0.0
+            while not self._stop.wait(60):
+                try:
+                    self.heartbeat()
+                    if time.time() - last_pull >= PULL_S:
+                        last_pull = time.time()
+                        self.pull()
+                    else:
+                        self._save()
+                except Exception:          # noqa: BLE001 - the loop must outlive any error
+                    log.exception("cloud capture loop")
+        threading.Thread(target=loop, daemon=True, name="cloud-capture").start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def build_static(self, data, state) -> dict:
+        return {}
+
+    def trigger_late(self, now: datetime) -> Optional[str]:
+        """Why the public chain looks stopped: no capture run started for 45 minutes during capture times."""
+        newest = (self.state.get("runs") or {}).get("newest")
+        due = [t for t in slots(now.astimezone(marketcal.NY).date()) if t <= now - timedelta(minutes=45)]
+        if not due:
+            return None
+        if newest is None or datetime.fromisoformat(newest.replace("Z", "+00:00")) < due[-1]:
+            return ("the public capture chain has not started a capture since "
+                    + (marketcal.clock(datetime.fromisoformat(newest.replace("Z", "+00:00"))) + " ET" if newest else "it began")
+                    + " (.github/workflows/capture-trigger.yml)")
+        return None
+
+    def sources(self) -> list:
+        if not self.started:
+            return []
+        st, now = self.state, self._now()
+        runs = st.get("runs") or {}
+        n = len(st.get("imported") or {})
+        beat = st.get("beat_at")
+        cover = (f"this PC is capturing (the cloud waits until {marketcal.clock(datetime.fromisoformat(beat) + timedelta(seconds=COVER_S))} ET)"
+                 if beat and (now - datetime.fromisoformat(beat)).total_seconds() < COVER_S else
+                 "this PC is not capturing now: the cloud captures every 15 minutes in the session")
+        detail = (f"{cover}. {n} cloud captures brought in"
+                  + (f"; this month {runs.get('captured', 0)} captures used about {runs.get('minutes', 0)} of "
+                     f"{MINUTES_FREE:,} free minutes (from run times)" if runs else "")
+                  + f". Captures 10 minutes before the open, every 15 minutes in the session and 20 minutes after "
+                    f"the close, in the private repo {REPO}; the PC's own captures always win.")
+        err = "; ".join(x for x in (st.get("error"), st.get("beat_error") and f"heartbeat: {st['beat_error']}",
+                                    self.trigger_late(now)) if x) or None
+        if runs and runs.get("minutes", 0) > 0.8 * MINUTES_FREE:
+            err = (err + "; " if err else "") + f"{runs['minutes']} of {MINUTES_FREE:,} free minutes used this month"
+        return [{"name": "Tradier cloud capture (private GitHub repo)", "provider": f"GitHub Actions, {REPO} (private)",
+                 "pages": ["heatmap", "levels"], "last_ok": st.get("last_ok"), "error": err, "fresh_h": 1,
+                 "detail": detail, "note": None}]

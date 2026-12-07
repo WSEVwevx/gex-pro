@@ -73,9 +73,20 @@ def read_key() -> Optional[str]:
     return k or None
 
 
+CLOUD_REPO = "WSEVwevx/gex-pro-data"   # the PRIVATE repo: the nightly archive and the capture while this PC is off
+
+
+def cloud_capture_here() -> bool:
+    """The private repo's capture job (gexpro/cloud_capture.py, its capture.yml): on GitHub, in that repository only,
+    and only when the job asks for it. The owner allowed Tradier captures there while the PC is off (5 Dec 2026)."""
+    return (bool(os.environ.get("GITHUB_ACTIONS")) and os.environ.get("GITHUB_REPOSITORY") == CLOUD_REPO
+            and os.environ.get("GEX_TRADIER_CLOUD") == "1")
+
+
 def why_not_here() -> Optional[str]:
-    """Tradier data is local only: the same fences as the LSE data (GEX_NO_LSE marks the hosted build and archive)."""
-    if os.environ.get("GITHUB_ACTIONS"):
+    """Tradier data is local only: the same fences as the LSE data (GEX_NO_LSE marks the hosted build and archive).
+    The one exception is the private repo's capture job (cloud_capture_here): never the public repo or the site."""
+    if os.environ.get("GITHUB_ACTIONS") and not cloud_capture_here():
         return "Tradier data is local only: not on GitHub's servers"
     if os.environ.get("GEX_NO_LSE"):
         return "Tradier data is local only: not in the hosted build or the archive"

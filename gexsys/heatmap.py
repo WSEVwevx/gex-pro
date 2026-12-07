@@ -32,6 +32,12 @@ GAP_S = 600            # a hosted column fills in only where this PC saved nothi
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
                 "CBOE": "this PC: full delayed chain", "TRADIER": "this PC: Tradier full chain"}
 HOSTED_LABEL = "hosted build"
+CLOUD_LABEL = "GitHub: Tradier cloud capture"   # captured in the private repo while this PC was off (gexpro/cloud_capture.py)
+
+
+def label(c: dict, folder_label: str) -> str:
+    """A column's source: the cloud's own name for a cloud capture, else its folder's."""
+    return CLOUD_LABEL if c.pop("cloud", False) else folder_label
 
 
 def tradier_only(worker) -> bool:
@@ -113,6 +119,8 @@ def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) 
                     continue
                 col = {"t": int(t.timestamp()), "base": pr["base"], "w": pr["width"], "v": pr["values"], "rel": True}
             col.update(zg=_p(s.get("zero_gamma")), cw=_p(s.get("call_wall")), pw=_p(s.get("put_wall")))
+            if s.get("capture") == "cloud":
+                col["cloud"] = True
             cols.append(col)
     cols.sort(key=lambda c: c["t"])
     if len(cols) > MAX_COLUMNS:                        # keep the shape, drop density
@@ -129,7 +137,7 @@ def market_columns(root: Path, market: str, key: str, since: datetime) -> list:
     mine, other = [], []
     for f in folders:
         for c in columns_from(f, since):
-            c["src"] = SOURCE_LABEL.get(f.name.split("-", 1)[1] if "-" in f.name else "", "this PC")
+            c["src"] = label(c, SOURCE_LABEL.get(f.name.split("-", 1)[1] if "-" in f.name else "", "this PC"))
             (mine if f.name == key else other).append(c)
     ts = sorted(c["t"] for c in mine)
     cols = mine + [c for c in other if not _near(ts, c["t"], SAME_S)]
@@ -193,7 +201,7 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
     if local and tradier_only(worker):
         cols = columns_from(worker.store.root / worker.key, since, provider="TRADIER")
         for c in cols:
-            c["src"] = SOURCE_LABEL["TRADIER"]
+            c["src"] = label(c, SOURCE_LABEL["TRADIER"])
     elif local:
         cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since)
     else:

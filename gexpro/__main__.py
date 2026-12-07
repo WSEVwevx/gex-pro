@@ -5,6 +5,8 @@
   python -m gexpro build-site [--out _site] [--state .state]   hosted copy (GitHub workflow)
   python -m gexpro archive [--state .state]                    add due days to the archive branch (GitHub workflow)
   python -m gexpro rawsave                                     save the raw morning inputs to the raw branch (GitHub workflow)
+  python -m gexpro cloud-next                                  seconds to the next Tradier cloud capture, and its time
+  python -m gexpro cloud-capture --out cap --pack out          one Tradier capture (the PRIVATE repo's capture.yml only)
 
 GEX-only tools (demo, snapshot, audit, replay, sensitivity) stay in `python -m gexsys`.
 """
@@ -46,6 +48,10 @@ def main(argv=None) -> int:
     bk.add_argument("--out", help="folder for the zip (default: the data folder's backups)")
     rs = sub.add_parser("restore", help="put a backup back; never overwrites an existing file")
     rs.add_argument("zip")
+    sub.add_parser("cloud-next", help="'<wait seconds> <slot unix seconds or ->': the public capture chain (gexpro/cloud_capture.py)")
+    cc = sub.add_parser("cloud-capture", help="one Tradier capture in the private repo's job (gexpro/cloud_capture.py)")
+    cc.add_argument("--out", required=True, help="folder for the capture (snapshots, raw responses, report)")
+    cc.add_argument("--pack", required=True, help="folder for the tar.gz, its .sha256 and the release tag")
     a = ap.parse_args(argv)
     logfmt.basic(getattr(logging, a.log_level.upper(), logging.INFO))
     cfgmod.load_dotenv(a.env_file)
@@ -80,6 +86,26 @@ def main(argv=None) -> int:
         idx = archive.run(Path(a.state))
         print(json.dumps({k: idx[k] for k in ("wrote", "missing", "error", "markets")}))
         return 1 if idx["error"] else 0
+    if a.cmd == "cloud-next":
+        from datetime import datetime, timezone
+
+        from .cloud_capture import trigger_plan
+        wait, slot = trigger_plan(datetime.now(timezone.utc))
+        print(wait, slot if slot is not None else "-")
+        return 0
+    if a.cmd == "cloud-capture":
+        from datetime import datetime, timezone
+        from pathlib import Path                  # (main imports Path locally below too, so it is local here)
+
+        from .cloud_capture import capture, pack
+        started = datetime.now(timezone.utc)
+        rep = capture(Path(a.out), now=started)
+        tag, tgz, _ = pack(Path(a.out), Path(a.pack), started)
+        (Path(a.pack) / "tag").write_text(tag, encoding="utf-8")
+        for m, r in rep["markets"].items():                 # statuses and counts only: never a quote or the key
+            print(m, r.get("status") or "FAILED", r.get("asof", ""), f"{r.get('calls', 0)} calls", r.get("error", ""))
+        print(f"{tgz.name}: {tgz.stat().st_size:,} bytes, {rep['raw_saved']} responses kept ({rep['raw_failed']} failed)")
+        return 0 if any("asof" in r for r in rep["markets"].values()) else 1
     if a.cmd == "rawsave":
         from . import rawsave
         res = rawsave.run()

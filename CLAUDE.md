@@ -14,6 +14,9 @@ Where things are: `docs/MAP.md` (read it before searching). Private notes and pr
   (`~/.lse_key`) and the Tradier token (`~/.tradier_key`, read-only `/markets/` calls). Tradier responses are kept
   for good and archived each night to the PRIVATE repo `WSEVwevx/gex-pro-data` (`gexpro/tradier_archive.py`); LSE
   data never leaves this PC. The local site is the product; the public site and GitHub are the free backup.
+- While this PC is off, Tradier is captured in the PRIVATE repo only (owner, 5 and 7 Dec 2026;
+  `gexpro/cloud_capture.py`): its own `TRADIER_KEY` secret, results in its releases, pulled back to this PC. Public
+  workflows only dispatch it and never hold the key or the data.
 
 ## Time, calendar, prices
 - Store UTC, display ET. Sessions, holidays, early closes, DST: only `gexsys/marketcal.py`. Never hard-code dates or
