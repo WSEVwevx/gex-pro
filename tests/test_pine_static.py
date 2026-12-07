@@ -253,5 +253,39 @@ class TestPineStatic(unittest.TestCase):
         self.assertFalse(missing, f"Pine reads keys the service never sends: {sorted(missing)}")
 
 
+
+
+class TestAlertFixes(unittest.TestCase):
+    """7 Dec 2026 review: stale levels alerted as current, a jumping level read as a cross, alerts silenced by
+    display settings, open lines against another ranking, a second provider pasted twice."""
+
+    def test_stale_levels_raise_only_the_stale_alert(self):
+        for name in ("crossedMajor", "crossedZG", "approaching"):
+            line = next(l for l in CODE.splitlines() if l.startswith(name))
+            self.assertIn("not anyStale", line, name)
+        for flag in ("alRank", "alZone", "alBand"):
+            self.assertRegex(CODE, rf"if {flag} and not anyStale")
+        self.assertLess(CODE.index("anyStale     ="), CODE.index("crossedMajor ="))
+
+    def test_a_level_that_jumps_is_not_a_cross(self):
+        for x in ("cw", "pw", "zg"):
+            self.assertRegex(CODE, rf"x{x.upper()} = ta\.cross\(close, {x}F\) and math\.abs\({x}F - nz\({x}F\[1\], {x}F\)\) <= jumpTol")
+
+    def test_the_tag_shows_stale_and_the_source(self):
+        self.assertIn("array.push(tgName, short + tag)", CODE)
+
+    def test_alert_levels_do_not_depend_on_what_is_drawn(self):
+        self.assertIn("if rks != \"\"", PINE)
+        self.assertNotIn("if showRank and rks", CODE)
+        self.assertEqual(CODE.count("true, showRank)"), 3)
+        self.assertNotIn("if showEM and not na(s.ema)", CODE)
+        self.assertEqual(CODE.count("if firstSrc and sane(rp)"), 3)
+
+    def test_open_lines_only_against_the_first_expiry_ranking(self):
+        self.assertIn("if so.opn != \"\" and soFirst and not soEtf", PINE)
+
+    def test_the_second_provider_keeps_its_newest_paste(self):
+        self.assertIn("else if s.prov == sB.prov and nz(s.ts) > nz(sB.ts)", CODE)
+
 if __name__ == "__main__":
     unittest.main()
