@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.parse
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -78,6 +78,14 @@ class When(Base):
         self.assertEqual(tt.TradierTape.window(mon_1640)[-1], date(2026, 12, 7))
         self.assertEqual(tt.TradierTape.window(mon_1640)[0], date(2026, 12, 1))     # 1-4 Dec and 7 Dec
 
+    def test_a_days_trades_start_at_cboes_overnight_open_the_evening_before(self):
+        from gexsys import marketcal
+        for d, start in ((date(2026, 12, 4), "2026-12-03 20:15"), (date(2026, 12, 7), "2026-12-06 20:15"),  # Mon: Sun
+                         (date(2026, 11, 27), "2026-11-26 20:15"), (date(2026, 3, 9), "2026-03-08 20:15")):  # DST day
+            s, e = marketcal.option_trade_window(d)
+            self.assertEqual((s.strftime("%Y-%m-%d %H:%M"), e.strftime("%Y-%m-%d %H:%M")), (start, f"{d} 23:59"))
+            self.assertEqual(s.utcoffset(), marketcal.rth_open_dt(d - timedelta(days=1)).utcoffset())
+
     def test_quiet_from_0830_to_close_plus_15_on_trading_days(self):
         q = tt.TradierTape.quiet
         self.assertFalse(q(datetime(2026, 12, 7, 13, 0, tzinfo=timezone.utc)))    # 08:00 ET
@@ -94,7 +102,8 @@ class Fetch(Base):
         day = st["days"]["2026-12-04"]
         self.assertEqual(day["status"], "done")
         self.assertEqual(sorted(c["symbol"] for c in self.fake.calls), ["NDXP261207C2", "NDXP261207C3", "QQQ261207C1"])
-        self.assertTrue(all(c["interval"] == "tick" and c["start"] == "2026-12-04 00:00" for c in self.fake.calls))
+        self.assertTrue(all(c["interval"] == "tick" and c["start"] == "2026-12-03 20:15"
+                            and c["end"] == "2026-12-04 23:59" for c in self.fake.calls))   # Cboe's overnight open
         self.assertEqual(day["done"]["NDXP261207C2"], [2, 4, 4])
         self.assertEqual(day["done"]["QQQ261207C1"], [1, 2, 2])         # a single tick, given as an object
         self.assertEqual(day["done"]["NDXP261207C3"], [3, 6, 7])        # a mismatch the check must count
@@ -105,6 +114,21 @@ class Fetch(Base):
         n = len(self.fake.calls)
         self.tape.run_once(SUN)
         self.assertEqual(len(self.fake.calls), n)                        # nothing fetched twice
+
+    def test_a_day_fetched_from_midnight_gets_its_mismatches_again(self):
+        st = self.tape.run_once(SUN)
+        day = st["days"]["2026-12-04"]
+        day.pop("window")                                   # as fetched before the overnight window
+        day["done"]["NDXP261207C3"] = [2, 4, 7]             # short: the overnight trades were missed
+        self.fake.calls.clear()
+        st = self.tape.run_once(SUN)
+        day = st["days"]["2026-12-04"]
+        self.assertEqual([c["symbol"] for c in self.fake.calls], ["NDXP261207C3"])   # only the mismatch again
+        self.assertEqual((day["status"], day["window"], day["redone"]), ("done", tt.WINDOW, 1))
+        self.assertEqual(day["done"]["NDXP261207C3"], [3, 6, 7])
+        self.fake.calls.clear()
+        self.tape.run_once(SUN)
+        self.assertEqual(self.fake.calls, [])                # once only
 
     def test_a_days_contracts_come_from_its_open_to_the_next_open(self):
         st = tradier_raw.RawStore(self.tmp / "tradier_raw")
