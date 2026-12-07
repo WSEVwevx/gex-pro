@@ -8,6 +8,61 @@ estimate: end-of-day open interest from OCC, with implied vols that are not per-
 | ES / MES | **SPX + SPY** | OCC open interest + one vol per expiry from the VIX-family closes | the same OI + each strike's vol from today's live option trades in session (LSE stream, 0DTE included), else from the previous session's smile |
 | NQ / MNQ | **NDX + QQQ** | the same, scaled by VXN / VIX | the same |
 
+On this PC with a Tradier token, both markets run on Tradier's full quoted chain instead (next section).
+
+## Tradier full quoted chain (`gexsys/providers/tradier.py`, this PC only, since 5 Dec 2026)
+
+On this PC, with the owner's Tradier brokerage token (`%USERPROFILE%\.tradier_key`), the levels come from Tradier's full
+quoted chain; the OCC estimate above runs beside it as a comparison and the backup. Read-only `GET /v1/markets/...`
+calls only; never an order or account endpoint; the token is never logged, printed, committed or put in a URL.
+Tradier data never reaches the public site, the archive or git (raw responses go only to the private repo
+`gex-pro-data`, `gexpro/tradier_archive.py`).
+
+| Endpoint | Used for | How often |
+|---|---|---|
+| `/markets/quotes?symbols=NDX,QQQ` (SPX,SPY) | index and ETF price, `prevclose`, `close` | every refresh |
+| `/markets/options/expirations?includeAllRoots=true` | the expiry list (SPX + SPXW, NDX + NDXP) | once per ET day |
+| `/markets/options/chains?greeks=true` | bid, ask, `bid_date`, volume, open interest, ORATS `mid_iv` | 0-7 days: every refresh; later: every 5 min |
+| `/markets/timesales` (`gexpro/tradier_tape.py`) | every trade of every contract fetched | nightly, after the session |
+
+**Timing.** In the session a refresh runs every 60 s (about 41 calls for NDX+QQQ and 44 for SPX+SPY; 90 a minute
+allowed of Tradier's 120). Outside it, every 30 minutes.
+
+**What each number is built from.**
+- IV: solved from each contract's live bid/ask mid. ORATS' `mid_iv` (hourly) is used only without a two-sided quote. Else the borrowed IV (METHODOLOGY, "IV order").
+- Outside cash hours, a quote's IV is solved at its own quote time, then gamma is priced now. Only SPX/SPXW trade overnight (Cboe GTH); every other root's quote time is capped at the close + 15 minutes.
+- Open interest: the OCC's from the previous close (end of day), as with every source.
+- NDX: Tradier's own derived value. Its quote has no time, and it keeps moving after the close, so outside cash hours the last close is used.
+
+**Checks, every refresh** (raw folder `checks.jsonl`, tallied by `tools/tradier_day.py`):
+
+| ID | Check | 7 Dec 2026, first session |
+|---|---|---|
+| V1 | Tradier open interest = OCC's, same contracts, same as-of date | pass: 100.0% of 11,636 NDX and 14,534 SPX contracts equal |
+| V2 | the chain is complete against the previous session | not comparable yet (needs two sessions) |
+| V3 | near-the-money quote age by the server's clock ≤ 120 s | pass: median 1 s (NDX and SPX) |
+| V4 | Tradier's index against Yahoo and the same-day parity forward F0 | 7 Dec, 17 RTH passes: Tradier's NDX sat above Yahoo's ^NDX 1-minute bar every time (median +43 pts, +28.5 to +63.9; +0.16%), while F0 sat inside the bar; SPX: Tradier, F0 and Yahoo within the bar (median +0.55). So the forward path uses F0 (PR 192) |
+| V17-V20 | every response kept byte for byte; uploaded nightly, downloaded back and rebuilt | pass (Data health, "Tradier archive") |
+
+**What we learned the hard way.**
+- 6 Dec: off hours, Tradier's derived NDX kept moving (26,602.68 against the 26,895.39 close).
+- 7 Dec, 08:00 UTC: Tradier restamped Friday's NDXP quotes to Monday 03:00 ET with unchanged prices. Solved at that time, the NQ daily IV read 51.3% instead of 21.8% (PR 186).
+- Measured 7 Dec in the session: Tradier calls per minute median 44, the highest 82 over 2 minutes, never fewer than 109 of 120 left.
+
+**Streaming (measured 7 Dec 2026, 17:05-17:07 UTC; not built).** One `POST /v1/markets/events/session` call (a market-data
+session, no REST budget after it), then `wss://ws.tradier.com/v1/markets/events` with `filter: quote, trade`. A 120 s sample
+of SPX, NDX and the 40 0DTE SPXW/NDXP contracts nearest the money:
+- 8,835 quotes and 2,298 trades. Each contract's quote updated every 0.49 s (median over 41 symbols); option quotes
+  arrived 1.04 s after their bid/ask time (median; 90% within 1.34 s, the most 6.3 s); SPX 0.24 s.
+- **NDX is not streamed** (no message in 120 s): it is a derived value, and REST is the only source of it. Under the
+  forward path the reference is the parity forward F0 anyway.
+- Against REST: the near tier's quotes are 4 s old at the fetch (median, session_watch), but levels are recomputed
+  every 60 s, so the refresh, not the quote age, bounds freshness. Open interest is fixed for the day, and IVs move
+  slowly within a minute, so a streamed chain would change the levels very little.
+- **Decision:** not built for the levels. The stream's real use is the trades: every print with price and size,
+  live, which the nightly tape (timesales) only gives the next morning. A live flow panel (volume by strike,
+  trade vs bid/ask) is the case for building it. Not started: it needs its own study first.
+
 ## OCC chain (`gexsys/providers/occ.py`)
 
 | | |
