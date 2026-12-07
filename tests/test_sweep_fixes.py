@@ -21,6 +21,29 @@ class Ages(unittest.TestCase):
         self.assertEqual(got, ["just now", "1 min ago", "59 min ago", "1 h 0 min ago", "1 h 0 min ago", "2 h 0 min ago", "28 h 0 min ago", "17 d ago"])   # 423 h: in days
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ScreenerFirstLoad(unittest.TestCase):
+    def test_an_empty_first_answer_is_asked_again_in_5_s(self):
+        # 7 Dec 2026: opened in the first ~30 s after an app start, the page sat on "Loading" until the 2-minute timer
+        src = JS.split("let scrRetry = null;", 1)[1].split(chr(10) + "function spark(", 1)[0]
+        js = """
+let scr = null, page = "screener", STATIC = false, rendered = 0, waits = [], answers = [{}, {stocks: [{symbol: "NVDA"}]}];
+const $ = () => ({}), esc = x => x, offline = () => "off", renderScreener = () => { rendered++; };
+const fetchFresh = async () => ({json: async () => answers.shift()});
+const setTimeout = (f, ms) => { waits.push([f, ms]); return 1; };
+let scrRetry = null;
+""" + src + """
+(async () => {
+  await loadScreener();
+  const first = [rendered, waits.length, waits[0][1]];
+  waits[0][0]();
+  for(let i = 0; i < 20; i++) await null;          // let the retry's fetch settle
+  console.log(JSON.stringify({first, rendered, waits: waits.length, n: scr.stocks.length}));
+})();"""
+        got = json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(got, {"first": [0, 1, 5000], "rendered": 1, "waits": 1, "n": 1})
+
+
 class Heatmap(unittest.TestCase):
     def test_the_profile_leaves_room_for_candles_on_a_phone(self):
         # final audit 2026-11-21: from the plot's real width (no 300 px floor), a smaller share under 400 px
