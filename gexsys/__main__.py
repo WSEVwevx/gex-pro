@@ -33,7 +33,8 @@ def _print_result(r: dict) -> None:
 
 def auto_configs() -> list[str]:
     """The free configs: ES from SPX + SPY options, NQ from NDX + QQQ options."""
-    print("Data: OCC open interest + VIX-family vols, an estimate (SPX+SPY options for ES, NDX+QQQ for NQ).")
+    print("Data: the Tradier full chain where this PC has a Tradier key, else OCC open interest + VIX-family vols, an "
+          "estimate (SPX+SPY options for ES, NDX+QQQ for NQ).")
     return ["configs/free_nq.json", "configs/free_es.json"]
 
 

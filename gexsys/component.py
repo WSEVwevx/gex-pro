@@ -232,7 +232,9 @@ class GexComponent:
                 detail = f"{detail}; the smile was not used: {why_not}" if detail else f"the smile was not used: {why_not}"
             silent = getattr(w, "silent", False)    # the OCC + LSE worker beside Tradier: a comparison, never shown
             rows.append({"name": f"{w.cfg.market} options chain" + (" (OCC estimate, comparison only)" if silent else ""),
-                         "provider": (f"OCC open interest + today's live smile ({sm.get('credit', '')} stream) + Yahoo prices "
+                         "provider": (f"Tradier full quoted chain (this PC only, read-only) + Yahoo prices ({w.cfg.source})"
+                                      if summ.get("chain") == "tradier" or (not summ and heatmap.tradier_only(w)) else
+                                      f"OCC open interest + today's live smile ({sm.get('credit', '')} stream) + Yahoo prices "
                                       f"({w.cfg.source})" if lse_on and lv else
                                       f"OCC open interest + the previous session's smile ({sm.get('credit', '')}) + Yahoo prices "
                                       f"({w.cfg.source})" if lse_on else
@@ -271,7 +273,9 @@ class GexComponent:
             rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance", "pages": ["Heatmap"],
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
                          "note": None if s else "checked seconds after the first levels"})
-            if not os.environ.get("GITHUB_ACTIONS"):          # the local heatmap's fill for when this PC was off
+            if not os.environ.get("GITHUB_ACTIONS") and not any(heatmap.tradier_only(w) for w in self.workers.values()
+                                                                   if w.cfg.market == m and not getattr(w, "silent", False)):
+                # the local heatmap's fill for when this PC was off (not used beside Tradier: Tradier columns only)
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}
                 rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "GEX PRO hosted site", "pages": ["Heatmap"],
                              "last_ok": h.get("ok"), "error": h.get("error"), "fresh_h": 24,
