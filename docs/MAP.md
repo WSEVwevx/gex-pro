@@ -171,6 +171,7 @@ All append-only: never rewrite them.
 | `tools/verify_livevol.py` | independent recount of the live smile path from the stream's saved minutes (`--at HH:MM:SS`, `--every N`) |
 | `tools/session_watch.py` | records a live session from the local app every 5 min (`record`), then summarises gaps, Data health changes and levels (`report`); log in `%LOCALAPPDATA%\gexsys\sessionlog` |
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
+| `tools/tradier_day.py` | one session's Tradier proof from the saved files: calls per clock minute, smallest X-Ratelimit-Available, non-200s and quota violations, V1-V4 tallies, V3 at 10:00 / 12:00 / 15:30 ET, disk per day; fetches nothing |
 | `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
