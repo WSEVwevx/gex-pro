@@ -328,7 +328,7 @@ class TradierProvider:
         q = self.quotes(source_key, etf)
         spot_q = q.get(source_key) or {}
         spot = spot_q.get("price")
-        derived_note = None
+        derived_note, spot_t = None, spot_q.get("time")
         if spot and spot_q.get("time") is None and marketcal.session_state(now) != "RTH":
             # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: 26602.68 while Friday
             # closed at 26895.39 and NQ futures implied about 26710). The levels say "reference is the last close", so
@@ -338,7 +338,7 @@ class TradierProvider:
             if ref:
                 derived_note = (f"{source_key} outside cash hours: the last close {ref:,.2f} (Tradier's derived value "
                                 f"{spot:,.2f} not used)")
-                spot = ref
+                spot, spot_t = ref, marketcal.last_close(now)
         if not spot:
             raise ProviderUnavailable(f"no Tradier price for {source_key}")
         rows = self._chain(source_key, src.multiplier, now, max_dte, include_0dte)
@@ -354,6 +354,13 @@ class TradierProvider:
         qual = Quality.REALTIME if rt else Quality.DELAYED
         self.last_quality = qual.value
         contracts = [replace(r[0], quote_quality=qual) for r in rows]
+        if not in_rth:
+            # outside cash hours the quotes are the last session's: solve each IV at its own quote time (the bid's, at least
+            # the last close), then price gamma now (engine: greeks_time). Solved at now, Sunday 6 Dec 2026 read an
+            # NDX daily IV of 58.6% and a +/-633 point NQ day: Friday's prices squeezed into Monday's few hours.
+            closed = marketcal.last_close(now)
+            contracts = [replace(c, greeks_time=min(max(r[1] or closed, closed), now)) if c.greeks_time is None and c.iv is None
+                         else c for c, r in zip(contracts, rows)]
         warnings = ["Tradier full quoted chain (this PC only): IV solved from each live quote; open interest is the "
                     "previous close's"]
         if derived_note:
@@ -384,7 +391,7 @@ class TradierProvider:
         except ProviderError as e:
             warnings.append(f"tradier: {etf} options not used ({e}); levels from {source_key} only")
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
-                             spot_time=spot_q.get("time"), spot_quality=qual, contracts=contracts, source=SOURCE,
+                             spot_time=spot_t, spot_quality=qual, contracts=contracts, source=SOURCE,
                              fetched_at=now, warnings=warnings, prev_close=spot_q.get("prev"),
                              rate=risk_free_rate(), div_yield=dividend_yield(source_key))
 

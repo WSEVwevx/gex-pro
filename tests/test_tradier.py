@@ -127,6 +127,17 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(at(mon_eve, close=26050.0).spot, 26050.0)            # today's close
         self.assertEqual(at(mon_eve).spot, 26000.0)                           # no close yet: never Friday's
 
+    def test_outside_cash_hours_each_two_sided_quote_is_solved_at_its_own_time(self):
+        lim = SimpleNamespace(wait=lambda: None)
+        eve = datetime(2026, 12, 7, 22, 0, tzinfo=timezone.utc)               # Monday 17:00 ET, after the close
+        s = tradier.TradierProvider(token="test-token-not-real", opener=Fake(), clock=eve.timestamp, limiter=lim).fetch_snapshot("NDX")
+        two = [c for c in s.contracts if c.root == "NDXP" and c.option_type == OptionType.CALL][0]
+        self.assertEqual(two.greeks_time, datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc))   # the bid (10:59:55) stood at the close
+        one = [c for c in s.contracts if c.root == "NDXP" and c.option_type == OptionType.PUT][0]
+        self.assertEqual(one.greeks_time, datetime(2026, 12, 7, 15, 15, tzinfo=timezone.utc))  # one-sided: the vendor IV's own time
+        live = provider(Fake()).fetch_snapshot("NDX")                          # in the session: solved now, as before
+        self.assertIsNone([c for c in live.contracts if c.root == "NDXP" and c.option_type == OptionType.CALL][0].greeks_time)
+
     def test_no_etf_price_means_index_options_only(self):
         s = provider(Fake(qqq=False)).fetch_snapshot("NDX", 45, True)
         self.assertFalse(any(c.symbol.endswith("@NDX") for c in s.contracts))
