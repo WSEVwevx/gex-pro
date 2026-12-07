@@ -23,6 +23,7 @@ import bisect
 import json
 import math
 import os
+import statistics
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -82,6 +83,23 @@ def solve(call: bool, price, s, k, t, r, q, lo=1e-4, hi=5.0):
     v = math.exp(0.5 * (a + b))
     vega = s * math.exp(-q * t) * math.exp(-0.5 * ((math.log(s / k) + (r - q + 0.5 * v * v) * t) / (v * math.sqrt(t))) ** 2) / SQ2PI * math.sqrt(t)
     return v if vega > 0 and 0.005 / vega <= 0.02 else None
+
+
+def borrow(curves: dict, root: str, exp, k: float):
+    """The borrowed IV (docs/METHODOLOGY.md "IV order"): curves {(root, expiry) and (None, expiry): [(strike, iv)]
+    sorted}; the contract's own root and expiry if it has any IV, else the expiry over every root; the IV at the
+    strike, else linear between the nearest below and above, else the end's. None without a curve."""
+    pts = curves.get((root, exp)) or curves.get((None, exp))
+    if not pts:
+        return None
+    ks = [p[0] for p in pts]
+    j = bisect.bisect_left(ks, k)
+    if j < len(ks) and ks[j] == k:
+        return pts[j][1]
+    if j == 0 or j == len(ks):
+        return pts[0 if j == 0 else -1][1]
+    (k0, v0), (k1, v1) = pts[j - 1], pts[j]
+    return v0 + (v1 - v0) * (k - k0) / (k1 - k0)
 
 
 def _num(x):
@@ -162,18 +180,8 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
     borrowed = 0
     for row in rows:
         if row[6] is None:
-            pts = curves.get((row[0], row[5])) or curves.get((None, row[5]))
-            if pts:
-                ks = [p[0] for p in pts]
-                j = bisect.bisect_left(ks, row[2])
-                if j < len(ks) and ks[j] == row[2]:
-                    row[6] = pts[j][1]
-                elif j == 0 or j == len(ks):
-                    row[6] = pts[0 if j == 0 else -1][1]
-                else:
-                    (k0, v0), (k1, v1) = pts[j - 1], pts[j]
-                    row[6] = v0 + (v1 - v0) * (row[2] - k0) / (k1 - k0)
-                borrowed += row[3] > 0
+            row[6] = borrow(curves, row[0], row[5], row[2])
+            borrowed += row[6] is not None and row[3] > 0
     use = [x for x in rows if x[6] is not None and x[3] > 0]
 
     def expo(x, p):
@@ -242,11 +250,20 @@ def wmedian(xs, ws):
 def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, float]:
     """{(root, expiry): (F, DF)} from put-call parity, and the short-expiry rate. Expiries 30 days or more out: weighted
     least squares of C - P = DF (F - K) over strikes within 2% of F (weights 1 / (spread_C^2 + spread_P^2), at
-    least 5 strikes, DF in [0.80, 1.02]), kept when the implied rate is within 1.5 points of r0 (V7). The rate for the
-    rest is the mean of the kept ones (r0 without any); their F is the weighted median of K + (C - P) / DF."""
+    least 5 strikes, DF in [0.80, 1.02]), kept when the implied rate is within 1.5 points of r0 (V7) and the residual
+    RMS is at most half the median C - P spread (V6). The rate for the rest is the median of the kept ones (r0 without
+    any); their F is the weighted median of K + (C - P) / DF, kept when it passes V6 too."""
     def pts(key, f):
         return [(k, d["C"][0] - d["P"][0], 1.0 / (d["C"][1] ** 2 + d["P"][1] ** 2))
                 for k, d in legs[key].items() if "C" in d and "P" in d and abs(k - f) / f <= 0.02]
+
+    def v6(key, f, df):
+        """V6: the residual RMS of C - P about DF (F - K) at most half the median C - P spread (summed spreads)."""
+        p = pts(key, f)
+        if not p:
+            return False
+        res = math.sqrt(sum((legs[key][k]["C"][0] - legs[key][k]["P"][0] - df * (f - k)) ** 2 for k, *_ in p) / len(p))
+        return res <= 0.5 * statistics.median(legs[key][k]["C"][1] + legs[key][k]["P"][1] for k, *_ in p) + 1e-12
     fits = {}
     for key in legs:
         if tof[key] * 365 < 30:
@@ -268,10 +285,14 @@ def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, floa
             if abs(fn - f) < 1e-9:
                 break
             f = fn
-        if df is not None and abs(-math.log(df) / tof[key] - r0) <= 0.015:
+        if df is None or abs(-math.log(df) / tof[key] - r0) > 0.015:
+            continue
+        if v6(key, fn, df):
             fits[key] = (fn, df)
     rates = [-math.log(df) / tof[k] for k, (_, df) in fits.items()]
-    rr = sum(rates) / len(rates) if rates else r0
+    # the median, not the mean: gexsys/parity.py rate_curve (on 7 Dec at 3:59:57 PM ET the mean of 4.22%, 4.03% and
+    # 3.45% put the carried-back reference 0.09 NDX points off)
+    rr = statistics.median(rates) if rates else r0
     for key in legs:
         if key in fits:
             continue
@@ -285,7 +306,9 @@ def forward_fits(legs: dict, tof: dict, s: float, r0: float) -> tuple[dict, floa
             if fn == f:
                 break
             f = fn
-        if f is not None:
+        # V6 on every fit, short ones too (gexsys/parity.py fit_expiry): a same-day SPXW fit that failed it left the app
+        # on the next day's forward carried back while this recount took today's, 0.2-0.5 points apart (7 Dec, ES)
+        if f is not None and v6(key, f, df):
             fits[key] = (f, df)
     return fits, rr
 
@@ -345,25 +368,40 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
         fit = fits.get((x["root"], x["exp"])) if x["sym"] == index else None
         x["fit"], x["iv"], refused = fit, None, False
         mid = 0.5 * (x["bid"] + x["ask"]) if x["bid"] and x["ask"] and x["bid"] > 0 and x["ask"] >= x["bid"] else None
+        # both solves refuse a mid that half a cent cannot pin to 2 vol points (docs/METHODOLOGY.md "IV order");
+        # Black on (F, DF) is BSM with S = F and r = q = -ln(DF) / T. Without the refusal (before 8 Dec 2026) the
+        # 3:59:57 PM ET NQ pass kept 0DTE QQQ IVs such as 491% from a 4.34/4.50 put 3 s before expiry.
         if fit:
             if v5(x["root"], x["bid"], x["ask"]):
-                x["iv"] = solve_on(lambda v: black(x["call"], fit[0], x["k0"], x["t"], fit[1], v), mid)
+                rf = -math.log(fit[1]) / x["t"]
+                x["iv"] = solve(x["call"], mid, fit[0], x["k0"], x["t"], rf, rf)
         elif mid is not None:
             under, q = (ref, div(index)) if x["sym"] == index else (e, div(etf))
-            x["iv"] = solve_on(lambda v: bsm(x["call"], under, x["k0"], x["t"], r, q, v), mid)
+            x["iv"] = solve(x["call"], mid, under, x["k0"], x["t"], r, q)
             refused = x["iv"] is None
         if x["iv"] is None and x["ven"] and not refused:
             x["iv"] = x["ven"]
         x["k"], x["oi"] = (x["k0"], x["oi"]) if x["sym"] == index else (x["k0"] * ratio, x["oi"] / ratio)
-    by_date: dict = {}
+    # the borrowed IV (docs/METHODOLOGY.md "IV order"), the same rule as recount: the smile of every contract's own IV
+    # (the vendor's without a two-sided quote, else the BSM solve of its mid; a refused solve gives none), by (root,
+    # exact expiry), linear in strike. Before 8 Dec 2026 this took the nearest strike's final IV by expiry date.
+    smile: dict = {}
     for x in rows:
-        if x["iv"] is not None:
-            by_date.setdefault(x["ed"], []).append(x)
+        two = x["bid"] is not None and x["ask"] is not None and x["bid"] > 0 and x["ask"] >= x["bid"]
+        if not two:
+            own = x["ven"]
+        else:
+            under, q = (ref, div(index)) if x["sym"] == index else (e, div(etf))
+            own = solve(x["call"], 0.5 * (x["bid"] + x["ask"]), under, x["k0"], x["t"], r, q)
+        if own is not None:
+            for key in ((x["root"], x["exp"]), (None, x["exp"])):
+                smile.setdefault(key, {}).setdefault(x["k"], []).append(own)
+    curves = {key: sorted((k, sum(v) / len(v)) for k, v in d.items()) for key, d in smile.items()}
     borrowed = 0
     for x in rows:
-        if x["iv"] is None and by_date.get(x["ed"]):
-            x["iv"] = min(by_date[x["ed"]], key=lambda y: abs(y["k"] - x["k"]))["iv"]
-            borrowed += x["oi"] > 0
+        if x["iv"] is None:
+            x["iv"] = borrow(curves, x["root"], x["exp"], x["k"])
+            borrowed += x["iv"] is not None and x["oi"] > 0
 
     use = [x for x in rows if x["iv"] is not None and x["oi"] > 0]
 
