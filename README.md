@@ -275,7 +275,8 @@ feature: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every file, page and rout
 ```
 gexpro/            app shell: website server, hosted-site build, `python -m gexpro serve` (START.bat), the app
                    window, awake (keeps the PC awake in session), context (what briefings and the track record read)
-gexsys/            GEX only: providers/{base,common,occ,lse,lse_stream,csvfile,synthetic}, pricing, engine, levels,
+gexsys/            GEX only: providers/{base,common,tradier,tradier_raw,occ,lse,lse_stream,csvfile,synthetic}, pricing, parity
+                   (forwards from put-call parity), engine, levels,
                    smile (previous session's smile), livevol (today's live smile), atomic (whole-file writes), extras,
                    mapping, marketcal, pipeline, storage, alerts, publish (paste every 30 min), export (Pine
                    payload), bias, indicator (script info), service (market workers), component

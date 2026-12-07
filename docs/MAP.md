@@ -147,7 +147,8 @@ Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, 
 `// ---------- loading without jumps:`, `// ---------- motion`.
 
 ## TradingView
-`pine/nq_es_gex_levels.pine`: the indicator (protected; changes need the owner's word). Payload format:
+`pine/nq_es_gex_levels.pine`: the indicator (changes need no owner OK since 7 Dec 2026, but are compiled in
+TradingView's Pine Editor before anyone calls them done; `tests/test_pine_static.py` checks what it can without it). Payload format:
 `gexsys/export.py`. Setup: `docs/TRADINGVIEW_SETUP.md`.
 
 ## GitHub (`.github/`, protected)
@@ -172,6 +173,8 @@ All append-only: never rewrite them.
 | `tools/session_watch.py` | records a live session from the local app every 5 min (`record`), then summarises gaps, Data health changes and levels (`report`); log in `%LOCALAPPDATA%\gexsys\sessionlog` |
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
 | `tools/tradier_day.py` | one session's Tradier proof from the saved files: calls per clock minute, smallest X-Ratelimit-Available, non-200s and quota violations, V1-V4 tallies, V3 at 10:00 / 12:00 / 15:30 ET, disk per day; fetches nothing |
+| `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
+| `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |
 | `tools/verify_math.py` | independent GEX re-derivation from raw OCC/Yahoo responses |
@@ -183,6 +186,16 @@ All append-only: never rewrite them.
 | `tools/backfill_bars.py` | 1-minute bars before the archive began |
 | `tools/watchdog.py` | the watchdog workflow's script |
 | `tools/stress/` | one stress test or study runner per file, each stating its tolerance first (`lookahead_audit.py`, `site_parity.py`, ...) |
+
+## Configs and Claude's setup
+| Path | Holds |
+|---|---|
+| `configs/free_nq.json`, `configs/free_es.json` | the live markets: sources, expirations, refresh, `forward_math` |
+| `configs/nq_demo_synthetic.json`, `configs/es_demo_synthetic.json` | synthetic chains for tests and demos (no network) |
+| `configs/es_fop_csv.json` | ES futures options from a CSV file |
+| `.claude/agents/` | the `verifier` and `ui-auditor` subagents |
+| `.claude/skills/` | `/check`, `backtest-study`, `new-tab` |
+| `.claude/launch.json` | the local preview (`gexpro`, http://127.0.0.1:8765) |
 
 ## Tests (`tests/`)
 `python -m unittest discover -s tests`. One file per feature, `test_<feature>.py`. Helpers: `tests/util.py`
@@ -203,5 +216,5 @@ One folder per study, with a versioned definition file (`v1.json`, ...) written 
 ## Docs
 `docs/ARCHITECTURE.md` (component contract), `docs/METHODOLOGY.md` (the math), `docs/DATA_PROVIDERS.md`,
 `docs/LIMITATIONS.md`, `docs/HOSTING.md`, `docs/REALTIME_SETUP.md`, `docs/TROUBLESHOOTING.md`,
-`docs/STATUS.md`, `docs/style.md` (writing style), `docs/decisions/` (decisions), `JOURNAL.md` (results journal),
-`VISION.md`. Private notes and prompts: `notes/` (gitignored, never committed).
+`docs/STATUS.md`, `docs/style.md` (writing style), `docs/decisions/` (decisions), `docs/JOURNAL.md` (results journal),
+`docs/VISION.md`, `CHANGELOG.md` (releases). Private notes and prompts: `notes/` (gitignored, never committed).

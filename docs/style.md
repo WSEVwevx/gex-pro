@@ -1,7 +1,7 @@
 # Style guide (the website): Meridian
 
 Chosen 2026-11-21 in Phase 1 of the 2040 redesign (`docs/prompts/redesign-2040.md`; directions:
-https://claude.ai/artifact/SzFNBPfhFKhy2tRskiMF6e; why: `JOURNAL.md`). This replaces "Quiet pro" (2026-11-19).
+https://claude.ai/artifact/SzFNBPfhFKhy2tRskiMF6e; why: `docs/JOURNAL.md`). This replaces "Quiet pro" (2026-11-19).
 
 ## The manifesto
 Price is a bead on a vertical meridian, and the gamma field is the dial behind it. Walls are where the tone is

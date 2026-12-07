@@ -112,10 +112,10 @@ These are prompts for your imagination, not a checklist. Propose better ones.
   - "No edge found" stays a valid result.
 - **Safety:** no investment advice, no orders; simulated trades are labelled hypothetical.
 - **Nothing lost silently.** Phase 0 lists every number and control the site shows today. Each one is either kept,
-  or its removal is listed in `JOURNAL.md` with the reason, and named in the final report.
+  or its removal is listed in `docs/JOURNAL.md` with the reason, and named in the final report.
 - **Files you may change:**
   - `dashboard/` (including `sw.js` if its cache name must change);
-  - `tests/`, `docs/`, `JOURNAL.md`.
+  - `tests/`, `docs/`, `docs/JOURNAL.md`.
 - **The one engine exception.** The session-calendar export for idea 3 may add a small, tested piece to the Python
   build that writes the day's session times from `marketcal.py` into the data. It needs my yes in Phase 1 and goes
   in its own PR, following `CLAUDE.md` ("show the source, a raw response sample, the exact math, a wireframe").
@@ -157,7 +157,7 @@ These are prompts for your imagination, not a checklist. Propose better ones.
 ## Process
 
 **Decision authority.** I decide two things in Phase 1: the direction, and yes or no to the session-calendar
-export. You decide everything else and record why in `JOURNAL.md`.
+export. You decide everything else and record why in `docs/JOURNAL.md`.
 
 0. **Study (no code).**
    - Screenshot every page today, NQ and ES, at both widths, in both themes.
@@ -316,6 +316,6 @@ Never report a check that did not run.
   (for example Cboe's HTTP 403). Each such failure is named in the report.
 - **Shipped:**
   - deployed and confirmed ("building <sha>");
-  - `JOURNAL.md` records what was tried, kept and cut, and why, including every removed number or control.
+  - `docs/JOURNAL.md` records what was tried, kept and cut, and why, including every removed number or control.
 - **Gallery:** a before/after gallery artifact for every page, at both widths and in both themes.
 - **The report:** a final report that lists what is not done or not verified, including real-phone testing.
