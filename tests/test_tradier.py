@@ -138,6 +138,22 @@ class Snapshot(unittest.TestCase):
         live = provider(Fake()).fetch_snapshot("NDX")                          # in the session: solved now, as before
         self.assertIsNone([c for c in live.contracts if c.root == "NDXP" and c.option_type == OptionType.CALL][0].greeks_time)
 
+    def test_a_quote_restamped_overnight_counts_only_where_the_root_trades_then(self):
+        # Mon 7 Dec 2026 08:00 UTC: Tradier restamped Friday's NDXP quotes (unchanged) to 03:00 ET; solved there, the
+        # NQ daily IV read 51.3% instead of 21.8%. NDX/NDXP/QQQ/SPY trade until the close + 15 min; SPX/SPXW also in GTH.
+        fri_close = datetime(2026, 12, 4, 21, 0, tzinfo=timezone.utc)
+        mon_3am = datetime(2026, 12, 7, 8, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
+        q = tradier.quote_clock
+        for root in ("NDX", "NDXP", "QQQ", "SPY"):
+            self.assertEqual(q(root, mon_3am, fri_close, now), fri_close + timedelta(minutes=15), root)
+            self.assertEqual(q(root, fri_close + timedelta(minutes=10), fri_close, now), fri_close + timedelta(minutes=10))
+            self.assertEqual(q(root, None, fri_close, now), fri_close)
+        for root in ("SPX", "SPXW"):
+            self.assertEqual(q(root, mon_3am, fri_close, now), mon_3am, root)
+            self.assertEqual(q(root, now + timedelta(hours=1), fri_close, now), now)          # never after now
+        self.assertEqual(q("NDXP", fri_close - timedelta(hours=3), fri_close, now), fri_close)  # at least the close
+
     def test_an_index_price_stamped_after_its_close_counts_from_the_close(self):
         lim = SimpleNamespace(wait=lambda: None)
         class Late(Fake):          # QQQ's quote stamped late Sunday, as SPX's was on 6 Dec; NDX is a fixed SPX stand-in here
