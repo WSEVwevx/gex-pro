@@ -88,11 +88,19 @@ option without a Cboe IV gets one solved from its own bid/ask before conversion 
 The converted contract carries exactly the ETF option's dollar gamma. Vanna and charm are degree 0, and
 their exposures use OI·multiplier·S, which is also unchanged.
 
+With the forward path on (`EngineConfig.forward_math`, `gexsys/parity.py`) the reference price is the same-day
+parity forward F0, not the quoted index price the ratio was taken against. The converted ETF options are moved onto
+F0 (`rebase_etf`): r becomes r·F0/S_quoted, so K and OI scale by F0/S_quoted and its inverse and each ETF option keeps
+its own moneyness K/S and, by the identity above, its dollar gamma. Without this, a quoted index off the forward
+shifts every ETF strike against every index strike: on 7 Dec 2026 Tradier's derived NDX read 0.16% (about 43 points)
+above both F0 and Yahoo's ^NDX on all 17 passes checked, which put every QQQ strike about 40 NDX points high.
+
 ### 4b. Inputs and missing IV
 
 * Rate and dividend yield: `GEX_RISK_FREE_RATE` (default 4%) and `GEX_DIV_YIELD_<SOURCE>` (defaults
   SPX 1.3%, NDX 0.7%, SPY 1.3%, QQQ 0.6%) are used whenever gamma is recomputed.
-* IV order: the vendor's IV; else solved from the bid/ask mid (at the quote's own time); else a
+* IV order: the vendor's IV (Tradier: ORATS' mid_iv, else smv_vol; any vendor IV is used only when
+  0 < IV ≤ 500%, since chains carry 1000% placeholders); else solved from the bid/ask mid (at the quote's own time); else a
   borrowed IV (counted in the warnings). The borrowed IV, fixed 7 Dec 2026 so that it never depends
   on the order of the feed:
   - the smile: every basket contract's own IV (the two steps above), grouped by (root, expiration);

@@ -119,5 +119,63 @@ class ForwardEngine(unittest.TestCase):
         self.assertTrue(all(r.carry is None for r in off.rows))
 
 
+
+
+class EtfOnTheReference(unittest.TestCase):
+    """Converted ETF options follow the reference (verifier, 7 Dec 2026: the QQQ ratio was taken against Tradier's
+    derived NDX, 0.16% above the parity forward, which put every QQQ strike ~40 NDX points high). Tolerances fixed
+    before running: 1e-9 relative."""
+
+    def test_rebase_keeps_moneyness_and_dollar_gamma_and_regroups(self):
+        from gexsys.providers.common import rebase_etf
+        e = marketcal.option_expiry_time(date(2026, 12, 9), "QQQ")
+        idx = [OptionContract(f"N{k}", "NDXP", "NDX", OptionType.CALL, k, e, 100.0, open_interest=1)
+               for k in (20900.0, 20950.0, 21000.0, 21050.0)]
+        etf = OptionContract("QQQx@NDX", "QQQ", "NDX", OptionType.CALL, 21040.0, e, 100.0, open_interest=50.0,
+                             volume=10.0, iv=0.2, div_yield=0.006, group_strike=21050.0)
+        out = rebase_etf(idx + [etf], 0.998)
+        self.assertEqual(out[:4], idx)                                           # index contracts untouched
+        q = out[4]
+        self.assertLess(abs(q.strike / (21040.0 * 0.998) - 1), 1e-12)
+        self.assertLess(abs(q.open_interest * 0.998 / 50.0 - 1), 1e-12)
+        self.assertLess(abs(q.volume * 0.998 / 10.0 - 1), 1e-12)
+        self.assertEqual(q.group_strike, 21000.0)                                # 20997.9 now groups at 21000
+        self.assertIs(rebase_etf(idx + [etf], 1.0)[4], etf)
+
+    def test_the_etf_row_is_the_same_dollar_gamma_on_the_reference(self):
+        snap = chain(etf=True)
+        fwd = engine.compute(snap, CFG, ASOF)
+        old = engine.compute(snap, engine.EngineConfig(max_dte=60), ASOF)
+        a = next(r for r in fwd.rows if r.contract.root == "QQQ")
+        b = next(r for r in old.rows if r.contract.root == "QQQ")
+        self.assertLess(abs(fwd.forward["etf_rebase"] - fwd.spot / (S + 40.0)), 1e-15)
+        self.assertLess(abs(a.contract.strike / fwd.spot - b.contract.strike / old.spot), 1e-12)   # same moneyness
+        self.assertLess(abs(a.exposure / b.exposure - 1), 1e-9)                                     # same $ gamma
+
+
+    def test_one_expiry_still_fits_on_the_whole_chain(self):
+        # the first-expiry tags (extras.nearest_expiry_levels) run the engine on one expiry: its discount and the
+        # reference must still come from the whole chain, not fall back to the quoted price
+        full = engine.compute(chain(etf=True), CFG, ASOF)
+        one = engine.compute(chain(etf=True), engine.EngineConfig(**{**CFG.__dict__, "expirations": ["2026-12-09"]}), ASOF)
+        self.assertEqual(one.spot, full.spot)
+        self.assertIn("parity forward", one.forward["reference_source"])
+        self.assertEqual(one.forward["old_path"], 1)                              # the QQQ contract only
+        self.assertEqual(one.forward["etf_rebase"], full.forward["etf_rebase"])
+
+    def test_extras_share_the_reference_and_rebase_once(self):
+        import dataclasses
+        from gexsys import extras
+        e = marketcal.option_expiry_time(date(2026, 12, 7), "QQQ")            # the ETF option in the first expiry
+        snap = chain(etf=True)
+        snap = dataclasses.replace(snap, contracts=[dataclasses.replace(c, expiration=e) if c.root == "QQQ" else c
+                                                    for c in snap.contracts])
+        res = engine.compute(snap, CFG, ASOF)
+        ex = extras.compute_extras(snap, CFG, res)
+        self.assertEqual(ex["expected_move"]["anchor"], res.spot)               # no previous close: the reference
+        # the first-expiry ETF tag sits at S x factor: moved once, not twice
+        self.assertEqual([x["price"] for x in ex["nearest"]["ranked_etf"]["call"]], [round(S * res.forward["etf_rebase"], 2)])
+
+
 if __name__ == "__main__":
     unittest.main()

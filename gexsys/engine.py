@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import bisect
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Optional
 
 from .models import ChainSnapshot, OptionContract, OptionType, Quality, SourceKind
 from . import marketcal, parity, pricing
+from .providers.common import rebase_etf
 
 try:                      # optional: the runtime is the standard library; numpy only makes the profile faster
     import numpy as _np
@@ -259,8 +260,15 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
 
     fits, fwd_info = {}, None
     if cfg.forward_math and not _is_futures(snap):
-        s, fits, fwd_info = forward_terms(snap, basket_set, s, asof)
+        quoted = s
+        # fitted over the whole configured chain even when cfg.expirations picks one expiry (the first-expiry tags,
+        # gexsys/extras.py): a short expiry's discount comes from the long ones, and the reference from today's
+        fit_set = basket_set if not cfg.expirations else set(select_basket(snap, replace(cfg, expirations=None), asof))
+        s, fits, fwd_info = forward_terms(snap, fit_set | basket_set, s, asof)
         warnings += fwd_info.pop("warnings")
+        # converted ETF options onto the reference's basis (their ratio was taken against the quoted index price)
+        snap = replace(snap, contracts=rebase_etf(snap.contracts, s / quoted))
+        fwd_info["etf_rebase"] = s / quoted
     rows: list[ContractExposure] = []
     scale = unit_scale(cfg.unit, s)
     # the fallback when a contract has neither an IV nor a solvable mid (typically deep in the money, where the mid

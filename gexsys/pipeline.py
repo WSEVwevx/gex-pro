@@ -92,6 +92,10 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         since_close = (snap.fetched_at - last_close(snap.fetched_at)).total_seconds()
         ecfg = dataclasses.replace(cfg.engine, max_spot_age_s=since_close + cfg.engine.max_spot_age_s)
         snap.warnings.append("cash market closed - reference is the last close; levels from last session's data")
+    if ecfg.forward_math and snap.source != "tradier":
+        # the parity forward needs live two-sided quotes: only the Tradier chain has them (OCC has none; LSE's are
+        # trades), so every other chain keeps the quoted price and the old rate/dividend path (docs/METHODOLOGY.md 4a)
+        ecfg = dataclasses.replace(ecfg, forward_math=False)
     res = eng.compute(snap, ecfg, asof=snap.fetched_at)
     summary = summarize(res, cfg.levels)
     summary["extras"] = compute_extras(snap, ecfg, res)
@@ -129,7 +133,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
             mapped = map_summary(summary, ctx)
             mapped["mapping"]["futures_ref_mode"] = fmode
             # futures-space equivalent of the options reference price (for distances on the website)
-            mapped["futures_equiv_of_ref"] = ctx.map_price(snap.spot)
+            mapped["futures_equiv_of_ref"] = ctx.map_price(res.spot or snap.spot)   # the engine's reference (forward path: F0)
     except MappingError as e:
         map_note = f"mapping refused: {e}"
         summary["warnings"].append(map_note)
