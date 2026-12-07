@@ -176,15 +176,41 @@ class EtfOnTheReference(unittest.TestCase):
         # the first-expiry ETF tag sits at S x factor: moved once, not twice
         self.assertEqual([x["price"] for x in ex["nearest"]["ranked_etf"]["call"]], [round(S * res.forward["etf_rebase"], 2)])
 
-    def test_outside_the_session_the_bands_stay_on_the_close(self):
-        # expected_moves labels its centre "last close" outside RTH: the forward reference must not replace it
+    def test_off_hours_a_root_that_does_not_trade_keeps_the_close(self):
+        # 7 Dec 2026, 05:00 UTC: NDXP's forward from Friday's last quotes read 26,859.7 against the official close
+        # 26,895.39; the provider's quoted price off hours is that close
+        after = datetime(2026, 12, 8, 2, 0, tzinfo=timezone.utc)                 # Mon 21:00 ET, futures trading
+        res = engine.compute(chain(etf=True), CFG, after)
+        self.assertEqual(res.spot, S + 40.0)
+        self.assertIn("do not trade now", res.forward["reference_source"])
+        self.assertEqual(res.forward["etf_rebase"], 1.0)
+
+    def test_overnight_spxw_uses_its_live_forward_and_the_bands_stay_on_the_close(self):
+        import dataclasses
         from gexsys import extras
-        after = datetime(2026, 12, 7, 22, 30, tzinfo=timezone.utc)                # Mon 17:30 ET
+        after = datetime(2026, 12, 8, 2, 0, tzinfo=timezone.utc)                 # Mon 21:00 ET: Cboe GTH open
         snap = chain(etf=True)
+        snap = dataclasses.replace(snap, contracts=[dataclasses.replace(c, root="SPXW") if c.root == "NDXP" else c
+                                                    for c in snap.contracts])
         res = engine.compute(snap, CFG, after)
         self.assertNotEqual(res.spot, snap.spot)
+        self.assertIn("SPXW", res.forward["reference_source"])
         em = extras.compute_extras(snap, CFG, res)["expected_move"]
         self.assertEqual((em["anchor"], em["anchor_label"]), (snap.spot, "last close"))
+
+    def test_a_quote_is_solved_at_its_own_time(self):
+        # outside cash hours the provider stamps each quote with its time (greeks_time); solved at now instead,
+        # Friday's NDXP quotes squeezed into Monday's hours read a 53% daily IV (7 Dec 2026 replay, 09:00 UTC)
+        import dataclasses
+        from datetime import timedelta
+        later = ASOF + timedelta(hours=3)
+        snap = chain()
+        snap = dataclasses.replace(snap, contracts=[dataclasses.replace(c, greeks_time=ASOF) for c in snap.contracts])
+        res = engine.compute(snap, CFG, later)
+        quoted = [r for r in res.rows if r.iv_source == "quote"]
+        self.assertGreater(len(quoted), 100)
+        for r in quoted:
+            self.assertLess(abs(r.iv - vol(r.contract.strike)), 2e-3, r.contract.symbol)
 
 
 if __name__ == "__main__":

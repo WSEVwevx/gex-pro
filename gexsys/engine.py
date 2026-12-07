@@ -450,7 +450,14 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
     same_day = sorted((f for f in usable.values() if f.expiry.astimezone(marketcal.NY).date() == today), key=lambda f: f.t)
     warnings = []
     nearest = sorted(usable.values(), key=lambda f: f.t)
-    if same_day:
+    state = marketcal.session_state(asof)
+    # live quotes: the cash session, or Cboe's overnight session for its roots (inside the futures' hours; not weekends)
+    live = state == "RTH" or bool(nearest and nearest[0].root in marketcal.GTH_ROOTS and state == "ETH")
+    if not live and nearest:
+        # the cash market is closed and these options do not trade now: their forward is the last session's quotes
+        # (7 Dec 2026, 05:00 UTC: NDXP's read 26,859.7 against the official close 26,895.39), so the close stands
+        ref, ref_src = s, f"quoted price (the market is closed and {nearest[0].root} options do not trade now)"
+    elif same_day:
         ref, ref_src = same_day[0].forward, f"{same_day[0].root} {today.isoformat()} parity forward"
     elif nearest:
         # no expiry today (a weekend, a holiday): the nearest forward carried back, S = F exp(-(r - q) T), with the
@@ -507,7 +514,12 @@ def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usabl
         return None
     iv, src = None, ""
     if parity.quote_check(c.root, c.bid, c.ask) is None:
-        iv, _why = parity.implied_vol(c.mid, fit.forward, c.strike, t, fit.df, c.option_type == OptionType.CALL)
+        # solved at the quote's own time when the provider set one (outside cash hours: the last session's quotes,
+        # gexsys/providers/tradier.py quote_clock), on the same forward and the same rate; gamma is priced now. Solved
+        # at now, Friday's NDXP quotes squeezed into Monday's hours read a 53% daily IV (7 Dec 2026 replay, 09:00 UTC)
+        tq = t if c.greeks_time is None else (c.expiration - c.greeks_time).total_seconds() / YEAR_SECONDS
+        tq = tq if tq > 0 else t
+        iv, _why = parity.implied_vol(c.mid, fit.forward, c.strike, tq, fit.df ** (tq / t), c.option_type == OptionType.CALL)
         iv, src = (iv, "quote") if iv is not None and usable(iv) else (None, "")
     if iv is None:
         vendor = c.vendor_iv if c.vendor_iv is not None else c.iv
