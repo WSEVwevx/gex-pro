@@ -143,7 +143,7 @@ a{color:var(--ink2)}
 /* until app.js has reserved heights and set the Levels order (it removes .booting; the head script does after 1.5 s anyway) */
 .booting .area{visibility:hidden}
 /* the top bar's text arrives after the first paint: room for the usual widest clock and paste date, so nothing beside them moves */
-@media(min-width:1181px){.topbar .clock{min-width:248px}#copyAll{min-width:296px}.pagebar{min-height:50px}}
+@media(min-width:1181px){.topbar .clock{min-width:272px}#copyAll{min-width:296px}.pagebar{min-height:50px}}
 #lhChart{height:230px}   /* the height renderLevelHistoryChart draws (H): an empty svg is 150 px, and the legend under it jumped */         /* a component's own display never shows what the page hid */
 .seg{display:flex;background:var(--panel2);border:0;border-radius:var(--r-2);padding:3px;gap:2px}
 .seg button{background:none;border:0;padding:var(--sp-1) 14px;border-radius:var(--r-2);color:var(--ink3);font:700 var(--fs-sm) var(--mono);letter-spacing:.05em}
