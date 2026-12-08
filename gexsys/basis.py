@@ -112,34 +112,31 @@ FUT_MAX_AGE = timedelta(minutes=20)   # Yahoo's futures bars run about 10 minute
 MAX_MOVE = 0.05                       # a futures-implied price this far from the close is a bad print, not a move
 
 
-def futures_implied(source_key: str, held: float, asof: datetime) -> Optional[dict]:
+def futures_implied(source_key: str, held: float, asof: datetime) -> dict:
     """The index price the futures imply now, while the cash index is closed and the futures trade (ETH):
     the newest futures 1-minute close divided by the measured futures / index basis of the last close (the same
-    ratio the levels are mapped with, so the levels' futures price is the futures' own). None, with the levels
-    held at the close, when the bars are missing or stale, the basis is unavailable, or the move is implausible.
+    ratio the levels are mapped with, so the levels' futures price is the futures' own). Without a usable price the
+    levels stay held at the close and {"why": ...} says why (bars missing or stale, no basis, an implausible move).
     Inputs are bars at or before `asof` only."""
     if source_key not in OBSERVED or not held or marketcal.session_state(asof) != "ETH":
-        return None
+        return {"why": "the futures are not trading" if marketcal.session_state(asof) != "ETH" else "no close to move from"}
     fs = OBSERVED[source_key][0]
     try:
         fut = _yahoo_1m(fs, asof)
     except Exception as e:                       # network, rate limit, format change: hold the close
-        log.warning("futures price unavailable (%s); levels held at the close", e)
-        return None
+        return {"why": f"{fs} bars unavailable ({type(e).__name__}: {e})"}
     ts = [t for t in fut if t <= asof.timestamp() and fut[t] and fut[t] > 0]
     if not ts:
-        return None
+        return {"why": f"no {fs} bar before {marketcal.clock(asof)} ET"}
     when = datetime.fromtimestamp(max(ts), timezone.utc)
     if asof - when > FUT_MAX_AGE or when < marketcal.last_close(asof):
-        return None
+        return {"why": f"the newest {fs} bar is {marketcal.clock(when)} ET, {(asof - when).total_seconds() / 60:.0f} minutes old"}
     ob = observed_basis(source_key, asof)
     if not ob:
-        return None
+        return {"why": "the close's measured futures / index basis is unavailable"}
     price = fut[max(ts)] / ob[0]
     if abs(price / held - 1) > MAX_MOVE:
-        log.warning("futures-implied %s %.2f is %.1f%% from the close %.2f; levels held", source_key, price,
-                    100 * (price / held - 1), held)
-        return None
+        return {"why": f"the futures imply {price:,.2f}, {100 * (price / held - 1):+.1f}% from the close: a bad print"}
     return {"price": price, "time": when, "futures": fut[max(ts)], "basis": ob[0],
             "label": (f"{fs[:2]} futures {fut[max(ts)]:,.2f} ({marketcal.clock(when)} ET) / the close's basis "
                       f"{ob[0]:.6f}: these options are not trading, so their open interest and vols are the close's")}

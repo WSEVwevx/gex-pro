@@ -113,16 +113,17 @@ class FuturesImplied(unittest.TestCase):
         self.assertIn("1:38 AM ET", got["label"])
 
     def test_held_when_it_cannot_be_trusted(self):
-        self.assertIsNone(self.run_with({self.T - 1500: 26701.0}))                    # 35 minutes old
-        self.assertIsNone(self.run_with({self.T: 26701.0}, ob=None))                  # no basis
-        self.assertIsNone(self.run_with({self.T: 28500.0}))                           # 7.6% from the close
-        self.assertIsNone(self.run_with({}))
+        why = lambda r: (self.assertNotIn("price", r), r["why"])[1]
+        self.assertEqual(why(self.run_with({self.T - 1500: 26701.0})), "the newest NQ=F bar is 1:13 AM ET, 35 minutes old")
+        self.assertIn("basis is unavailable", why(self.run_with({self.T: 26701.0}, ob=None)))
+        self.assertIn("+7.6% from the close", why(self.run_with({self.T: 28500.0})))
+        self.assertIn("no NQ=F bar", why(self.run_with({})))
         rth = datetime(2026, 12, 8, 15, 0, tzinfo=timezone.utc)
-        self.assertIsNone(self.run_with({int(rth.timestamp()) - 60: 26701.0}, asof=rth))   # the cash session
+        self.assertEqual(why(self.run_with({int(rth.timestamp()) - 60: 26701.0}, asof=rth)), "the futures are not trading")
         sat = datetime(2026, 12, 12, 15, 0, tzinfo=timezone.utc)
-        self.assertIsNone(self.run_with({int(sat.timestamp()) - 60: 26701.0}, asof=sat))   # futures closed
+        self.assertEqual(why(self.run_with({int(sat.timestamp()) - 60: 26701.0}, asof=sat)), "the futures are not trading")
         with mock.patch.object(basis, "_yahoo_1m", side_effect=OSError("offline")):
-            self.assertIsNone(basis.futures_implied("NDX", 26454.18, self.ASOF))
+            self.assertIn("unavailable (OSError: offline)", why(basis.futures_implied("NDX", 26454.18, self.ASOF)))
 
     def test_only_inputs_before_asof(self):
         self.assertEqual(marketcal.session_state(self.ASOF), "ETH")
