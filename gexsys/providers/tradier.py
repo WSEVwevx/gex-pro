@@ -276,6 +276,12 @@ class TradierProvider:
                 if not near:
                     self._far[(sym, d)] = (now, rows)
                     tier["far_fetched"] += 1
+            # a chain that arrived at or after the expiry its pass still prices has no live quote: the 3:59:57 PM ET
+            # pass of 7 Dec 2026 fetched QQQ's 0DTE chain at 4:00:19 PM and priced it (docs/METHODOLOGY.md 4a).
+            # Contracts already expired at the pass's own time are left to the engine, as before.
+            kept = [r for r in rows if not now < r[0].expiration <= r[2]]
+            tier["late"] = tier.get("late", 0) + len(rows) - len(kept)
+            rows = kept
             k = "near" if near else "far"
             tier[k + "_n"] += 1
             tier[k + "_at"] = at if tier[k + "_at"] is None else min(tier[k + "_at"], at)
@@ -393,6 +399,7 @@ class TradierProvider:
         checks = self._checks(source_key, spot, spot_q.get("time"), contracts, now)
         warnings += datachecks.warnings(checks)
         listed = {c.strike for c in contracts}
+        late = {source_key: tier.get("late", 0)}           # contracts whose chain came after their expiry
         try:
             eq = q.get(etf) or {}
             if not eq.get("price"):
@@ -402,11 +409,15 @@ class TradierProvider:
             if not lo <= r <= hi:
                 raise ProviderUnavailable(f"price ratio {r:.2f} outside {lo:g}-{hi:g}")
             ec = [replace(r[0], quote_quality=qual) for r in self._chain(etf, 100, now, max_dte, include_0dte)]
+            late[etf] = (self.tiers.get(etf) or {}).get("late", 0)
             contracts += merge_etf(contracts, ec, r, source_key, src.multiplier, etf_spot=eq["price"],
                                    asof=eq.get("time") or now, etf_q=dividend_yield(etf), index_strikes=listed)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")
         except ProviderError as e:
             warnings.append(f"tradier: {etf} options not used ({e}); levels from {source_key} only")
+        for sym, n in late.items():
+            if n:
+                warnings.append(f"{n} {sym} contract{'s' if n != 1 else ''} left out: the chain arrived after the expiry")
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
                              spot_time=spot_t, spot_quality=qual, contracts=contracts, source=SOURCE,
                              fetched_at=now, warnings=warnings, prev_close=spot_q.get("prev"),

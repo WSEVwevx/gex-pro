@@ -458,6 +458,32 @@ class Tiers(unittest.TestCase):
             self.assertAlmostEqual(w.next_run - t0, 3600, delta=5)
 
 
+class LateFake(Fake):
+    """The 3:59:57 PM ET pass of 7 Dec 2026: QQQ's 0DTE chain answered at 4:00:19 PM ET, after its 4:00 PM expiry."""
+    def __call__(self, req, timeout=None):
+        body = super().__call__(req, timeout).read()
+        late = "/chains" in req.full_url and "symbol=QQQ" in req.full_url
+        return Resp(body, "Mon, 07 Dec 2026 21:00:19 GMT" if late else "Mon, 07 Dec 2026 20:59:58 GMT")
+
+
+class ExpiredChain(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, CLEAN, clear=True)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_a_chain_that_arrives_after_its_expiry_is_never_priced(self):
+        at = datetime(2026, 12, 7, 20, 59, 57, tzinfo=timezone.utc)
+        p = tradier.TradierProvider(token="test-token-not-real", opener=LateFake(), clock=at.timestamp,
+                                    limiter=SimpleNamespace(wait=lambda: None))
+        s = p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(sorted(c.root for c in s.contracts), ["NDXP", "NDXP"])   # NDX's chain came at 3:59:58 PM
+        self.assertIn("1 QQQ contract left out: the chain arrived after the expiry", s.warnings)
+        self.assertFalse(any("NDX contracts left out" in w for w in s.warnings))
+
+
 class OneRateBudget(unittest.TestCase):
     def test_every_provider_shares_one_limiter_under_the_keys_limit(self):
         a, b = tradier.TradierProvider(token="x"), tradier.TradierProvider(token="y")
