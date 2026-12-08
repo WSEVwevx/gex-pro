@@ -89,6 +89,21 @@ class ForwardPass(unittest.TestCase):
     """recount_forward on a same-day chain priced with a known forward F and discount: the reference is F (not the
     quoted index price), every IV is the one it was priced at, and the SPY option sits at strike x F / SPY."""
 
+    def test_a_chain_answered_after_its_expiry_is_left_out(self):
+        asof = datetime(2026, 12, 7, 20, 59, 57, tzinfo=UTC)        # 3:59:57 PM ET, the 0DTE expires at 4:00 PM
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp)
+            save(f, "a.gz", asof, "/v1/markets/quotes", {"symbols": "SPX,SPY"},
+                 {"quotes": {"quote": [{"symbol": "SPX", "last": 7200.0}, {"symbol": "SPY", "last": 720.0}]}})
+            leg = {"root_symbol": "SPXW", "option_type": "call", "strike": 7200.0, "expiration_date": "2026-12-07",
+                   "open_interest": 1000, "contract_size": 100, "bid": None, "ask": None, "greeks": {"mid_iv": 0.2}}
+            save(f, "b.gz", asof, "/v1/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-07"},
+                 {"options": {"option": [leg]}})
+            self.assertNotEqual(V.recount(f, "ES", asof)["net"], 0.0)      # answered 3:59:57 PM: priced
+            save(f, "b.gz", datetime(2026, 12, 7, 21, 0, 19, tzinfo=UTC), "/v1/markets/options/chains",
+                 {"symbol": "SPX", "expiration": "2026-12-07"}, {"options": {"option": [leg]}})
+            self.assertEqual(V.recount(f, "ES", asof)["net"], 0.0)         # answered 4:00:19 PM: left out
+
     def test_a_tiny_forward_pass(self):
         from gexsys import marketcal
         asof = datetime(2026, 12, 7, 16, 0, 0, tzinfo=UTC)          # Monday 11:00 ET

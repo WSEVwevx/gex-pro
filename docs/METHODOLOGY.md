@@ -199,7 +199,9 @@ Different underlyings are never summed. One configuration means one options sour
 
 ## 6. Expiration basket
 
-Expirations with T ≤ 0 are always excluded. By default the basket is every expiration with
+Expirations with T ≤ 0 are always excluded. On the Tradier chain, a chain whose response came at or after an
+expiry that the pass still prices (T > 0 at the pass's own time) is left out too, with a warning: it holds no live
+quote (the 3:59:57 PM ET pass of 7 Dec 2026 priced QQQ's 0DTE chain answered at 4:00:19 PM). By default the basket is every expiration with
 DTE ≤ `max_dte` (45), including 0DTE. `include_0dte=false` removes the same-day expiry. An explicit
 `expirations: ["YYYY-MM-DD", …]` list overrides both.
 

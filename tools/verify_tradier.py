@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import email.utils
 import json
 import math
 import os
@@ -133,6 +134,15 @@ def pass_files(folder: Path, asof: datetime):
     return q0[3], {**earlier, **chains}
 
 
+def answered(folder: Path, name: str) -> datetime:
+    """When the server answered a saved response: its Date header, else the time this PC saved it."""
+    h, _ = tradier_raw.read(folder / name)
+    try:
+        return email.utils.parsedate_to_datetime(h["date"])
+    except (KeyError, TypeError, ValueError):
+        return datetime.fromisoformat(h["fetched_at"])
+
+
 def body(folder: Path, name: str) -> bytes:
     h, b = tradier_raw.read(folder / name)
     return b if b is not None else tradier_raw.read(folder / h["same_as"])[1]
@@ -151,13 +161,15 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
     for (sym, exp_s), name in sorted(chains.items()):
         if sym not in (index, etf) or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
             continue
+        # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 4a)
+        late = answered(folder, name)
         opts = (json.loads(body(folder, name)).get("options") or {}).get("option") or []
         for o in [opts] if isinstance(opts, dict) else opts:
             root = (o.get("root_symbol") or sym).upper()
             if sym == index and root not in roots:
                 continue
             exp = marketcal.option_expiry_time(date.fromisoformat(o["expiration_date"]), root)
-            if exp <= now:
+            if exp <= now or exp <= late:
                 continue
             t = max((exp - now).total_seconds() / YEAR, 60.0 / YEAR)
             call, k = o["option_type"] == "call", float(o["strike"])
@@ -331,6 +343,8 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
     for (sym, exp_s), name in sorted(chains.items()):
         if sym not in (index, etf) or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
             continue
+        # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 4a)
+        late = answered(folder, name)
         opts = (json.loads(body(folder, name)).get("options") or {}).get("option") or []
         for o in [opts] if isinstance(opts, dict) else opts:
             root = (o.get("root_symbol") or sym).upper()
@@ -338,7 +352,7 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
                 continue
             ed = date.fromisoformat(o["expiration_date"])
             exp = marketcal.option_expiry_time(ed, root)
-            if exp <= asof:
+            if exp <= asof or exp <= late:
                 continue
             g = o.get("greeks") or {}
             ven = _num(g.get("mid_iv")) or _num(g.get("smv_vol"))
@@ -449,7 +463,8 @@ def latest_session_snapshot(folder: Path):
             s = json.loads((folder / day / name).read_text(encoding="utf-8"))
             t = datetime.fromisoformat(s["asof"])
             # a cloud capture's raw responses are in the private repo, not this PC's tradier_raw (gexpro/cloud_capture.py)
-            if s.get("provider") == "TRADIER" and s.get("status") != "UNAVAILABLE" and marketcal.session_state(t) == "RTH"                     and s.get("capture") != "cloud":
+            if s.get("provider") == "TRADIER" and s.get("status") != "UNAVAILABLE" and marketcal.session_state(t) == "RTH" \
+                    and s.get("capture") != "cloud":
                 return s
     return None
 
