@@ -232,7 +232,7 @@ The current sign of net GEX is never used as a zero-gamma level.
 | Max +GEX / Max −GEX | strike with the largest positive / most negative net | net exposure |
 | Concentrations | strikes with \|net\| ≥ `min_share` of Σ\|net\|, top `top_n` | share |
 | Near-price clusters | runs of adjacent significant strikes within ±`cluster_window_pct` | exposure-weighted centre |
-| Expected move | S · IV_ATM · √T to the nearest expiry, plus the ATM straddle mid when quoted | points |
+| Expected move | S · IV_ATM · √T to the nearest expiry, plus the ATM straddle mid when quoted. ATM: the strike of the nearest expiry closest to S that has both a call and a put with an IV (its own or borrowed, section 4b), over every root in the basket (ETF strikes in index terms, so a QQQ strike × the ratio can win over an NDXP strike); IV_ATM: the mean of every IV at that strike (`gexsys/engine.py` `expected_move`) | points |
 | Gamma-weighted distance | Σ\|net_k\|·\|K−S\| / Σ\|net_k\| | points |
 | Near-spot concentration | gross within ±1% of S / total gross | share |
 

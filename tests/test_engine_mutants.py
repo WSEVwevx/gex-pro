@@ -80,6 +80,16 @@ class Formulas(unittest.TestCase):
         self.assertEqual(em["atm_strike"], 100.0)
         self.assertAlmostEqual(em["one_sigma_points"], 100 * 0.20 * math.sqrt(em["t_years"]), places=12)
 
+    def test_the_atm_strike_needs_both_a_call_and_a_put_and_averages_their_ivs(self):
+        # docs/METHODOLOGY.md section 8, Expected move: 100 has no put, so 105 is the ATM strike
+        exp = ASOF + timedelta(days=2)
+        cs = [contract(100, "C", iv=0.50, exp=exp),
+              contract(105, "C", iv=0.20, exp=exp), contract(105, "P", iv=0.30, exp=exp)]
+        em = run(cs).expected_move
+        self.assertEqual(em["atm_strike"], 105.0)
+        self.assertAlmostEqual(em["atm_iv"], 0.25, places=12)
+        self.assertAlmostEqual(em["one_sigma_points"], 100 * 0.25 * math.sqrt(em["t_years"]), places=12)
+
 
 if __name__ == "__main__":
     unittest.main()
