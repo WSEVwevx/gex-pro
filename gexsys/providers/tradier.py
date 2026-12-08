@@ -61,6 +61,16 @@ SOURCE, LABEL = "tradier", "TRADIER"
 _SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
 
 
+def _fault(body: str) -> Optional[str]:
+    """Tradier's faultstring from an error body, or None."""
+    try:
+        f = (json.loads(body) or {}).get("fault") or {}
+    except (ValueError, AttributeError):
+        return None
+    s = f.get("faultstring") if isinstance(f, dict) else None
+    return s[:120] if isinstance(s, str) and s else None
+
+
 def read_key() -> Optional[str]:
     """$TRADIER_KEY, else the first line of %USERPROFILE%/.tradier_key, else None. Never logged."""
     k = os.environ.get("TRADIER_KEY", "").strip()
@@ -175,7 +185,10 @@ class TradierProvider:
             except Exception:
                 pass
             if e.code in (401, 403):
-                raise AuthError(f"HTTP {e.code}: Tradier refused the key") from e
+                # Tradier's own reason, e.g. "Access Token not approved" (8 Dec 2026: a valid key whose market-data
+                # approval was withdrawn; only the owner can fix that, in the Tradier account)
+                fault = _fault(body)
+                raise AuthError(f"HTTP {e.code}: Tradier refused the key" + (f" ({fault})" if fault else "")) from e
             if e.code == 429 or (e.code == 400 and "quota" in body.lower()):
                 raise RateLimitError("Tradier rate limit (Quota Violation)") from e
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e

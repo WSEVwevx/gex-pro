@@ -200,6 +200,16 @@ class Safety(unittest.TestCase):
         self.assertFalse(any("test-token-not-real" in u for u in f.urls))
         self.assertEqual(f.headers[0].get("Authorization"), "Bearer test-token-not-real")
 
+    def test_a_refusal_names_tradiers_reason(self):
+        # 8 Dec 2026: a valid key whose market-data approval was withdrawn; the bare "401" hid that
+        body = '{"fault":{"faultstring":"Access Token not approved","detail":{"errorcode":"keymanagement.service.access_token_not_approved"}}}'
+        with self.assertRaises(AuthError) as e:
+            provider(Fake(fail=(401, body))).fetch_snapshot("NDX", 45, True)
+        self.assertEqual(str(e.exception), "HTTP 401: Tradier refused the key (Access Token not approved)")
+        with self.assertRaises(AuthError) as e:
+            provider(Fake(fail=(401, "Invalid Access Token"))).fetch_snapshot("NDX", 45, True)   # not JSON
+        self.assertEqual(str(e.exception), "HTTP 401: Tradier refused the key")
+
     def test_quota_violation_is_a_rate_limit(self):
         with self.assertRaises(RateLimitError):
             provider(Fake(fail=(400, "Quota Violation"))).fetch_snapshot("NDX", 45, True)
