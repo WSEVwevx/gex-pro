@@ -234,7 +234,12 @@ def select_basket(snap: ChainSnapshot, cfg: EngineConfig, asof: datetime) -> lis
     return exps
 
 
-def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optional[datetime] = None) -> GexResult:
+def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optional[datetime] = None,
+            move_to: Optional[dict] = None) -> GexResult:
+    """move_to: {"price", "time", "label"}, an index price implied by the futures (gexsys/basis.py futures_implied).
+    Used only on the forward path while these options do not trade: each IV stays solved at the close's prices (the
+    quotes are the close's), and gamma, the exposure scale, the walls and zero gamma are priced at this price
+    (sticky strike, as gamma_profile). Without it the levels repeat the close all night (owner, 8 Dec 2026)."""
     cfg = cfg or EngineConfig()
     cfg.validate()
     asof = asof or snap.fetched_at
@@ -269,8 +274,13 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         # converted ETF options onto the reference's basis (their ratio was taken against the quoted index price)
         snap = replace(snap, contracts=rebase_etf(snap.contracts, s / quoted))
         fwd_info["etf_rebase"] = s / quoted
+    at = s                                        # the price gamma is priced at; IVs are solved at s
+    if move_to and fwd_info is not None and fwd_info.get("options_live") is False:
+        at = float(move_to["price"])
+        fwd_info.update(held_reference=s, reference=at, reference_source=move_to["label"],
+                        moved_at=move_to["time"].isoformat())
     rows: list[ContractExposure] = []
-    scale = unit_scale(cfg.unit, s)
+    scale = unit_scale(cfg.unit, at)
     # the fallback when a contract has neither an IV nor a solvable mid (typically deep in the money, where the mid
     # sits below intrinsic value): every basket contract's own IV (the vendor's, else solved from its quote at the
     # quote's time), by (root, expiry), read by borrow_iv (docs/METHODOLOGY.md, "IV order"). Built before any
@@ -299,7 +309,7 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         t = (c.expiration - asof).total_seconds() / YEAR_SECONDS
         fit = fits.get((c.root, c.expiration))
         if fit is not None:
-            row = _on_forward(c, t, fit, s, smile, usable)
+            row = _on_forward(c, t, fit, s, smile, usable, at)
             if row is None:
                 excluded["missing_greeks"] += 1
                 continue
@@ -323,7 +333,7 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
                 iv = borrow_iv(smile, c.root, c.expiration, c.strike)
                 n_borrowed += iv is not None
             if iv is not None and iv > 0:
-                gamma, gq = _contract_gamma_at(c, s, t, iv, snap), Quality.MODEL_CALC
+                gamma, gq = _contract_gamma_at(c, at, t, iv, snap), Quality.MODEL_CALC
             elif cfg.recompute_greeks == "always":
                 gamma = None              # never fall back to the vendor's rounded gamma in this mode
         if gamma is None or not math.isfinite(gamma) or gamma < 0:
@@ -335,6 +345,7 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
 
     if not rows:
         return _unavailable(snap, cfg, asof, pos_note, "no contracts with both open interest and gamma")
+    s = at                                        # everything from here (walls, zero gamma, the result) is at that price
     # Plausibility guard: real chains concentrate gamma near the money.  If most exposure sits far
     # away, the source's OI/IV near the money is missing or broken (e.g. a feed blanked overnight) - refuse.
     gross0 = sum(abs(r.exposure) for r in rows)
@@ -507,7 +518,8 @@ def borrow_iv(smile: dict, root: str, expiration, strike: float) -> Optional[flo
     return v0 + (v1 - v0) * (strike - k0) / (k1 - k0)
 
 
-def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usable) -> Optional[tuple]:
+def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usable,
+                at: Optional[float] = None) -> Optional[tuple]:
     """(gamma, quality, iv, carry, IV source) for a contract of a fitted (root, expiry), or None.
     IV: the mid on (F, DF) when the quote passes V5; else the vendor's (ORATS) IV; else the nearest strike's."""
     if t <= 0:
@@ -531,7 +543,8 @@ def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usabl
     if iv is None:
         return None
     cT = fit.forward / ref
-    g = parity.spot_gamma(fit.forward, c.strike, t, fit.df, iv, cT)
+    # priced at `at` when the futures moved the reference overnight: the forward moves with it (F = cT x at), cT stays
+    g = parity.spot_gamma(fit.forward if at is None or at == ref else cT * at, c.strike, t, fit.df, iv, cT)
     if not math.isfinite(g) or g < 0:
         return None
     return g, Quality.MODEL_CALC, iv, (cT, fit.df), src

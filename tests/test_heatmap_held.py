@@ -56,14 +56,19 @@ class HeldOnTheChart(unittest.TestCase):
 
     def test_a_held_stretch_is_one_run_until_a_live_snapshot(self):
         cols = [{"_bar": 0, "t": 0, "held": True}, {"_bar": 1800, "t": 1800, "held": True}, {"_bar": 6000, "t": 6000}]
-        self.assertEqual(held_runs(self.T, cols), [[0, 19]])
+        self.assertEqual(held_runs(self.T, cols), [[0, 19, False]])
 
     def test_a_held_snapshot_too_old_is_the_gap_not_held(self):
-        self.assertEqual(held_runs(self.T, [{"_bar": 0, "t": 0, "held": True}]), [[0, 18]])
+        self.assertEqual(held_runs(self.T, [{"_bar": 0, "t": 0, "held": True}]), [[0, 18, False]])
+
+    def test_moved_and_held_are_separate_runs(self):
+        cols = [{"_bar": 0, "t": 0, "held": True}, {"_bar": 1800, "t": 1800, "held": True, "moved": True}]
+        self.assertEqual(held_runs(self.T, cols), [[0, 5, False], [6, 24, True]])
 
     def test_the_label_and_the_tooltip(self):
         self.assertIn("hm._held = hmHeld(hm._times, hm._cols);", JS)
         self.assertIn('"held from the close: these options are not trading now"', JS)
+        self.assertIn("options closed: the close's chain at the futures' price", JS)
         self.assertIn("held from the last close: these options are not trading now", JS)
 
 

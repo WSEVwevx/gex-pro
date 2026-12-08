@@ -135,6 +135,8 @@ def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) 
                 col["cloud"] = True
             if held(s):
                 col["held"] = True
+                if (s.get("forward") or {}).get("held_reference") is not None:
+                    col["moved"] = True        # the close's options priced at the futures' price (engine move_to)
             cols.append(col)
     cols.sort(key=lambda c: c["t"])
     if len(cols) > MAX_COLUMNS:                        # keep the shape, drop density

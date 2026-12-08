@@ -2335,15 +2335,15 @@ function hmGaps(times, cols){
   }
   return out;
 }
-// the runs of candles drawn from a snapshot whose options were not trading (NDX after the close): the colour is the
-// last session's, held from the close, so the chart says so instead of looking frozen
+// the runs of candles drawn from a snapshot whose options were not trading (NDX after the close), as [first, last,
+// moved]: moved = the close's chain priced at the futures' price (it moves with them), else held at the close
 function hmHeld(times, cols){
   const out = []; let ci = -1;
   for(let k = 0; k < times.length; k++){
     while(ci + 1 < cols.length && (cols[ci + 1]._bar == null || cols[ci + 1]._bar <= times[k])) ci++;
     if(ci < 0 || !cols[ci].held || times[k] - cols[ci].t > HM_GAP_S) continue;
-    const last = out[out.length - 1];
-    last && last[1] === k - 1 ? last[1] = k : out.push([k, k]);
+    const last = out[out.length - 1], mv = !!cols[ci].moved;
+    last && last[1] === k - 1 && last[2] === mv ? last[1] = k : out.push([k, k, mv]);
   }
   return out;
 }
@@ -2437,10 +2437,11 @@ class HeatPrimitive {
           }
           // the runs held from the close: a label at their start, where the gap label goes
           ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.6)`;
-          for(const [k0, k1] of hm._held){
+          for(const [k0, k1, mv] of hm._held){
             const ga = (x0 + (xn - x0) * k0 / Math.max(1, A.N - 1) - half) * hr, gb = (x0 + (xn - x0) * k1 / Math.max(1, A.N - 1) + half) * hr;
-            const txt = "held from the close: these options are not trading now", short = "held from the close";
-            const fit = [txt, short, "held"].find(s => gb - ga > ctx.measureText(s).width + 16 * hr);
+            const fit = (mv ? ["options closed: the close's chain at the futures' price", "options closed", "closed"]
+                            : ["held from the close: these options are not trading now", "held from the close", "held"])
+              .find(s => gb - ga > ctx.measureText(s).width + 16 * hr);
             if(fit) ctx.fillText(fit, ga + 8 * hr, Hb - 10 * vr);
           }
           ctx.restore();
@@ -2633,7 +2634,9 @@ function hmHover(p){
   const j = Math.round(((price - hm.offset) / hm.factor - col.base) / col.w), v = col.v[j];
   const when = new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"});
   const from = col.src ? ` · ${esc(col.src)}` : "";        // the local heatmap names each column's source
-  const held = col.held ? `<br><span class="c-ink3">held from the last close: these options are not trading now, so the levels move again when they reopen</span>` : "";
+  const held = !col.held ? "" : col.moved
+    ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
+    : `<br><span class="c-ink3">held from the last close: these options are not trading now, so the levels move again when they reopen</span>`;
   tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
     + `<br><span class="c-ink3">ZG ${num(col.zg * hm.factor + hm.offset, 0)} · CW ${num(col.cw * hm.factor + hm.offset, 0)} · PW ${num(col.pw * hm.factor + hm.offset, 0)}</span>`;
   tipAt(tip, Math.min(p.point.x + 16, $("hmChart").clientWidth - 260), Math.max(8, p.point.y - 60));

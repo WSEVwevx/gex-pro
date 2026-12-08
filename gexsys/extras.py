@@ -49,7 +49,8 @@ def _basket_contracts(snap: ChainSnapshot, basket: list[str]) -> list[OptionCont
     return [c for c in snap.contracts if c.expiration.date().isoformat() in b]
 
 
-def nearest_expiry_levels(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResult) -> Optional[dict]:
+def nearest_expiry_levels(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResult,
+                          move_to: Optional[dict] = None) -> Optional[dict]:
     if not res.basket:
         return None
     today = res.asof.astimezone(marketcal.NY).date().isoformat()
@@ -58,13 +59,13 @@ def nearest_expiry_levels(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.G
     # until the live stream), so the next expiry stands in, labelled with its own date; `skipped` names the one left out
     skipped = []
     for exp0 in res.basket[:3]:
-        sub = eng.compute(snap, dataclasses.replace(cfg, expirations=[exp0]), asof=res.asof)
+        sub = eng.compute(snap, dataclasses.replace(cfg, expirations=[exp0]), asof=res.asof, move_to=move_to)
         if sub.status != "UNAVAILABLE" and sub.by_strike:
             break
         skipped.append(exp0)
     else:
         exp0, skipped = res.basket[0], []
-        sub = eng.compute(snap, dataclasses.replace(cfg, expirations=[exp0]), asof=res.asof)
+        sub = eng.compute(snap, dataclasses.replace(cfg, expirations=[exp0]), asof=res.asof, move_to=move_to)
     label = "0DTE" if exp0 == today else f"next {exp0[5:]}"
     s = summarize(sub, LevelConfig(top_n=0))
     # the chart's tags: this expiry's strongest levels close to price (C1-C7, P1-P7, Ab1-Ab3), two ways:
@@ -357,8 +358,13 @@ def compute_extras(snap: ChainSnapshot, cfg: eng.EngineConfig, res: eng.GexResul
     em_snap = snap if quoted is None or marketcal.session_state(res.asof) == "RTH" else dataclasses.replace(snap, spot=quoted)
     # IVs for the bands: the engine's own (vendor IV or solved), so contracts with solved IV count too
     with_iv = [r.contract if r.contract.iv else dataclasses.replace(r.contract, iv=r.iv) for r in res.rows if r.iv]
+    # overnight on the futures' price (engine move_to): the first-expiry tags are computed the same way, from the
+    # close's reference with the same move, never from the moved price as if the options' quotes were there
+    held = (res.forward or {}).get("held_reference")
+    move = {"price": res.spot, "time": datetime.fromisoformat(res.forward["moved_at"]),
+            "label": res.forward["reference_source"]} if held is not None else None
     return {
-        "nearest": nearest_expiry_levels(snap, cfg, res),
+        "nearest": nearest_expiry_levels(dataclasses.replace(snap, spot=held) if move else snap, cfg, res, move),
         **volume_and_oi_walls(snap, res.basket),
         "max_pain": max_pain_by_expiry(snap, res.basket),
         "expected_move": expected_moves(em_snap, res.basket, res.asof, with_iv or basket_cs),

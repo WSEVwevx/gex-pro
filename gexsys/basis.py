@@ -108,6 +108,43 @@ def _move_together(fut: dict, idx: dict, end: float, n: int = 120) -> bool:
     return len(moves) >= 20 and sum((a > 0) == (b > 0) for a, b in moves) / len(moves) >= 0.75
 
 
+FUT_MAX_AGE = timedelta(minutes=20)   # Yahoo's futures bars run about 10 minutes behind; older than this is stale
+MAX_MOVE = 0.05                       # a futures-implied price this far from the close is a bad print, not a move
+
+
+def futures_implied(source_key: str, held: float, asof: datetime) -> Optional[dict]:
+    """The index price the futures imply now, while the cash index is closed and the futures trade (ETH):
+    the newest futures 1-minute close divided by the measured futures / index basis of the last close (the same
+    ratio the levels are mapped with, so the levels' futures price is the futures' own). None, with the levels
+    held at the close, when the bars are missing or stale, the basis is unavailable, or the move is implausible.
+    Inputs are bars at or before `asof` only."""
+    if source_key not in OBSERVED or not held or marketcal.session_state(asof) != "ETH":
+        return None
+    fs = OBSERVED[source_key][0]
+    try:
+        fut = _yahoo_1m(fs, asof)
+    except Exception as e:                       # network, rate limit, format change: hold the close
+        log.warning("futures price unavailable (%s); levels held at the close", e)
+        return None
+    ts = [t for t in fut if t <= asof.timestamp() and fut[t] and fut[t] > 0]
+    if not ts:
+        return None
+    when = datetime.fromtimestamp(max(ts), timezone.utc)
+    if asof - when > FUT_MAX_AGE or when < marketcal.last_close(asof):
+        return None
+    ob = observed_basis(source_key, asof)
+    if not ob:
+        return None
+    price = fut[max(ts)] / ob[0]
+    if abs(price / held - 1) > MAX_MOVE:
+        log.warning("futures-implied %s %.2f is %.1f%% from the close %.2f; levels held", source_key, price,
+                    100 * (price / held - 1), held)
+        return None
+    return {"price": price, "time": when, "futures": fut[max(ts)], "basis": ob[0],
+            "label": (f"{fs[:2]} futures {fut[max(ts)]:,.2f} ({marketcal.clock(when)} ET) / the close's basis "
+                      f"{ob[0]:.6f}: these options are not trading, so their open interest and vols are the close's")}
+
+
 def observed_basis(source_key: str, asof: datetime) -> Optional[tuple[float, datetime, str]]:
     """(ratio, time, label) from free 1-minute bars, or None when they are missing, stale or implausible."""
     if source_key not in OBSERVED:
