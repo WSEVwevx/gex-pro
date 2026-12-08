@@ -471,7 +471,7 @@ def forward_terms(snap: ChainSnapshot, basket: set, s: float, asof: datetime) ->
     failed = [f"{k[0]} {k[1].date().isoformat()}: {f.why}" for k, f in fits.items() if k not in usable]
     if failed:
         warnings.append(f"{len(failed)} expiries without a parity fit use the old rate/dividend path: " + "; ".join(failed[:3]))
-    info = {"reference": ref, "reference_source": ref_src, "quoted_price": s, "v5": v5, "old_path": 0, "iv_source": {},
+    info = {"reference": ref, "reference_source": ref_src, "options_live": live, "quoted_price": s, "v5": v5, "old_path": 0, "iv_source": {},
             "fits": [{"root": k[0], "expiry": k[1].isoformat(), "t_days": round(f.t * 365, 4), "forward": f.forward,
                       "df": f.df, "rate": f.rate, "method": f.method, "n": f.n, "resid_rms": f.resid_rms,
                       "ok": k in usable, "why": f.why, "fallback": f.fallback}

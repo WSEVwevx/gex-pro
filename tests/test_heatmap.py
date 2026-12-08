@@ -15,7 +15,7 @@ class TestHeatmap(unittest.TestCase):
     def test_parse_candles_skips_empty_bars(self):
         raw = json.dumps({"chart": {"result": [{"timestamp": [100, 160, 220], "indicators": {"quote": [
             {"open": [1, None, 3], "high": [2, None, 4], "low": [0.5, None, 2.5], "close": [1.5, None, 3.5]}]}}]}}).encode()
-        self.assertEqual(heatmap.parse_candles(raw), [[100, 1, 2, 0.5, 1.5], [220, 3, 4, 2.5, 3.5]])
+        self.assertEqual(heatmap.parse_candles(raw), [[100, 1, 2, 0.5, 1.5, 0], [220, 3, 4, 2.5, 3.5, 0]])
 
     def test_bad_open_fixed(self):
         # the real 2026-10-30 15:00 ET NQ 5m bar: Yahoo's open (= high) was a stale 29562, the market ~28240

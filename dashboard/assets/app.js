@@ -2218,7 +2218,7 @@ function renderTape(){
 let hm = null, hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null;
 let hmSpan = store.get("gex.hmspan2", "2d");        // visible range: today's session, two sessions (default), or everything loaded
 let hmReset = true;          // next draw starts at the latest candles with auto-scaled prices (open, market or timeframe change)
-let hmTf = store.get("gex.hmtf", "5m"), hmOpacity = Number(store.get("gex.hmop", "50")), hmShowLv = store.get("gex.hmlv", "1") === "1";
+let hmTf = store.get("gex.hmtf", "5m"), hmOpacity = Number(store.get("gex.hmop", "50")), hmShowLv = store.get("gex.hmlv", "1") === "1", hmShowVw = store.get("gex.hmvw", "1") === "1", hmVw = null;
 const hmUrl = () => STATIC ? `data/heatmap-${market}-${hmTf}.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=${hmTf}`;
 // a chart tooltip: shown (class "on") at x, y inside its chart; hidden by removing "on"
 const tipAt = (el, x, y) => { el.classList.add("on"); Object.assign(el.style, {left: x + "px", top: y + "px"}); };
@@ -2335,6 +2335,32 @@ function hmGaps(times, cols){
   }
   return out;
 }
+// the runs of candles drawn from a snapshot whose options were not trading (NDX after the close): the colour is the
+// last session's, held from the close, so the chart says so instead of looking frozen
+function hmHeld(times, cols){
+  const out = []; let ci = -1;
+  for(let k = 0; k < times.length; k++){
+    while(ci + 1 < cols.length && (cols[ci + 1]._bar == null || cols[ci + 1]._bar <= times[k])) ci++;
+    if(ci < 0 || !cols[ci].held || times[k] - cols[ci].t > HM_GAP_S) continue;
+    const last = out[out.length - 1];
+    last && last[1] === k - 1 ? last[1] = k : out.push([k, k]);
+  }
+  return out;
+}
+// the futures VWAP from each session start (the 6:00 PM ET reopen, or the first bar after an hour's break): the running
+// sum of typical price x volume over the running volume. A session's first bar is a break in the line, not a jump
+// from the last session's value; bars before the session's first traded volume have no VWAP yet
+function hmVwap(candles, starts){
+  const out = [], st = new Set(starts); let pv = 0, vol = 0;
+  candles.forEach((c, i) => {
+    if(st.has(i)){ pv = 0; vol = 0; if(i > 0){ out.push({time: c[0]}); } }
+    const v = c[5] || 0;
+    pv += (c[2] + c[3] + c[4]) / 3 * v; vol += v;
+    if(vol > 0 && !(st.has(i) && i > 0)) out.push({time: c[0], value: Math.round(pv / vol * 100) / 100});
+    else if(vol <= 0 && !(st.has(i) && i > 0)) out.push({time: c[0]});
+  });
+  return out;
+}
 function hmAtlas(pos, neg, maxA){
   const C = hm._cols, times = hm._times, N = times.length;
   if(!C.length || !N) return null;
@@ -2408,6 +2434,14 @@ class HeatPrimitive {
             const txt = "no saved GEX";
             if(gb - ga > ctx.measureText(txt).width + 16 * hr){
               ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.6)`; ctx.fillText(txt, ga + 8 * hr, Hb - 10 * vr); ctx.fillStyle = ctx.createPattern(pc, "repeat"); }
+          }
+          // the runs held from the close: a label at their start, where the gap label goes
+          ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.6)`;
+          for(const [k0, k1] of hm._held){
+            const ga = (x0 + (xn - x0) * k0 / Math.max(1, A.N - 1) - half) * hr, gb = (x0 + (xn - x0) * k1 / Math.max(1, A.N - 1) + half) * hr;
+            const txt = "held from the close: these options are not trading now", short = "held from the close";
+            const fit = [txt, short, "held"].find(s => gb - ga > ctx.measureText(s).width + 16 * hr);
+            if(fit) ctx.fillText(fit, ga + 8 * hr, Hb - 10 * vr);
           }
           ctx.restore();
         }
@@ -2492,7 +2526,7 @@ function renderHeatmap(){
   [...$("hmSpan").children].forEach(b => b.onclick = () => { hmSpan = b.dataset.k; store.set("gex.hmspan2", hmSpan); hmReset = true; renderHeatmap(); });
   $("hmTf").innerHTML = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"]].map(([k, t]) => `<button role="tab" aria-selected="${hmTf === k}" data-k="${k}">${t}</button>`).join("");
   [...$("hmTf").children].forEach(b => b.onclick = () => { hmTf = b.dataset.k; store.set("gex.hmtf", hmTf); hmReset = true; loadHeatmap(); });
-  $("hmOpacity").value = hmOpacity; $("hmLevels").checked = hmShowLv;
+  $("hmOpacity").value = hmOpacity; $("hmLevels").checked = hmShowLv; $("hmVwap").checked = hmShowVw;
   if(!hm || !window.LightweightCharts) return;
   const LC = window.LightweightCharts;
   if(!hm.candles.length && !hm.columns.length){ $("hmMsg").textContent = "No candles or GEX history yet. They appear after the next refresh."; $("hmMsg").hidden = false; return; }
@@ -2502,6 +2536,7 @@ function renderHeatmap(){
   hm._scale = vals.length ? vals[Math.floor(vals.length * 0.97)] || 1 : 1;
   hm._cols = hmSmooth(hmPerBar(hm.columns, hm._times), hmTf === "1m" ? 3 : hmTf === "5m" ? 2 : 1);
   hm._gaps = hmGaps(hm._times, hm._cols);
+  hm._held = hmHeld(hm._times, hm._cols);
   hm._atlasKey = null;                                     // the heat image is rebuilt from these columns on the next draw
   const ses = hmSessions(hm._times);
   hm._opens = ses.opens; hm._starts = ses.starts;
@@ -2532,6 +2567,7 @@ function renderHeatmap(){
     hmCandles = hmChart.addCandlestickSeries({upColor: lcVar("--good"), downColor: lcVar("--bad"), borderVisible: false, wickUpColor: lcVar("--good"), wickDownColor: lcVar("--bad"),
       priceLineVisible: true, priceLineStyle: LC.LineStyle.Dotted, priceLineWidth: 1});
     hmPrim = new HeatPrimitive(); hmCandles.attachPrimitive(hmPrim);
+    hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "VWAP", crosshairMarkerVisible: false});
     hmChart.subscribeCrosshairMove(hmHover);
     let roTimer = null;
     hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(roTimer); roTimer = setTimeout(() => {
@@ -2546,6 +2582,8 @@ function renderHeatmap(){
   // another timeframe loads applies when that data arrives)
   const keep = !hmReset && hmMarket === hm._key ? hmChart.timeScale().getVisibleLogicalRange() : null;
   hmCandles.setData(hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})));
+  hmVw.applyOptions({color: lcVar("--warn"), visible: hmShowVw});
+  hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
   // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
   hm._lv = {};
   const C = hm._cols;
@@ -2595,13 +2633,15 @@ function hmHover(p){
   const j = Math.round(((price - hm.offset) / hm.factor - col.base) / col.w), v = col.v[j];
   const when = new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"});
   const from = col.src ? ` · ${esc(col.src)}` : "";        // the local heatmap names each column's source
-  tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
+  const held = col.held ? `<br><span class="c-ink3">held from the last close: these options are not trading now, so the levels move again when they reopen</span>` : "";
+  tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
     + `<br><span class="c-ink3">ZG ${num(col.zg * hm.factor + hm.offset, 0)} · CW ${num(col.cw * hm.factor + hm.offset, 0)} · PW ${num(col.pw * hm.factor + hm.offset, 0)}</span>`;
   tipAt(tip, Math.min(p.point.x + 16, $("hmChart").clientWidth - 260), Math.max(8, p.point.y - 60));
 }
 window.__hmTheme = () => { if(hmChart) renderHeatmap(); };
 window.__hmOpen = () => { hmReset = true; if(data) loadHeatmap(); };
 $("hmOpacity").addEventListener("input", e => { hmOpacity = Number(e.target.value); store.set("gex.hmop", String(hmOpacity)); hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(); });
+$("hmVwap").addEventListener("change", e => { hmShowVw = e.target.checked; store.set("gex.hmvw", hmShowVw ? "1" : "0"); if(hmVw) hmVw.applyOptions({visible: hmShowVw}); });
 $("hmLevels").addEventListener("change", e => { hmShowLv = e.target.checked; store.set("gex.hmlv", hmShowLv ? "1" : "0"); renderHeatmap(); });
 
 // ---------- screener: the stocks that move NQ and ES (index weights x today's move, in futures points)

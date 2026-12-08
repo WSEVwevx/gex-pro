@@ -47,14 +47,17 @@ def tradier_only(worker) -> bool:
 
 
 def parse_candles(raw: bytes) -> list:
-    """[[unix seconds, open, high, low, close], ...] without empty bars."""
+    """[[unix seconds, open, high, low, close, volume], ...] without empty bars (volume 0 where Yahoo has none:
+    the chart's VWAP then leaves those bars out of its sums)."""
     r = json.loads(raw)["chart"]["result"][0]
     q = r["indicators"]["quote"][0]
+    vol = q.get("volume") or []
     out = []
     for i, t in enumerate(r.get("timestamp") or []):
         o, h, l, c = q["open"][i], q["high"][i], q["low"][i], q["close"][i]
         if None not in (o, h, l, c) and min(o, h, l, c) > 0:
-            out.append([int(t), round(o, 2), round(h, 2), round(l, 2), round(c, 2)])
+            v = vol[i] if i < len(vol) and vol[i] and vol[i] > 0 else 0
+            out.append([int(t), round(o, 2), round(h, 2), round(l, 2), round(c, 2), int(v)])
     return clean_candles(out)
 
 
@@ -70,7 +73,7 @@ def clean_candles(bars: list) -> list:
     ranges = sorted(b[2] - b[3] for b in bars)
     typical = ranges[len(ranges) // 2] or min((r for r in ranges if r > 0), default=0)
     for i, b in enumerate(bars):
-        t, o, h, low, c = b
+        t, o, h, low, c = b[:5]
         ref = [c] + ([bars[i - 1][4]] if i else []) + ([bars[i + 1][1]] if i + 1 < len(bars) else [])
         limit = max(10 * typical, 0.01 * c)
         if min(ref) - limit <= o <= max(ref) + limit:
@@ -78,7 +81,7 @@ def clean_candles(bars: list) -> list:
         new_o = bars[i - 1][4] if i else c
         new_h = h if h < o else max(new_o, c)          # the high was the stale open: the bar's real top is unknown
         new_l = low if low > o else min(new_o, c)
-        bars[i] = [t, new_o, max(new_h, new_o, c), min(new_l, new_o, c), c]
+        bars[i] = [t, new_o, max(new_h, new_o, c), min(new_l, new_o, c), c, *b[5:]]
         log.info("candle %s: bad open %s replaced by the previous close %s", t, o, new_o)
     return bars
 
@@ -91,6 +94,15 @@ def fetch_candles(market: str, tf: str) -> list:
 
 def _p(v):
     return v.get("price") if isinstance(v, dict) else v
+
+
+def held(s: dict) -> bool:
+    """The options behind this snapshot were not trading (NDX/NDXP outside the cash session; SPXW trades overnight):
+    its levels are the last session's, held from the close. Older snapshots say so only in the reference's text."""
+    fwd = s.get("forward") or {}
+    if "options_live" in fwd:
+        return fwd["options_live"] is False
+    return str(fwd.get("reference_source", "")).startswith("quoted price (the market is closed")
 
 
 def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) -> list:
@@ -121,6 +133,8 @@ def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) 
             col.update(zg=_p(s.get("zero_gamma")), cw=_p(s.get("call_wall")), pw=_p(s.get("put_wall")))
             if s.get("capture") == "cloud":
                 col["cloud"] = True
+            if held(s):
+                col["held"] = True
             cols.append(col)
     cols.sort(key=lambda c: c["t"])
     if len(cols) > MAX_COLUMNS:                        # keep the shape, drop density
