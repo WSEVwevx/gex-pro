@@ -254,6 +254,7 @@ Set `"levels": {"wall_side_filter": false}` to search all strikes.
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins (≈40 bins over ±2.5% of S, width from 0.5/1/2/2.5/5/10/25/50/100/250), scaled to −99..99 of the largest bin. |
 | Absolute gamma strike | argmax over strikes of Σ\|exposure\| (calls and puts together). Independent of the sign assumption. |
+| Ranked tags (R: C1-C5, P1-P5, Ab1-Ab3; R0, first expiry only: C1-C7, P1-P7, Ab1-Ab3) | Strikes within 6% of the reference (R0: 3%), strongest first: C by positive net, P by negative net, Ab by total gamma. A strike within one band width (`gexsys/ladder.py` `band_width`) of a level already taken adds its exposure to that level instead of taking a rank, so a tag's value can exceed the single-strike Max ±GEX or absolute gamma strike, and Ab1 can name a different strike (`gexsys/levels.py` `ranked_levels`). |
 
 ### Second-order exposures (`extras.greek_exposures`)
 

@@ -15,7 +15,7 @@ class NetDexLabel(unittest.TestCase):
         self.assertNotIn("<span>dealer delta, $</span>", JS)
 
     def test_both_help_entries_carry_the_caveat(self):
-        self.assertEqual(JS.count("<p>Net DEX: It is a model, not a measurement: it assumes dealers are long every call and short every put"), 2)
+        self.assertEqual(JS.count("<p>Net DEX is a model, not a measurement: it assumes dealers are long every call and short every put"), 2)
         self.assertIn("box spreads", JS)
 
     def test_the_glossary_says_modelled(self):

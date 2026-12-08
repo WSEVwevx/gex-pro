@@ -156,7 +156,7 @@ window.GEX_LIBRARY = (() => {
         <li><b>Charm</b> is the change in delta as <b>time passes</b>. Out-of-the-money options lose delta as expiration approaches, so the hedges against them are gradually unwound. The effect is strongest in the last hours of the session and around expirations.</li></ul>
         <p>The Levels page converts both into futures contracts: <b>Charm flow per day</b> and <b>Vanna: if IV rises 1 pt</b>.</p>`,
       points: ["Vanna: hedging caused by implied-volatility changes.", "Charm: hedging caused by the passage of time.", "Both can move the market on days when price itself is quiet."],
-      example: `"Charm flow per day: Buy 11,000 NQ" means time decay alone implies dealers buying exposure equivalent to about 11,000 NQ contracts over the session, concentrated into the close.`,
+      example: `"Charm flow per day: Dealers buy 11,000 NQ" means time decay alone implies dealers buying exposure equivalent to about 11,000 NQ contracts over the session, concentrated into the close.`,
       gex: ["levels", "Charm and vanna are on the Levels stats strip"],
       quiz: {q: "Implied volatility collapses after a Fed decision. Which effect drives the resulting hedging?", choices: ["Charm", "Vanna", "Neither"], answer: 1, why: "Vanna is the change in delta, and therefore in hedging, caused by a change in implied volatility."}}),
     // ---------------------------------------------------------------- 3. gamma exposure
@@ -207,7 +207,7 @@ window.GEX_LIBRARY = (() => {
       body: `<p>Option prices contain the market's estimate of future movement: <b>implied volatility (IV)</b>, quoted as an annual percentage. Higher IV means larger expected moves and more expensive options.</p>
         <p>The <b>expected move</b> is IV converted into price: the range that price stays within about <b>68% of the time</b> (one standard deviation, 1σ). A useful rule of thumb: IV ÷ 16 is roughly the one-day move in percent, because 16 ≈ √252 trading days.</p>
         <p>Options usually price a little more movement than then happens: a daily band built from the VIX held 78% of S&amp;P 500 closes from 1990 to 2026, not 68%.</p>
-        <p>GEX PRO calculates it precisely from the at-the-money IV of the expiration that closes the session, using the exact time remaining.</p>`,
+        <p>GEX PRO calculates it precisely from the at-the-money IV of the expiration that closes the session, using the exact time remaining in calendar days (a year of 365), so its daily band is a little narrower than the ÷16 rule of thumb.</p>`,
       points: ["IV is quoted per year; divide by 16 for a rough daily %.", "±1σ contains price about 68% of the time, ±2σ about 95%.", "Higher IV = wider expected ranges."],
       example: `ES at 7,600 with IV of 16%: 16 ÷ 16 = 1% per day, about ±76 points. On roughly two sessions in three, ES closes within that range.`,
       gex: ["levels", "The expected move is on the Levels page"],
@@ -218,7 +218,7 @@ window.GEX_LIBRARY = (() => {
         <ul><li><b>D</b>: today's session. <b>W</b>: through this week's last expiry. <b>M</b>: through the monthly expiry (third Friday).</li><li><b>±1σ</b>: price ends inside about 68% of the time. <b>±2σ</b>: about 95% of the time.</li></ul>
         <p>Price reaching a 1σ band means the move is already as large as the market priced in; a 2σ band is a stretched, less common move. Bands that coincide with a gamma level form a stronger zone.</p>`,
       points: ["D, W and M bands each use their own expiry's IV.", "1σ ≈ 68% containment, 2σ ≈ 95%.", "Bands overlapping gamma levels show as confluence."],
-      example: `NQ closed at 29,950 with today's ATM IV at 25%: about ±393 points at 1σ (29,557 to 30,343) and ±786 at 2σ.`,
+      example: `NQ closed at 29,950 with today's ATM IV at 25%: about ±392 points at 1σ (29,558 to 30,342) and ±784 at 2σ (one calendar day: 29,950 × 0.25 × √(1/365)).`,
       gex: ["indicator", "Turn bands on under IV range bands in the indicator"],
       quiz: {q: "Price reaches the D+2σ band. How unusual is that?", choices: ["Common: about half of all days", "Uncommon: roughly a 1-in-20 move", "Impossible"], answer: 1, why: "±2σ contains price about 95% of the time, so reaching it is roughly a 1-in-20 outcome."}}),
     L({id: "term-structure", chapter: "vol", title: "Term structure", minutes: 3,
@@ -284,11 +284,11 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "What does a bright orange band mean?", choices: ["Strong positive gamma", "Strong negative gamma", "High volume"], answer: 1, why: "Orange is negative gamma, and brightness shows its size."}}),
     L({id: "index-drivers", chapter: "use", title: "Index drivers: the stocks behind NQ and ES", minutes: 3,
       oneLiner: "A handful of the largest companies account for much of each index's daily move.",
-      body: `<p>The Nasdaq-100 and S&P 500 are weighted by company size, so the largest names account for a large share of each index. The Screener ranks them by <b>index weight</b> and estimates each stock's contribution to the future's move:</p>
+      body: `<p>The Nasdaq-100 and S&P 500 are weighted by company size, so the largest names account for a large share of each index. The Screener ranks them by <b>index weight</b> and estimates each stock's contribution to the futures' move:</p>
         <p class="lib-formula">points ≈ index weight × the stock's % move × the futures price</p>
-        <p>The page also shows pre-market and after-hours moves, which point to where the future may open; relative volume (today's volume against the 3-month average); and upcoming earnings. Reports from the largest names after the close (AMC) often move NQ and ES overnight.</p>`,
+        <p>The page also shows pre-market and after-hours moves, which point to where the futures may open; relative volume (today's volume against the 3-month average); and upcoming earnings. Reports from the largest names after the close (AMC) often move NQ and ES overnight.</p>`,
       points: ["A few mega caps account for much of each index's move.", "Points contribution translates a stock's move into futures points.", "Watch pre/after-hours moves and upcoming earnings."],
-      example: `NVDA at 12.4% of the Nasdaq-100 falls 0.6% with NQ at 29,100: 0.124 × 0.006 × 29,100 ≈ −21 NQ points.`,
+      example: `NVDA at 12.4% of the Nasdaq-100 falls 0.6% with NQ at 29,100: 0.124 × 0.006 × 29,100 ≈ −22 NQ points.`,
       gex: ["screener", "Open the Screener"],
       quiz: {q: "A stock is 5% of the index and rises 2%, with the future at 30,000. Roughly how many points does it add?", choices: ["3", "30", "300"], answer: 1, why: "0.05 × 0.02 × 30,000 = 30 points."}}),
     L({id: "daily-routine", chapter: "use", title: "A trading day with GEX PRO", minutes: 4,
