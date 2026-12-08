@@ -156,7 +156,7 @@ def reaction_stats(snaps: list, candles: list, factor: float, offset: float = 0.
     res: dict = {k: {"n": 0, "held": 0, "b": []} for k in STAT_KINDS}
     last_touch = {k: -10 ** 9 for k in STAT_KINDS}
     j = -1
-    for i, (t, o, h, lo, c) in enumerate(candles):
+    for i, (t, o, h, lo, c, *_) in enumerate(candles):      # [t, o, h, l, c] or with volume (heatmap VWAP)
         while j + 1 < len(seq) and seq[j + 1][0] <= t:
             j += 1
         if j < 0 or i == 0:
