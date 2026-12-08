@@ -102,6 +102,11 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         # applies it only while these options do not trade; SPXW trades overnight and keeps its own forward)
         from .basis import futures_implied
         move_to = futures_implied(cfg.source, snap.spot, snap.fetched_at)
+        if "price" not in move_to:
+            # held at the close, and why: in the log and with the levels (the 8 Dec 1:16 AM CT pass held without a word)
+            log.warning("%s levels held at the close: %s", cfg.market, move_to["why"])
+            snap.warnings.append(f"levels held at the close: {move_to['why']}")
+            move_to = None
     res = eng.compute(snap, ecfg, asof=snap.fetched_at, move_to=move_to)
     summary = summarize(res, cfg.levels)
     summary["extras"] = compute_extras(snap, ecfg, res)
