@@ -237,6 +237,11 @@ class CloudCapture:
         got = {"captures": 0, "snapshots": 0}
         with self._lock:
             self.state["last_pull"] = now.isoformat()
+            runs_error = None
+            try:                                       # apart: the minutes stay current even if a release fails
+                self.state["runs"] = self._runs(now)
+            except (RuntimeError, OSError, ValueError) as e:
+                runs_error = f"run list: {type(e).__name__}: {str(e)[:200]}"
             try:
                 first = (now.astimezone(marketcal.NY).date() - timedelta(days=KEEP_DAYS)).strftime("%Y%m%d")
                 tags = [t for t in self.gh.run(["release", "list", "-R", REPO, "-L", "60", "--json", "tagName",
@@ -251,8 +256,7 @@ class CloudCapture:
                         self.state["imported"][name] = n
                         got["captures"] += 1
                         got["snapshots"] += n
-                self.state["runs"] = self._runs(now)
-                self.state.update(last_ok=now.isoformat(), error=None)
+                self.state.update(last_ok=now.isoformat(), error=runs_error)
             except (RuntimeError, OSError, ValueError, tarfile.TarError) as e:
                 self.state["error"] = f"{type(e).__name__}: {str(e)[:200]}"
             self._save()
@@ -296,7 +300,8 @@ class CloudCapture:
                     ran += 1
                     mins += math.ceil(s / 60)
         newest = max((r["createdAt"] for r in json.loads(out or "[]") if r.get("createdAt")), default=None)
-        return {"month": month, "started": len(runs), "captured": ran, "minutes": mins, "newest": newest}
+        return {"month": month, "started": len(runs), "captured": ran, "minutes": mins, "newest": newest,
+                "at": now.isoformat()}
 
     # -------------------------------------------------------------------------------- app component
     def routes(self) -> dict:
@@ -354,8 +359,10 @@ class CloudCapture:
                  if beat and (now - datetime.fromisoformat(beat)).total_seconds() < COVER_S else
                  "this PC is not capturing now: the cloud captures every 15 minutes in the session")
         detail = (f"{cover}. {n} cloud captures brought in"
-                  + (f"; this month {runs.get('captured', 0)} captures used about {runs.get('minutes', 0)} of "
-                     f"{MINUTES_FREE:,} free minutes (from run times)" if runs else "")
+                  + (f"; this month {runs.get('captured', 0)} capture{'' if runs.get('captured') == 1 else 's'} used about {runs.get('minutes', 0)} of "
+                     f"{MINUTES_FREE:,} free minutes (from run times"
+                     + (f", counted {marketcal.clock(datetime.fromisoformat(runs['at']))} ET" if runs.get("at") else "")
+                     + ")" if runs else "")
                   + f". Captures 10 minutes before the open, every 15 minutes in the session and 20 minutes after "
                     f"the close, in the private repo {REPO}; the PC's own captures always win.")
         err = "; ".join(x for x in (st.get("error"), st.get("beat_error") and f"heartbeat: {st['beat_error']}",

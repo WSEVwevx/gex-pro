@@ -230,7 +230,31 @@ class Minutes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}, runs))
             got = c._runs(et(2026, 12, 8, 16, 0))
-        self.assertEqual(got, {"month": "2026-12", "started": 3, "captured": 1, "minutes": 3, "newest": "2026-12-08T15:30:05Z"})
+        self.assertEqual(got, {"month": "2026-12", "started": 3, "captured": 1, "minutes": 3, "newest": "2026-12-08T15:30:05Z",
+                               "at": et(2026, 12, 8, 16, 0).isoformat()})
+
+    def test_the_minutes_say_when_they_were_counted_and_refresh_on_each_pull(self):
+        runs = [{"createdAt": "2026-12-08T15:00:05Z", "startedAt": "2026-12-08T15:00:10Z", "updatedAt": "2026-12-08T15:02:11Z", "conclusion": "success"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            gh = FakeGh({}, runs)
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=gh)
+            c.started = True
+            c.pull(et(2026, 12, 8, 10, 10))
+            c._now = lambda: et(2026, 12, 8, 10, 15)
+            self.assertIn("1 capture used about 3 of 2,000 free minutes (from run times, counted 10:10 AM ET)", c.sources()[0]["detail"])
+            gh.runs.append({"createdAt": "2026-12-08T15:15:05Z", "startedAt": "2026-12-08T15:15:10Z", "updatedAt": "2026-12-08T15:18:00Z", "conclusion": "success"})
+            run = gh.run                                        # the release list fails: the minutes still refresh
+            gh.run = lambda args: (_ for _ in ()).throw(RuntimeError("gh: 502")) if args[:2] == ["release", "list"] else run(args)
+            c.pull(et(2026, 12, 8, 10, 20))
+            c._now = lambda: et(2026, 12, 8, 10, 21)
+            row = c.sources()[0]
+            self.assertIn("2 captures used about 6 of 2,000 free minutes (from run times, counted 10:20 AM ET)", row["detail"])
+            self.assertIsNotNone(row["error"])
+            gh.run = lambda args: (_ for _ in ()).throw(RuntimeError("gh: 503")) if args[:2] == ["run", "list"] else run(args)
+            c.pull(et(2026, 12, 8, 10, 30))                     # the run list fails: captures still come in
+            self.assertEqual(c.state["last_ok"], et(2026, 12, 8, 10, 30).isoformat())
+            self.assertIn("run list: RuntimeError", c.state["error"])
+            self.assertIn("counted 10:20 AM ET", c.sources()[0]["detail"])   # the last count, with its own time
 
     def test_a_stopped_chain_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
