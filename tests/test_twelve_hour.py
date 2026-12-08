@@ -19,9 +19,10 @@ class Clock(unittest.TestCase):
         self.assertEqual(marketcal.clock(utc(19, 29, 5), seconds=True), "2:29:05 PM")
 
     def test_a_paste_slot(self):
-        self.assertEqual(marketcal.slot_text("2026-12-07 13:00"), "2026-12-07 1:00 PM")
-        self.assertEqual(marketcal.slot_text("2026-12-07 09:45"), "2026-12-07 9:45 AM")
-        self.assertEqual(marketcal.slot_text("2026-12-07 00:30"), "2026-12-07 12:30 AM")
+        self.assertEqual(marketcal.slot_text("2026-12-07 13:00"), "Dec 7, 1:00 PM")
+        self.assertEqual(marketcal.slot_text("2026-12-07 09:45"), "Dec 7, 9:45 AM")
+        self.assertEqual(marketcal.slot_text("2026-12-07 00:30"), "Dec 7, 12:30 AM")
+        self.assertEqual(marketcal.day_text(datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc)), "Dec 7")   # 10 PM ET
 
     def test_daylight_time(self):
         self.assertEqual(marketcal.clock(datetime(2026, 7, 1, 13, 30, tzinfo=timezone.utc)), "9:30 AM")   # EDT: UTC - 4

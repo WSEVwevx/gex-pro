@@ -639,8 +639,9 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 #trkScore,#trkSplit,#btVol{overflow-x:auto}           /* tables wider than a phone scroll in their own card */
 .trk-log table{min-width:860px}
 /* 900-1180 px (the sidebar takes ~250 px): the session logs, the Screener table and the expiry strip fit their card,
-   with narrower padding and wrapping headers, instead of scrolling sideways inside it (checked at 900 px: 638 of 638) */
-@media(min-width:821px) and (max-width:1180px){.trk-log table,.scr-wrap table{min-width:0}.trk-log th,.trk-log td,.scr-wrap th,.scr-wrap td{padding-left:var(--sp-1);padding-right:var(--sp-1)}.trk-log thead th,.scr-wrap thead th{white-space:normal}.ld-strip{flex-wrap:wrap}}
+   with narrower padding and wrapping headers, instead of scrolling sideways inside it (checked at 900 px: 638 of 638);
+   the Levels page's Level history one step smaller (NQ's 9 price columns: 660 -> 638 of 638, 8 Dec 2026) */
+@media(min-width:821px) and (max-width:1180px){.trk-log table,.scr-wrap table{min-width:0}.trk-log th,.trk-log td,.scr-wrap th,.scr-wrap td{padding-left:var(--sp-1);padding-right:var(--sp-1)}.trk-log thead th,.scr-wrap thead th{white-space:normal}.ld-strip{flex-wrap:wrap}#lhTable td,#lhTable th{font-size:var(--fs-sm)}}
 .trk-disclaimer{margin:var(--sp-3) 0 0;max-width:none}
 
 

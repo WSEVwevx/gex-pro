@@ -174,7 +174,7 @@ class TestPasteRow(unittest.TestCase):
             paste = rows["NQ TradingView paste"]
             self.assertEqual(status(paste, datetime.now(timezone.utc)), "ok", state)
         self.assertIsNone(paste["note"])
-        self.assertEqual(paste["detail"], "the paste on the site is the 2026-11-19 4:30 PM ET one; from the OCC estimate (the paste marks it)")
+        self.assertEqual(paste["detail"], "the paste on the site is the Nov 19, 4:30 PM ET one; from the OCC estimate (the paste marks it)")
         with mock.patch("gexsys.marketcal.session_state", return_value="ETH"):   # trading: 29 h old is late, estimate or not
             paste = {r["name"]: r for r in g.sources()}["NQ TradingView paste"]
         self.assertEqual(status(paste, datetime.now(timezone.utc)), "late")
