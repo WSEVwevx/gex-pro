@@ -65,11 +65,13 @@ def carry_fair_value(market: str, source_key: str, spot: float, asof: datetime,
 
 
 def _yahoo_1m(sym: str, asof: datetime) -> dict:
-    """{minute (epoch s): close} for the 5 days to asof, cached for 2 minutes."""
-    hit = _cache.get(sym)
-    if hit and _time.monotonic() - hit[0] < 120:
-        return hit[1]
+    """{minute (epoch s): close} for the 5 days to asof, cached for 2 minutes. A cached copy serves only an asof
+    it reaches: one fetched to the last close (the basis at the close) has no bars after it, and reusing it for "now"
+    read the futures as 582 minutes old (8 Dec 2026, 1:41 AM CT, the first pass after a restart)."""
     p2 = int(asof.timestamp())
+    hit = _cache.get(sym)
+    if hit and _time.monotonic() - hit[0] < 120 and hit[2] >= p2 - 60:
+        return hit[1]
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + sym.replace("^", "%5E").replace("=", "%3D")
            + f"?interval=1m&period1={p2 - 5 * 86400}&period2={p2}")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
@@ -77,7 +79,7 @@ def _yahoo_1m(sym: str, asof: datetime) -> dict:
         res = json.loads(r.read())["chart"]["result"][0]
     q = res["indicators"]["quote"][0]["close"]
     out = {t - t % 60: c for t, c in zip(res.get("timestamp") or [], q) if c}
-    _cache[sym] = (_time.monotonic(), out)
+    _cache[sym] = (_time.monotonic(), out, p2)
     return out
 
 
