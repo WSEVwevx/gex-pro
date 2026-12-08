@@ -237,8 +237,12 @@ class CloudCapture:
         got = {"captures": 0, "snapshots": 0}
         with self._lock:
             self.state["last_pull"] = now.isoformat()
+            runs_error = None
+            try:                                       # apart: the minutes stay current even if a release fails
+                self.state["runs"] = self._runs(now)
+            except (RuntimeError, OSError, ValueError) as e:
+                runs_error = f"run list: {type(e).__name__}: {str(e)[:200]}"
             try:
-                self.state["runs"] = self._runs(now)   # first: the minutes stay current even if a release fails
                 first = (now.astimezone(marketcal.NY).date() - timedelta(days=KEEP_DAYS)).strftime("%Y%m%d")
                 tags = [t for t in self.gh.run(["release", "list", "-R", REPO, "-L", "60", "--json", "tagName",
                                                 "-q", ".[].tagName"]).split()
@@ -252,7 +256,7 @@ class CloudCapture:
                         self.state["imported"][name] = n
                         got["captures"] += 1
                         got["snapshots"] += n
-                self.state.update(last_ok=now.isoformat(), error=None)
+                self.state.update(last_ok=now.isoformat(), error=runs_error)
             except (RuntimeError, OSError, ValueError, tarfile.TarError) as e:
                 self.state["error"] = f"{type(e).__name__}: {str(e)[:200]}"
             self._save()

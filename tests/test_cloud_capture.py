@@ -250,6 +250,11 @@ class Minutes(unittest.TestCase):
             row = c.sources()[0]
             self.assertIn("2 captures used about 6 of 2,000 free minutes (from run times, counted 10:20 AM ET)", row["detail"])
             self.assertIsNotNone(row["error"])
+            gh.run = lambda args: (_ for _ in ()).throw(RuntimeError("gh: 503")) if args[:2] == ["run", "list"] else run(args)
+            c.pull(et(2026, 12, 8, 10, 30))                     # the run list fails: captures still come in
+            self.assertEqual(c.state["last_ok"], et(2026, 12, 8, 10, 30).isoformat())
+            self.assertIn("run list: RuntimeError", c.state["error"])
+            self.assertIn("counted 10:20 AM ET", c.sources()[0]["detail"])   # the last count, with its own time
 
     def test_a_stopped_chain_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
