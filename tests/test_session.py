@@ -117,6 +117,10 @@ class TestSession(unittest.TestCase):
         self.assertAlmostEqual(st["bounce"], 4.0)
         self.assertEqual(session.stats_token({"C1": st}), "C1:2:1:4.0")
         self.assertEqual(session.open_token({"C1": 100.0, "P1": 90.0}), "C1:100.00,P1:90.00")
+        # the heatmap's candles carry volume since 8 Dec 2026 (VWAP): the same bars with it give the same stats
+        # (the 5-value unpack raised on every refresh overnight on 8 Dec)
+        st6 = session.reaction_stats([snap(T0 - timedelta(hours=1))], [b + [1000] for b in candles], 1.0)["C1"]
+        self.assertEqual(st6, st)
 
 
 if __name__ == "__main__":
