@@ -319,7 +319,7 @@ class TestHealthRows(unittest.TestCase):
         self.assertNotIn("NQ backup chain (estimate)", got)
         st, row = got["NQ TradingView paste"]
         self.assertEqual(st, "ok")
-        self.assertIn("the paste on the site is the 2026-11-19 4:30 PM ET one; from the OCC estimate", row["detail"])
+        self.assertIn("the paste on the site is the Nov 19, 4:30 PM ET one; from the OCC estimate", row["detail"])
 
     def test_the_paste_row_names_the_chain_that_made_the_paste(self):
         # 7 Dec 2026: the 11:30 paste was prov=TRADIER, but the row said "from the OCC estimate" after a fallback
@@ -330,7 +330,7 @@ class TestHealthRows(unittest.TestCase):
         w = worker(est=True, published={"slot_et": "2026-12-07 11:30", "published_at": "2026-12-07T16:30:00+00:00",
                                         "payload": "GEX1;fv=6;prov=TRADIER;mkt=NQ"})
         self.assertEqual(self.rows(w)["NQ TradingView paste"][1]["detail"],
-                         "the paste on the site is the 2026-12-07 11:30 AM ET one; from the Tradier chain (this PC)")
+                         "the paste on the site is the Dec 7, 11:30 AM ET one; from the Tradier chain (this PC)")
 
     def test_the_tradier_worker_on_its_backup_is_amber(self):
         from gexsys.component import on_backup
