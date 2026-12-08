@@ -96,7 +96,13 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         # the parity forward needs live two-sided quotes: only the Tradier chain has them (OCC has none; LSE's are
         # trades), so every other chain keeps the quoted price and the old rate/dividend path (docs/METHODOLOGY.md 4a)
         ecfg = dataclasses.replace(ecfg, forward_math=False)
-    res = eng.compute(snap, ecfg, asof=snap.fetched_at)
+    move_to = None
+    if ecfg.forward_math and snap.source == "tradier" and session_state(snap.fetched_at) == "ETH":
+        # the options are the close's but the futures trade: price their gamma where the futures are (the engine
+        # applies it only while these options do not trade; SPXW trades overnight and keeps its own forward)
+        from .basis import futures_implied
+        move_to = futures_implied(cfg.source, snap.spot, snap.fetched_at)
+    res = eng.compute(snap, ecfg, asof=snap.fetched_at, move_to=move_to)
     summary = summarize(res, cfg.levels)
     summary["extras"] = compute_extras(snap, ecfg, res)
     summary["heat"] = heat_profile(res)                    # net GEX by price band, for the heatmap history
@@ -117,6 +123,8 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     summary["options_source"] = cfg.source
     summary["tv_ref_symbol"] = src.tv_symbol
     summary["ref_time"] = snap.spot_time.isoformat() if snap.spot_time else None
+    if res.forward and res.forward.get("moved_at"):
+        summary["ref_time"] = res.forward["moved_at"]          # the futures bar the reference came from
 
     summary["etf"] = next((c.root for c in snap.contracts if c.group_strike is not None), None)
     summary["provider"] = getattr(provider, "last_label", None) or getattr(provider, "label", getattr(provider, "name", "?").upper())

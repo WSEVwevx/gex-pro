@@ -95,6 +95,31 @@ its own moneyness K/S and, by the identity above, its dollar gamma. Without this
 shifts every ETF strike against every index strike: on 7 Dec 2026 Tradier's derived NDX read 0.16% (about 43 points)
 above both F0 and Yahoo's ^NDX on all 17 passes checked, which put every QQQ strike about 40 NDX points high.
 
+### 4a-2. Overnight: the close's options at the futures' price (`basis.futures_implied`, since 8 Dec 2026)
+
+Outside the cash session NDX and NDXP options do not trade, so every overnight quote is the close's. The futures do
+trade. While the futures trade (session state ETH) and these options do not, the Tradier forward path prices the
+close's chain at the index price the futures imply:
+
+  P = F_fut / b_close
+
+F_fut is the newest NQ futures 1-minute close (Yahoo, about 10 minutes behind, at or before the snapshot), and b_close
+is the measured futures / index basis of the last close. That is the same ratio the levels are mapped with, so the
+levels' futures price is the futures' own. Each IV stays solved at the close's quotes, on its own parity forward F.
+Gamma is then priced sticky-strike at P: F' = c_T·P with c_T = F / S_close unchanged. The same holds for the exposure
+scale (P²), the walls, the first-expiry tags and the heat bands. Zero gamma is a sweep over prices of the same
+contracts, so it does not move with P.
+
+The levels stay held at the close in these cases:
+- the futures bar is over 20 minutes old;
+- the basis is unavailable;
+- P is more than 5% from the close (a bad print);
+- the futures are closed.
+
+SPXW trades overnight (Cboe GTH), so ES keeps its own live parity forward and never takes this path. The reference
+text names the futures price and its time; the heatmap marks these stretches "options closed: the close's chain at
+the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma with its own Black-76.
+
 ### 4b. Inputs and missing IV
 
 * Rate and dividend yield: `GEX_RISK_FREE_RATE` (default 4%) and `GEX_DIV_YIELD_<SOURCE>` (defaults
