@@ -102,13 +102,15 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         # applies it only while these options do not trade; SPXW trades overnight and keeps its own forward)
         from .basis import futures_implied
         move_to = futures_implied(cfg.source, snap.spot, snap.fetched_at)
-        if "price" not in move_to:
-            # held at the close, and why: in the log and with the levels (the 8 Dec 1:16 AM CT pass held without a word)
-            log.warning("%s levels held at the close: %s", cfg.market, move_to["why"])
-            snap.warnings.append(f"levels held at the close: {move_to['why']}")
-            move_to = None
+    held_why = move_to.pop("why", None) if move_to else None
+    move_to = move_to or None
     res = eng.compute(snap, ecfg, asof=snap.fetched_at, move_to=move_to)
     summary = summarize(res, cfg.levels)
+    if held_why and res.forward and res.forward.get("options_live") is False:
+        # held at the close, and why: in the log and with the levels (the 8 Dec 1:16 AM CT pass held without a word);
+        # only where these options are not trading (SPXW trades overnight: ES is never "held")
+        log.warning("%s levels held at the close: %s", cfg.market, held_why)
+        summary["warnings"].append(f"levels held at the close: {held_why}")
     summary["extras"] = compute_extras(snap, ecfg, res)
     summary["heat"] = heat_profile(res)                    # net GEX by price band, for the heatmap history
     if snap.source == "occ+vix":

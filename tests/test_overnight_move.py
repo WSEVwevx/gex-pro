@@ -131,6 +131,29 @@ class FuturesImplied(unittest.TestCase):
         self.assertLessEqual(got["time"], self.ASOF)
 
 
+class BarCache(unittest.TestCase):
+    def test_a_copy_fetched_to_the_close_does_not_serve_now(self):
+        # 8 Dec 2026 1:41 AM CT: the basis at the close cached NQ=F bars to 4:59 PM; the futures price then read them
+        import io, json as js
+        calls = []
+
+        def fake(req, timeout=15):
+            p2 = int(req.full_url.split("period2=")[1])
+            calls.append(p2)
+            body = {"chart": {"result": [{"timestamp": [p2 - 120, p2 - 60], "indicators": {"quote": [{"close": [1.0, 2.0]}]}}]}}
+            return io.BytesIO(js.dumps(body).encode())
+        close = datetime(2026, 12, 7, 22, 0, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 8, 7, 41, tzinfo=timezone.utc)
+        basis._cache.clear()
+        with mock.patch.object(basis.urllib.request, "urlopen", fake):
+            basis._yahoo_1m("NQ=F", close)
+            got = basis._yahoo_1m("NQ=F", now)
+            again = basis._yahoo_1m("NQ=F", now)
+        basis._cache.clear()
+        self.assertEqual(len(calls), 2)                                  # refetched for now, then served from the cache
+        self.assertEqual(max(got), int(now.timestamp()) - 60 - (int(now.timestamp()) - 60) % 60)
+        self.assertIs(got, again)
+
 class HeatmapSaysWhich(unittest.TestCase):
     def test_moved_columns_are_marked(self):
         s = {"forward": {"options_live": False, "held_reference": 26454.18}}
