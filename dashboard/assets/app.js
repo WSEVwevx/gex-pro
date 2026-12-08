@@ -2431,8 +2431,8 @@ class HeatPrimitive {
           for(const [k0, k1] of hm._gaps){
             const ga = (x0 + (xn - x0) * k0 / Math.max(1, A.N - 1) - half) * hr, gb = (x0 + (xn - x0) * k1 / Math.max(1, A.N - 1) + half) * hr;
             ctx.fillRect(ga, 0, gb - ga, Hb);
-            const txt = "no saved GEX";
-            if(gb - ga > ctx.measureText(txt).width + 16 * hr){
+            const txt = ["no saved GEX", "no GEX"].find(s => gb - ga > ctx.measureText(s).width + 16 * hr);
+            if(txt){
               ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.6)`; ctx.fillText(txt, ga + 8 * hr, Hb - 10 * vr); ctx.fillStyle = ctx.createPattern(pc, "repeat"); }
           }
           // the runs held from the close: a label at their start, where the gap label goes

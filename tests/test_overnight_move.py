@@ -51,6 +51,15 @@ class EngineMove(unittest.TestCase):
         self.assertEqual((f["reference"], f["held_reference"], f["reference_source"]), (self.p, self.s0, "NQ futures test"))
         self.assertEqual(f["moved_at"], (NIGHT - timedelta(minutes=9)).isoformat())
 
+    def test_the_inputs_are_kept_as_numbers(self):
+        # launch audit P3: the futures price and the basis are saved, so the reference can be recounted later
+        bs = 1.001426
+        fut = round(self.p * bs, 2)                                      # a futures print, in ticks
+        r = engine.compute(self.snap, CFG, NIGHT, move_to=dict(self.mv, price=fut / bs, futures=fut, basis=bs))
+        self.assertEqual((r.forward["moved_futures"], r.forward["moved_basis"]), (fut, bs))
+        self.assertAlmostEqual(r.forward["reference"] * r.forward["moved_basis"], fut, delta=1e-9 * fut)
+        self.assertIsNone(self.moved.forward["moved_futures"])          # a move given without them says so
+
     def test_ivs_stay_and_gammas_are_recounted_at_the_futures_price(self):
         held = {r.contract.symbol: r for r in self.held.rows}
         n = 0

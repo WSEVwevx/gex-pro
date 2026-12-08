@@ -80,6 +80,13 @@ def backup_trim(summary: dict, note: str = "OCC open interest + VIX-family vols:
     summary["backup"] = note
 
 
+def _saved_map(m: dict) -> dict:
+    """The mapping as it was shown, with its inputs (launch audit P3, 8 Dec 2026): the factor alone could not be
+    re-checked, because the futures price and the options price it came from were not kept."""
+    keep = ("factor", "offset", "method", "futures_ref", "futures_time", "source_ref", "source_time", "futures_ref_mode")
+    return {k: m.get(k) for k in keep}
+
+
 def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
              alerts: Optional[AlertEngine] = None, futures_ref: Optional[tuple] = None) -> dict:
     src = SOURCES[cfg.source]
@@ -169,7 +176,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
                            provider=summary["provider"]) if res.status != "UNAVAILABLE" else ""
     if store:
         # the saved copy keeps the mapping it was shown with, so a replay maps each snapshot as it was (gexsys/timeline.py)
-        store.save(store_key, dict(summary, futures_map={"factor": factor, "offset": offset}) if mapped else summary, raw=snap)
+        store.save(store_key, dict(summary, futures_map=_saved_map(mapped["mapping"])) if mapped else summary, raw=snap)
     # compare like with like: the stored previous summary is in index points, so is `summary`
     # (comparing it with the futures-mapped levels reported the basis as a several-hundred-tick "shift")
     # an outage is reported by the stale check, not as level alerts

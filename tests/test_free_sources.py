@@ -144,6 +144,12 @@ class TestCombined(unittest.TestCase):
             self.assertGreater(r["mapped"]["mapping"]["factor"], 1.0)        # r > q: futures above index
             self.assertIn("carry-model", r["mapped"]["mapping"]["futures_ref_mode"])
             self.assertEqual(len(list(SnapshotStore(tmp).iter_summaries("NQ-OCC"))), 1)
+            # launch audit P3: the saved copy keeps the mapping with its inputs, and they recount the factor
+            fm = next(SnapshotStore(tmp).iter_summaries("NQ-OCC"))["futures_map"]
+            self.assertEqual(fm["factor"], r["mapped"]["mapping"]["factor"])
+            self.assertAlmostEqual(fm["futures_ref"] / fm["source_ref"], fm["factor"], delta=1e-12)
+            self.assertEqual((fm["method"], fm["offset"]), ("ratio", 0.0))
+            self.assertTrue(fm["futures_ref_mode"].startswith("carry-model"))
 
     def test_measured_basis_is_a_session_median_with_carry_fallback(self):
         # stress test C1: the 4% carry model sat 22 NQ points below the market; the measured basis is the median
