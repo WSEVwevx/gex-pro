@@ -301,6 +301,8 @@ class Workflows(unittest.TestCase):
     def test_the_public_chain_only_dispatches_the_private_capture(self):
         t = self.TRIGGER
         self.assertIn("gh workflow run capture.yml -R WSEVwevx/gex-pro-data -f slot=", t)
+        # the dispatch token cannot read the private repo's default branch (8 Dec: 27 of 44 runs failed on it)
+        self.assertIn('-f slot="$slot" --ref main', t)
         self.assertIn("GH_TOKEN: ${{ secrets.CAPTURE_DISPATCH_TOKEN }}", t)
         self.assertIn("python -m gexpro --log-level WARNING cloud-next", t)
         self.assertIn("gh workflow run capture-trigger.yml --ref main", t)
