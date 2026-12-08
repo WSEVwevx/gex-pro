@@ -39,7 +39,8 @@ jobs:
           echo "waiting ${wait}s for capture time ${slot}"
           sleep "$wait"
           if [ "$slot" != "-" ]; then
-            gh workflow run capture.yml -R WSEVwevx/gex-pro-data -f slot="$slot"
+            # --ref: without it gh asks for the default branch, which this token may not read (every dispatch failed, 8 Dec)
+            gh workflow run capture.yml -R WSEVwevx/gex-pro-data -f slot="$slot" --ref main
             echo "started the private capture for $(date -u -d "@$slot" +%H:%MZ)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Start the next run
