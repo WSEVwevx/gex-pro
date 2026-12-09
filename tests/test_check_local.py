@@ -11,9 +11,9 @@ spec.loader.exec_module(check)
 
 class Local(unittest.TestCase):
     def test_adds_the_local_hosts_once_and_keeps_others(self):
-        self.assertEqual(check.local_env({})["GEX_OFF_HOSTS"], "api.nasdaq.com")
-        self.assertEqual(check.local_env({"GEX_OFF_HOSTS": "x.org"})["GEX_OFF_HOSTS"], "x.org,api.nasdaq.com")
-        self.assertEqual(check.local_env({"GEX_OFF_HOSTS": "api.nasdaq.com"})["GEX_OFF_HOSTS"], "api.nasdaq.com")
+        self.assertEqual(check.local_env({})["GEX_OFF_HOSTS"], "api.nasdaq.com,cboe.com")
+        self.assertEqual(check.local_env({"GEX_OFF_HOSTS": "x.org"})["GEX_OFF_HOSTS"], "x.org,api.nasdaq.com,cboe.com")
+        self.assertEqual(check.local_env({"GEX_OFF_HOSTS": "api.nasdaq.com,cboe.com"})["GEX_OFF_HOSTS"], "api.nasdaq.com,cboe.com")
 
     def test_the_same_hosts_as_start_bat(self):
         bat = (ROOT / "START.bat").read_text(encoding="utf-8")

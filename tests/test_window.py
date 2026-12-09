@@ -267,9 +267,9 @@ class Launcher(unittest.TestCase):
         cmd = window.service_cmd(r"C:\Py\python.exe")
         self.assertEqual(cmd[1:], ["-m", "gexpro", "--log-level", "WARNING", "serve", "--auto", "--window"])
         env = window.service_env({"PATH": "x"})
-        self.assertEqual((env["GEX_OFF_HOSTS"], env["GEX_LSE"]), ("api.nasdaq.com", "1"))
+        self.assertEqual((env["GEX_OFF_HOSTS"], env["GEX_LSE"]), ("api.nasdaq.com,cboe.com", "1"))
         bat = (ROOT / "START.bat").read_text(encoding="utf-8")
-        self.assertIn('set "GEX_OFF_HOSTS=api.nasdaq.com"', bat)
+        self.assertIn('set "GEX_OFF_HOSTS=api.nasdaq.com,cboe.com"', bat)
         self.assertIn('set "GEX_LSE=1"', bat)
         self.assertIn("serve --auto", bat)
 

@@ -6,7 +6,7 @@ title GEX PRO - keep this window open
 set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 if not exist "%PY%" set "PY=py"
 rem Hosts this computer never asks (the hosted site still does): feeds/hostswitch.py
-set "GEX_OFF_HOSTS=api.nasdaq.com"
+set "GEX_OFF_HOSTS=api.nasdaq.com,cboe.com"
 rem The OCC chain's per-strike smile from London Strategic Edge (your key in %USERPROFILE%\.lse_key): this PC only
 set "GEX_LSE=1"
 rem Your Tradier full option chain (token in %USERPROFILE%\.tradier_key), read-only, this PC only; OCC if it fails

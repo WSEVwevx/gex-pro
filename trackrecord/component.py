@@ -66,10 +66,11 @@ def host_off(url: str) -> Optional[str]:
     """GEX_OFF_HOSTS, the same contract as feeds/hostswitch.py (a test checks they agree)."""
     host = (urllib.parse.urlparse(url).hostname or "").lower()
     raw = os.environ.get("GEX_OFF_HOSTS")
-    if raw is None:                    # unset: api.nasdaq.com is off except on GitHub's servers (as hostswitch)
-        raw = "" if os.environ.get("GITHUB_ACTIONS") == "true" else "api.nasdaq.com"
+    if raw is None:                    # unset: api.nasdaq.com and cboe.com are off except on GitHub's servers (as hostswitch)
+        raw = "" if os.environ.get("GITHUB_ACTIONS") == "true" else "api.nasdaq.com,cboe.com"
     off = {h.strip().lower() for h in raw.split(",") if h.strip()}
-    return f"{host} is switched off on this computer (GEX_OFF_HOSTS)" if host and host in off else None
+    hit = bool(host) and any(host == h or host.endswith("." + h) for h in off)     # subdomains too (cdn.cboe.com)
+    return f"{host} is switched off on this computer (GEX_OFF_HOSTS)" if hit else None
 
 
 SAME_EVENING_SETTLE = timedelta(minutes=60)

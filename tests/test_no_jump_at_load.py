@@ -60,7 +60,7 @@ class NoJumpAtLoad(unittest.TestCase):
         self.assertIn("if(!v || loading[page]) return;", JS)
         self.assertIn('Promise.allSettled(loads).then(() => { loading[p]--; if(page === p) settle(); });', JS)
         self.assertIn('if(p === "track") pageLoad(p, loadTrack());', JS)
-        self.assertIn('if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies());', JS)
+        self.assertIn('if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));', JS)
         self.assertIn("await Promise.allSettled([loadTrackSmile(), loadTrackOcc()]);", JS)
 
     def test_empty_cards_show_a_loading_line_so_their_height_is_not_saved(self):

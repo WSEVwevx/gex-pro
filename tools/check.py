@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))      # the project's packages, for the market calendar
 from gexsys import marketcal  # noqa: E402
 
-LOCAL_OFF = ("api.nasdaq.com",)                     # as START.bat; Cboe is no longer asked by any code
+LOCAL_OFF = ("api.nasdaq.com", "cboe.com")          # as START.bat: this PC never asks Cboe (any subdomain)
 
 
 def local_env(env: dict) -> dict:

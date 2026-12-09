@@ -15,6 +15,7 @@ endpoints (or data/*.json files on the hosted site).
 """
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from typing import Protocol
 
@@ -37,6 +38,7 @@ from .studies import StudiesComponent
 from .cloud_capture import CloudCapture
 from .tradier_archive import TradierArchive, root as tradier_root
 from .tradier_tape import TradierTape
+from .vixspx import VixSpxComponent
 
 
 class Component(Protocol):
@@ -79,8 +81,10 @@ def default_components(gex_configs) -> list:
     tape = TradierTape(base=tradier_root(gex.configs))          # every trade, from Tradier's timesales, each night
     # the private repo's Tradier captures while this PC is off, pulled back here; its heartbeat keeps them quiet meanwhile
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, MathCheckComponent(), AboutComponent(),
-            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud])]
+    # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
+    vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *vix, MathCheckComponent(), AboutComponent(),
+            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *vix])]
 
 
 PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens
