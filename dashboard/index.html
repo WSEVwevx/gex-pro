@@ -7,7 +7,7 @@
 <meta name="description" content="GEX PRO: options gamma-exposure terminal for NQ and ES futures">
 <meta name="color-scheme" content="dark light">
 <script>/* theme before first paint: saved choice, else the system setting */
-try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; } catch(e) { document.documentElement.dataset.theme = "dark"; }
+try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; var u = localStorage.getItem("gex.ui"); document.documentElement.dataset.ui = /^(holo|field|space)$/.test(u || "") ? u : "holo"; } catch(e) { document.documentElement.dataset.theme = "dark"; document.documentElement.dataset.ui = "holo"; }
 document.documentElement.classList.add("booting");   /* the area shows once app.js has laid it out: no jump at load */
 setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 1500);   /* even if app.js fails */
 </script>
@@ -65,6 +65,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <button role="tab" data-p="library" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M4 4h4v12H4zM9 4h3v12H9zM13 5l3 1-3 11-3-1z"/></svg><span>Library</span><kbd>LIB</kbd></button>
     <button role="tab" data-p="glossary" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M5 3h9a2 2 0 0 1 2 2v12H6a1 1 0 0 1-1-1zM5 15h11M8 7h5M8 10h3"/></svg><span>Glossary</span><kbd>GLOS</kbd></button>
     <button role="tab" data-p="health" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M2 10h4l2-5 4 10 2-5h4"/></svg><span>Data health</span><kbd>DATA</kbd></button>
+    <button role="tab" data-p="settings" aria-selected="false"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3M4.3 4.3l2.1 2.1M13.6 13.6l2.1 2.1M4.3 15.7l2.1-2.1M13.6 6.4l2.1-2.1"/></svg><span>Settings</span><kbd>SET</kbd></button>
     <span class="spacer"></span>
     <button class="side-help notes-btn" id="notesBtn" aria-pressed="false" title="Show the one-line notes under each number (D)"><svg viewBox="0 0 20 20"><path d="M4 5h12M4 9h12M4 13h8"/></svg><span>Notes</span><kbd>D</kbd></button>
     <button class="side-help" id="keysBtn" title="Keyboard shortcuts (?)"><svg viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="10" rx="2"/><path d="M5 9h1M8 9h1M11 9h1M14 9h1M6 12h8"/></svg><span>Shortcuts</span><kbd>?</kbd></button>
@@ -405,6 +406,24 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="trk-kpis" id="vxKpis"><div class="skeleton">Loading</div></div>
         <div class="vx-wrap" id="vxWrap"><svg id="vxChart" role="img" aria-label="S&amp;P 500 and VIX daily closes, last five years"></svg></div>
         <div class="expl" id="vxNote"></div>
+      </section>
+    </div>
+
+    <!-- SETTINGS: the look of the whole site (owner, 9 Dec 2026), saved in this browser -->
+    <div id="settingsView" hidden>
+      <section class="card" data-help="settings">
+        <div class="head"><h2>Look</h2><span class="sub">the whole site · saved in this browser</span></div>
+        <div class="ui-opts" role="radiogroup" aria-label="Look" id="uiOpts">
+          <button class="ui-opt" role="radio" data-ui="holo"><span class="ui-sw holo" aria-hidden="true"></span><b>Holo terminal</b><span class="sub">mono type, hairline frames with corner marks, a faint grid</span></button>
+          <button class="ui-opt" role="radio" data-ui="field"><span class="ui-sw field" aria-hidden="true"></span><b>Gamma field</b><span class="sub">the calm look: soft cards, sans type</span></button>
+          <button class="ui-opt" role="radio" data-ui="space"><span class="ui-sw space" aria-hidden="true"></span><b>σ-space</b><span class="sub">open panels on σ bands, light type, mono numbers</span></button>
+        </div>
+      </section>
+      <section class="card" data-help="settings">
+        <div class="head"><h2>Theme</h2></div>
+        <div class="ui-opts" role="radiogroup" aria-label="Theme" id="thOpts">
+          <button class="ui-opt" role="radio" data-th="dark"><b>Dark</b></button><button class="ui-opt" role="radio" data-th="light"><b>Light</b></button>
+        </div>
       </section>
     </div>
 

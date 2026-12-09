@@ -95,7 +95,9 @@ on the page in the same units, with its time. A historical tendency appears only
 ## Holo terminal (Cockpit, owner 9 Dec 2026)
 The Cockpit uses the Holo terminal look: `--mono` for its text and numbers, `--holo` hairline frames with `--pos`
 corner reticles, a faint `--holo-grid`, and uppercase mono micro-labels. It is an owner-approved exception to "one
-face"; a Settings switch between looks (Holo / Gamma field / σ-space) for the whole site is planned.
+face".
+Settings (owner, 9 Dec 2026) switches the whole site between three looks on `<html data-ui>`: Holo terminal (the default),
+Gamma field (the plain cards) and σ-space (open panels on σ bands). A look changes only how things are drawn.
 
 ## Fixed palettes
 The quote tape (`--tape-*`) and the indicator source (`--code-*`) stay dark in both themes on purpose.

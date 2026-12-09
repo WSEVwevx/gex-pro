@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -203,7 +203,7 @@ try { localStorage.removeItem("gex.page"); } catch(e) {}
 let impactF = store.get("gex.impact", "med");       // high | med | all
 let curF = store.get("gex.cur", "USD");             // USD | all
 let news = null;
-const VIEW_IDS = ["levels", "ladder", "heatmap", "cockpit", "screener", "bias", "track", "backtest", "briefings", "news", "indicator", "library", "glossary", "health"];
+const VIEW_IDS = ["levels", "ladder", "heatmap", "cockpit", "screener", "bias", "track", "backtest", "briefings", "news", "indicator", "library", "glossary", "health", "settings"];
 // the backup chain is OCC open interest only: no traded volume, so the volume figures say why they are missing
 const NO_VOLUME = "unavailable: OCC open interest has no volume";
 function setPage(p){
@@ -1269,7 +1269,7 @@ const PAGES = [
   ["levels", "Levels", "LVL"], ["ladder", "Live table", "LIVE"], ["heatmap", "Heatmap", "HEAT"], ["screener", "Screener", "SCRN"],
   ["bias", "Bias", "BIAS"], ["track", "Track record", "TRK"], ["briefings", "Briefings", "BRF"], ["news", "News", "NEWS"], ["indicator", "Indicator", "IND"],
   ["library", "Library", "LIB"], ["glossary", "Glossary", "GLOS"], ["health", "Data health", "DATA"],
-  ["backtest", "Backtesting", "BT"], ["cockpit", "Cockpit", "CKPT"]];          // last, so number keys 1-9, 0 keep opening the same pages as before it existed
+  ["backtest", "Backtesting", "BT"], ["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"]];          // last, so number keys 1-9, 0 keep opening the same pages as before it existed
 const NO_MARKET_PAGES = ["news", "indicator", "briefings", "library", "glossary", "track", "backtest", "health"];
 const pickP = v => v && typeof v === "object" ? v.price : v;
 const curW = () => data && (data.workers.find(x => x.market === market && x.result) || data.workers.find(x => x.market === market));
@@ -1486,13 +1486,15 @@ const HELP = {
   heatmap: {title: "GEX heatmap", tldr: "Futures candles with dealer gamma painted behind them, snapshot by snapshot.",
     body: `<p>Behind the candles is the net dealer gamma from every GEX PRO snapshot, each one shown from the moment it was taken until the next, with neighboring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (hedging leans against moves, so price tends to stall or pin there); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the color scale under the chart says how much gamma the brightest color means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncolored rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
     watch: ["Price stalling at a bright blue band = positive-gamma support or resistance", "Price slicing through orange = negative gamma, moves can extend"]},
+  settings: {title: "Settings", tldr: "The look of the whole site and the theme, saved in this browser.",
+    body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Gamma field: the calm look, soft cards and sans type. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and colour meaning stays the same. T also switches the theme."},
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.",
     body: `<p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is Yahoo's delayed futures candle, with its time; levels are in futures prices with the mapping frozen at the open.</p><p>A model of dealer hedging, not advice.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
   paste: {title: "The scheduled paste", tldr: "One text block that carries all levels to TradingView.",
     body: `<p>Published every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, from the same calculation as the Levels page (the paste names its chain, Tradier on this PC or the OCC estimate, and the indicator shows it). One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
 };
-const PAGE_HELP = {cockpit: "cockpit", levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", health: "health"};
+const PAGE_HELP = {cockpit: "cockpit", levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", health: "health", settings: "settings"};
 let exKey = null;
 function openExplain(key){
   const h = HELP[key]; if(!h) return;
@@ -1532,8 +1534,27 @@ document.querySelectorAll("[data-help]").forEach(el => {
 });
 
 // ---------- light / dark mode (the page sets the saved theme before it paints; see index.html)
+// the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Gamma field or σ-space, on <html data-ui>
+const UI_LOOKS = ["holo", "field", "space"];
+function setUi(u){
+  if(!UI_LOOKS.includes(u)) u = "holo";
+  document.documentElement.dataset.ui = u; store.set("gex.ui", u); uiMark();
+  if(window.__hmTheme) window.__hmTheme();
+}
+function uiMark(){
+  const u = document.documentElement.dataset.ui, th = document.documentElement.dataset.theme;
+  document.querySelectorAll("#uiOpts [data-ui]").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.ui === u)); b.tabIndex = b.dataset.ui === u ? 0 : -1; });
+  document.querySelectorAll("#thOpts [data-th]").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.th === th)); b.tabIndex = b.dataset.th === th ? 0 : -1; });
+}
+function radioKeys(box, pick){                       // arrow keys move the choice, as in any radio group
+  box.addEventListener("keydown", e => {
+    if(!/^Arrow/.test(e.key)) return; e.preventDefault();
+    const bs = [...box.querySelectorAll("[role=radio]")], i = bs.indexOf(document.activeElement), d = /Right|Down/.test(e.key) ? 1 : -1;
+    const n = bs[(i + d + bs.length) % bs.length]; pick(n); n.focus();
+  });
+}
 function setTheme(t){
-  document.documentElement.dataset.theme = t; store.set("gex.theme", t);
+  document.documentElement.dataset.theme = t; store.set("gex.theme", t); uiMark();
   $("themeBtn").title = `Switch to ${t === "light" ? "dark" : "light"} mode (T)`;
   if(window.__hmTheme) window.__hmTheme();          // the heatmap chart takes its colours from the theme
   // the window's title bar takes the page's own background (the app window and phones colour it from this)
@@ -1567,6 +1588,7 @@ const COMMANDS = [
   {code: "LEARN", desc: "Start the beginner course", run: () => openLesson(LIB.lessons[0].id)},
   {code: "GLOSSARY", desc: "Open the A-Z glossary", run: () => setPage("glossary")},
   {code: "PASTES", desc: "Past days' 9:30 level pastes, for backtesting", run: showPastes},
+  {code: "SET", desc: "Settings: the look of the site (Holo terminal, Gamma field, σ-space) and the theme", run: () => setPage("settings")},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "FOCUS", desc: "Cockpit focus: the chart, the three nearest levels, the regime and the price (F)", run: () => ckSetMode("focus")},
   {code: "MC", desc: "Cockpit mission control: NQ and ES side by side (M)", run: () => ckSetMode("mc")},
@@ -1638,6 +1660,10 @@ $("keysBtn").onclick = () => showKeys(true);
 function setNotes(on){ document.body.classList.toggle("notes", on); $("notesBtn").setAttribute("aria-pressed", String(on)); store.set("gex.notes", on ? "1" : "0"); }
 $("notesBtn").onclick = () => setNotes(!document.body.classList.contains("notes"));
 setNotes(store.get("gex.notes", "0") === "1");
+document.querySelectorAll("#uiOpts [data-ui]").forEach(b => b.onclick = () => setUi(b.dataset.ui));
+document.querySelectorAll("#thOpts [data-th]").forEach(b => b.onclick = () => setTheme(b.dataset.th));
+radioKeys($("uiOpts"), b => setUi(b.dataset.ui)); radioKeys($("thOpts"), b => setTheme(b.dataset.th));
+uiMark();
 $("keysClose").onclick = () => showKeys(false);
 $("keys").onclick = e => { if(e.target === $("keys")) showKeys(false); };
 // rows and posts that open on a click also open with Enter or Space
