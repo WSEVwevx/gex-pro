@@ -1830,17 +1830,17 @@ function drawVix(){
   rows.forEach((r, i) => { if(r[2] > 30 && b0 == null) b0 = i; if((r[2] <= 30 || i === rows.length - 1) && b0 != null){ bands.push([b0, i]); b0 = null; } });
   const sPath = line(ys, sv);
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
-  svg.innerHTML = `<defs><linearGradient id="vxFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>`
+  svg.innerHTML = `<defs><linearGradient id="vxFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--pos)" stop-opacity=".28"/><stop offset="1" stop-color="var(--pos)" stop-opacity="0"/></linearGradient></defs>`
     + bands.map(([a, z]) => `<rect x="${x(a)}" y="${pt}" width="${Math.max(x(z) - x(a), 2)}" height="${H - pt - pb}" class="vx-zone"/>`).join("")
     + ticks(sLo, sHi).map(v => `<line x1="${pl}" x2="${W - pr}" y1="${ys(v)}" y2="${ys(v)}" class="vx-grid"/><text x="${pl - 8}" y="${ys(v) + 4}" text-anchor="end" class="vx-ax">${num(v, 0)}</text>`).join("")
     + [10, 20, 30, 40, 50, 60, 70, 80].filter(v => v < vHi).map(v => `<text x="${W - pr + 8}" y="${yv(v) + 4}" class="vx-ax vx-v">${v}</text>`).join("")
     + `<line x1="${pl}" x2="${W - pr}" y1="${yv(30)}" y2="${yv(30)}" class="vx-30"/>`
     + years.map(([y, i]) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="vx-ax">${y}</text><line x1="${x(i)}" x2="${x(i)}" y1="${H - pb}" y2="${H - pb + 4}" class="vx-grid"/>`).join("")
     + `<path d="${sPath}L${x(rows.length - 1)},${H - pb}L${pl},${H - pb}Z" fill="url(#vxFill)"/>`
-    + `<path d="${sPath}" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round"/>`
+    + `<path d="${sPath}" fill="none" stroke="var(--pos)" stroke-width="1.6" stroke-linejoin="round"/>`
     + `<path d="${line(yv, r => r[2])}" fill="none" stroke="var(--neg)" stroke-width="1.1" stroke-linejoin="round" opacity=".9"/>`
     + `<circle cx="${x(rows.length - 1)}" cy="${yv(rows.at(-1)[2])}" r="3.5" fill="var(--neg)" class="vx-now"/>`
-    + `<g id="vxHover" visibility="hidden"><line id="vxHair" y1="${pt}" y2="${H - pb}" class="vx-hair"/><circle id="vxDs" r="3.5" fill="var(--accent)"/><circle id="vxDv" r="3.5" fill="var(--neg)"/>`
+    + `<g id="vxHover" visibility="hidden"><line id="vxHair" y1="${pt}" y2="${H - pb}" class="vx-hair"/><circle id="vxDs" r="3.5" fill="var(--pos)"/><circle id="vxDv" r="3.5" fill="var(--neg)"/>`
     + `<rect id="vxBox" rx="6" height="54" width="150" class="vx-box"/><text id="vxT1" class="vx-tip vx-tip-h"></text><text id="vxT2" class="vx-tip"></text><text id="vxT3" class="vx-tip"></text></g>`;
   const g = $("vxHover"), at = (id, k, v) => $(id).setAttribute(k, v);
   svg.onmousemove = e => {
