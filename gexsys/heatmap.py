@@ -239,6 +239,8 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         # where Tradier saved nothing for GAP_S (it refused, e.g. all of 8 Dec 2026), the backup's snapshots from the
         # same folder fill in, labelled: the page showed a whole session as "no saved GEX" while the backup ran
         cols = fill_from_backup(cols, worker.store.root, market, worker.key, since)
+        # and where this PC saved nothing at all (asleep: 8 Dec 2026, 5:51 am to 12:30 pm CT), GitHub's hosted estimate
+        cols = fill_from_hosted(cols, hosted or [], since)
     elif local:
         cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since)
     else:
@@ -257,6 +259,7 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         n_b = sum(1 for c in cols if c.get("backup"))
         out["source"] = ("candles: Yahoo Finance (delayed); GEX: Tradier full-chain snapshots saved on this PC"
                          + (", and this PC's OCC estimate where Tradier had nothing" if n_b else "")
+                         + (", and the hosted build's OCC estimate where this PC saved nothing" if n_h else "")
                          if tradier_only(worker) else
                          "candles: Yahoo Finance (delayed); GEX: snapshots saved on this PC"
                          + (", and the hosted build's for the times this PC was off" if n_h else "")
@@ -311,7 +314,7 @@ class HeatmapCache:
             got = self._data.get(key)
             if got and time.time() - got[0] < self.ttl_s:
                 return got[1]
-        hc, herr = ([], None) if tradier_only(worker) else self.hosted(worker.cfg.market, tf)
+        hc, herr = self.hosted(worker.cfg.market, tf)
         try:
             out = build(worker, tf, hosted=hc, hosted_error=herr)
             self.note(worker.cfg.market)
