@@ -115,6 +115,45 @@ class Touches(unittest.TestCase):
         self.assertEqual(got["C1"], {"minute": 1, "side": 1, "out": "pending", "broke": None})
 
 
+def run2(expr):
+    # the PR 2 helpers need num / money; plain stand-ins (their formatting is tested elsewhere)
+    head = "const num=(x,d)=>Number(x).toFixed(d);const money=x=>String(x);"
+    js = chr(10).join([head, piece("function ckAt("), piece("function ckSavedLevels("), piece("function ckGauges("),
+                     "console.log(JSON.stringify(" + expr + "));"])
+    return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Replay(unittest.TestCase):
+    def test_only_what_was_known_at_t(self):
+        hm = {"candles": [[0, 1, 1, 1, 1], [60, 1, 1, 1, 1], [120, 1, 1, 1, 1]], "columns": [{"t": 50}, {"t": 120}, {"t": 121}]}
+        r = run2("(h=>{const v=ckAt(h,120);return [v.candles.map(c=>c[0]),v.columns.map(c=>c.t),h.candles.length]})(" + json.dumps(hm) + ")")
+        self.assertEqual(r, [[0, 60], [50, 120], 3])                  # the 120 candle closes at 180; the source is untouched
+
+    def test_saved_levels_in_futures(self):
+        r = run2('ckSavedLevels({zg:100,cw:110,pw:null},1.5,10)')
+        self.assertEqual(r, {"ZG": 160, "CW": 175, "PW": None})
+        self.assertEqual(run2("ckSavedLevels(null,1,0)"), {})
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Gauges(unittest.TestCase):
+    S = {"call_total": 200.0, "put_total": -300.0, "gross": 1000.0, "net": -100.0,
+         "by_dte_bucket": {"1DTE": {"abs": 250.0}, "2-7D": {"abs": 400.0}}}
+
+    def test_values(self):
+        g = run2("ckGauges(" + json.dumps(self.S) + ", -1.5)")
+        self.assertEqual([x["key"] for x in g], ["sz", "pc", "near", "hedge"])
+        self.assertAlmostEqual(g[0]["frac"], 0.5); self.assertEqual(g[0]["tone"], "neg")
+        self.assertEqual(g[1]["text"], "1.50"); self.assertAlmostEqual(g[1]["frac"], 0.75)        # |put| / call
+        self.assertEqual(g[2]["text"], "25.0%"); self.assertEqual(g[2]["label"], "1DTE share")    # 250 / 1000
+        self.assertAlmostEqual(g[3]["frac"], 0.1); self.assertEqual(g[3]["tone"], "neg")          # |net| / gross
+
+    def test_missing_says_unavailable(self):
+        g = run2("ckGauges({}, null)")
+        self.assertTrue(all(x["text"] == "-" and "unavailable" in x["note"] for x in g))
+
+
 class Page(unittest.TestCase):
     def test_wired_in(self):
         self.assertIn('data-p="cockpit"', HTML)
@@ -130,8 +169,13 @@ class Page(unittest.TestCase):
             words = " ".join(re.findall(r'"([^"]*)"|`([^`]*)`', text) and [a + b for a, b in re.findall(r'"([^"]*)"|`([^`]*)`', text)])
             self.assertNotRegex(words.lower(), r"\b(buy|sell|should|target|will)\b")
 
-    def test_no_vix_here(self):
-        self.assertNotRegex(CK.lower(), r"vix")                       # the VIX card is the hosted site's only (owner, 8 Dec)
+    def test_vix_gauge_is_hosted_only(self):
+        # the VIX card is the hosted site's only (owner, 8 Dec): one guarded function, called nowhere else
+        fn = piece("function ckVixGauge(")
+        self.assertIn('  if(!STATIC) return "";', fn)
+        rest = CK.replace(fn, "")
+        self.assertEqual(rest.count("ckVixGauge()"), 1)
+        self.assertNotIn("vixspx", rest)
 
     def test_times_come_from_the_calendar(self):
         self.assertNotRegex(CK, r"9:30|09:30|16:00|4:00 PM")          # labels from data.calendar via ckPhase
