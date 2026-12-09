@@ -15,7 +15,7 @@ class SharedHeatChart(unittest.TestCase):
         self.assertEqual(len(re.findall(r"addCandlestickSeries\(\{upColor: lcVar\(\"--good\"\)", JS)), 1)
 
     def test_the_heatmap_tab_keeps_its_settings(self):
-        self.assertIn('const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {span: () => hmSpan, showLv: () => hmShowLv, '
+        self.assertIn('const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, '
                       'showVw: () => hmShowVw, redraw: () => renderHeatmap()});', JS)
 
     def test_no_chart_state_outside_the_function(self):

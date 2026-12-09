@@ -49,7 +49,8 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
   <!-- sidebar navigation (each page has a command code) -->
   <nav class="side" id="pages" role="tablist" aria-label="Pages">
     <div class="side-label">Market</div>
-    <button role="tab" data-p="levels" aria-selected="true"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h9M3 15h12"/></svg><span>Levels</span><kbd>LVL</kbd></button>
+    <button role="tab" data-p="cockpit" aria-selected="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 3v3M10 14v3M3 10h3M14 10h3"/><circle cx="10" cy="10" r="1.5"/></svg><span>Cockpit</span><kbd>CKPT</kbd></button>
+    <button role="tab" data-p="levels" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h9M3 15h12"/></svg><span>Levels</span><kbd>LVL</kbd></button>
     <button role="tab" data-p="ladder" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 4h14M3 8h14M3 12h14M3 16h14"/><path d="M10 2v16" opacity=".45"/></svg><span>Live table</span><kbd>LIVE</kbd></button>
     <button role="tab" data-p="heatmap" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 4h4v4H3zM8 4h4v4H8zM13 4h4v4h-4zM3 9h4v4H3zM8 9h4v4H8zM13 9h4v4h-4zM3 14h4v3H3zM8 14h4v3H8zM13 14h4v3h-4z"/></svg><span>Heatmap</span><kbd>HEAT</kbd></button>
     <button role="tab" data-p="screener" aria-selected="false"><svg viewBox="0 0 20 20"><path d="M3 4h14l-5 6v6l-4-2v-4z"/></svg><span>Screener</span><kbd>SCRN</kbd></button>
@@ -80,7 +81,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <div id="banner" data-reserve></div>
 
     <!-- LEVELS -->
-    <div id="levelsView">
+    <div id="levelsView" hidden>
       <!-- the 5-second answer: price and its time, the regime, the key levels, the plan beside the level map -->
       <section class="lv-head" id="lvHead" data-reserve><div class="eyebrow">Reference price</div><div class="skeleton">Loading</div></section>
       <section class="stats keys" id="keyStrip" data-help="ladder"></section>
@@ -142,6 +143,17 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
           <span class="hm-scale" id="hmScale"></span>
           <span class="hm-note" id="hmNote"></span></div>
       </section>
+    </div>
+
+    <!-- COCKPIT: the session on one screen -->
+    <div id="cockpitView" class="ck">
+      <section class="card ck-ban" data-help="cockpit" id="ckBan"><div class="skeleton">Loading</div></section>
+      <div class="ck-main">
+        <section class="card ck-lad" data-help="cockpit"><div class="head"><h2>Field ladder</h2><span class="sub" id="ckLadSub"></span></div><div id="ckLad"><div class="skeleton">Loading</div></div></section>
+        <section class="card ck-chart" data-help="cockpit"><div class="head"><h2>Chart</h2><span class="sub" id="ckChSub"></span></div>
+          <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's 1-minute futures candles over the gamma heatmap, with a σ grid from the price and today's levels; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
+      </div>
+      <section class="card ck-plan" data-help="cockpit" id="ckPlan"><div class="skeleton">Loading</div></section>
     </div>
 
     <!-- SCREENER: the stocks that move NQ / ES -->

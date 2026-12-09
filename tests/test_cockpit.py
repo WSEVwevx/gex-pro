@@ -1,0 +1,146 @@
+"""The Cockpit tab (dashboard/assets/app.js, "// ---------- Cockpit:"): its numbers, run in node on fixed inputs.
+
+The regime line is the one new number: (close of the last candle that had closed by a snapshot - that snapshot's
+zero gamma in futures) / today's sigma. The first-touch rule is the track record's (trackrecord/reactions.py react),
+checked against the Python function on random 1-minute days (fixed seed)."""
+import json
+import random
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+from trackrecord import reactions
+
+ROOT = Path(__file__).resolve().parents[1]
+JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+CK = JS.split("// ---------- Cockpit:", 1)[1].split("// ---------- glossary:", 1)[0]
+
+
+def piece(start, end="\n}"):
+    return start + JS.split(start, 1)[1].split(end, 1)[0] + end
+
+
+SRC = "\n".join([next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
+                + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
+                + [piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckLadder(")])
+
+
+def run(expr):
+    js = SRC + "\nconsole.log(JSON.stringify(" + expr + "));"
+    return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class RegimeLine(unittest.TestCase):
+    CANDLES = [[1000, 0, 0, 0, 100.0], [1060, 0, 0, 0, 110.0], [1120, 0, 0, 0, 90.0], [5000, 0, 0, 0, 95.0]]
+
+    def line(self, cols, frm=0, to=10 ** 9, sigma=10.0, factor=1.0, offset=0.0):
+        return run(f"ckRegimeLine({json.dumps(self.CANDLES)}, {json.dumps(cols)}, {factor}, {offset}, {sigma}, 60, {frm}, {to})")
+
+    def test_the_formula(self):
+        # a snapshot at 1125 sees the candle that closed at 1120 (opened 1060, close 110), not the one still open
+        self.assertEqual(self.line([{"t": 1125, "zg": 100.0}]), [[1125, 1.0]])
+        # in futures: zg x factor + offset
+        self.assertEqual(self.line([{"t": 1125, "zg": 50.0}], factor=2.0, offset=-5.0), [[1125, (110 - 95) / 10]])
+
+    def test_no_look_ahead_and_no_stale_candle(self):
+        self.assertEqual(self.line([{"t": 1059, "zg": 100.0}]), [])           # no candle has closed yet
+        self.assertEqual(self.line([{"t": 3000, "zg": 100.0}]), [])           # the last close is 1,820 s old
+        self.assertEqual(self.line([{"t": 1125, "zg": None}]), [])
+        self.assertEqual(self.line([{"t": 1125, "zg": 100.0}], frm=2000), [])
+        self.assertEqual(self.line([{"t": 1125, "zg": 100.0}], sigma=0), [])
+
+    def test_columns_in_any_order(self):
+        got = self.line([{"t": 1185, "zg": 100.0}, {"t": 1125, "zg": 100.0}])
+        self.assertEqual(got, [[1125, 1.0], [1185, -1.0]])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Ladder(unittest.TestCase):
+    def test_states(self):
+        lv = [["CW", 1300], ["C1", 1110], ["ZG", 1010], ["P1", 960], ["PW", 960], ["P2", 700]]
+        rows = run(f'ckLadder({json.dumps(lv)}, 1000, 100, {{"C1": {{"broke": 45}}}})')
+        by = {r["name"]: r for r in rows}
+        self.assertEqual([r["name"] for r in rows], ["CW", "C1", "ZG", "P1 · PW", "P2"])     # merged, high to low
+        self.assertEqual(by["ZG"]["state"], "near")                                         # 0.1 sigma
+        self.assertEqual(by["P1 · PW"]["state"], "")                                         # 0.4 sigma
+        self.assertEqual(by["P2"]["state"], "dim")                                           # 3 sigma
+        self.assertEqual(by["CW"]["state"], "dim")
+        self.assertEqual((by["C1"]["state"], by["C1"]["broke"]), ("broken", 45))
+        self.assertAlmostEqual(by["P1 · PW"]["sig"], -0.4)
+        self.assertEqual(by["P1 · PW"]["pts"], -40)
+
+    def test_edges(self):
+        by = {r["name"]: r for r in run('ckLadder([["A", 1025], ["B", 1200]], 1000, 100, {})')}
+        self.assertEqual(by["A"]["state"], "near")                                           # exactly 0.25 sigma
+        self.assertEqual(by["B"]["state"], "")                                               # exactly 2 sigma: not dim
+        self.assertEqual(run('ckLadder([["A", 1000]], null, 100, {})')[0]["state"], "")      # no price: no state
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class Touches(unittest.TestCase):
+    def test_same_as_the_track_record(self):
+        rnd = random.Random(20261209)
+        checked = 0
+        for day in range(60):
+            em, o, n = 100.0, 1000.0, 390
+            bars, p = [], o
+            for m in range(n):
+                hi, lo = p + rnd.uniform(0, 6), p - rnd.uniform(0, 6)
+                p = rnd.uniform(lo, hi)
+                bars.append([m, round(hi, 2), round(lo, 2), round(p, 2)])
+            bars[0][1] = max(bars[0][1], o); bars[0][2] = min(bars[0][2], o)
+            levels = [[f"L{i}", round(o + rnd.uniform(-60, 60), 2)] for i in range(6)]
+            js = run(f"ckTouches({json.dumps(bars)}, {o}, {json.dumps(levels)}, {em}, {n})")
+            rec = {"ratio": 1.0, "em": em, "index_open": o, "bars": bars, "close_min": n}
+            for name, L in levels:
+                py = reactions.react(rec, L)
+                got = js.get(name)
+                if py is None or not py["touched"]:
+                    self.assertIsNone(got, (day, name))
+                    continue
+                self.assertEqual(got["minute"], py["minute"], (day, name))
+                want = py["out"].get(15)
+                self.assertEqual(got["out"], want, (day, name))
+                self.assertEqual(got["broke"], py["minute"] + 15 if want == "break" else None)
+                checked += 1
+        self.assertGreater(checked, 100)
+
+    def test_pending_until_the_horizon_has_a_bar(self):
+        bars = [[0, 1001, 999, 1000], [1, 1012, 1000, 1011]]
+        got = run(f"ckTouches({json.dumps(bars)}, 1000, [[\"C1\", 1010]], 100, 390)")
+        self.assertEqual(got["C1"], {"minute": 1, "side": 1, "out": "pending", "broke": None})
+
+
+class Page(unittest.TestCase):
+    def test_wired_in(self):
+        self.assertIn('data-p="cockpit"', HTML)
+        self.assertIn('id="cockpitView"', HTML)
+        self.assertIn('["cockpit", "Cockpit", "CKPT"]];', JS)        # last: the number keys keep their pages
+        self.assertIn('{code: "COCKPIT",', JS)
+        self.assertIn("cockpitView:[", JS.split("narrow:", 1)[0])
+        self.assertIn("cockpitView:[", JS.split("narrow:", 1)[1])
+
+    def test_no_advice_words(self):
+        help_ = JS.split("  cockpit: {title:", 1)[1].split("\n  paste:", 1)[0]
+        for text in (CK, help_):
+            words = " ".join(re.findall(r'"([^"]*)"|`([^`]*)`', text) and [a + b for a, b in re.findall(r'"([^"]*)"|`([^`]*)`', text)])
+            self.assertNotRegex(words.lower(), r"\b(buy|sell|should|target|will)\b")
+
+    def test_no_vix_here(self):
+        self.assertNotRegex(CK.lower(), r"vix")                       # the VIX card is the hosted site's only (owner, 8 Dec)
+
+    def test_times_come_from_the_calendar(self):
+        self.assertNotRegex(CK, r"9:30|09:30|16:00|4:00 PM")          # labels from data.calendar via ckPhase
+        self.assertIn("sessionPhase(new Date(nowMs), cal)", CK)
+
+    def test_unavailable_says_why(self):
+        self.assertIn("Unavailable: ${esc(k.why)}.", CK)
+        self.assertIn("Chart unavailable: ", CK)
+
+
+if __name__ == "__main__":
+    unittest.main()
