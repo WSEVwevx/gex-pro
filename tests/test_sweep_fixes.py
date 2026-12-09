@@ -48,14 +48,14 @@ class Heatmap(unittest.TestCase):
     def test_the_profile_leaves_room_for_candles_on_a_phone(self):
         # final audit 2026-11-21: from the plot's real width (no 300 px floor), a smaller share under 400 px
         self.assertIn('const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };', JS)
-        self.assertIn('const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, $("hmChart").clientWidth - 80);', JS)
+        self.assertIn('const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, el.clientWidth - 80);', JS)
         self.assertNotIn("Math.max(300, $(\"hmChart\").clientWidth - 80)", JS)
-        fn = JS.split("function renderHeatmap(){", 1)[1].split("\n}\n", 1)[0]
+        fn = JS.split("function heatChart(", 1)[1].split(chr(10) + "}" + chr(10), 1)[0] + JS.split("function renderHeatmap(){", 1)[1].split("\n}\n", 1)[0]
         self.assertNotRegex(fn, r"\b190\s*[*/]|[*/-]\s*190\b")              # every use goes through hmGexW()
 
     def test_the_first_view_waits_for_a_size(self):
-        self.assertIn('else if($("hmChart").clientWidth < 100){', JS)
-        self.assertIn("ro0.disconnect(); renderHeatmap();", JS)
+        self.assertIn('else if(el.clientWidth < 100){', JS)
+        self.assertIn("ro0.disconnect(); cfg.redraw();", JS)
 
     def test_the_axis_labels_are_not_called_now(self):
         self.assertNotIn("= now", HTML)

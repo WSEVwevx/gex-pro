@@ -670,7 +670,7 @@ function render(){
   renderTicker();
   if(page === "ladder") renderLiveTable();
   if(page === "screener") renderScreener();
-  if(page === "heatmap" && hmMarket !== market + hmTf){ hmReset = true; loadHeatmap(); }
+  if(page === "heatmap" && HMC.key !== market + hmTf){ HMC.reset(); loadHeatmap(); }
   $("foot").innerHTML = `Model estimates from ${esc(provName(s.provider || w.provider))} ${opts} options (${liveVol(s) ? `each strike's implied vol from today's live option trades${s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.chain === "occ+lse" ? `each strike's implied vol from the previous session's smile${s.smile && s.smile.credit ? ` · ${esc(s.smile.credit)}` : ""}` : s.backup ? "VIX-family volatility, no option quotes" : s.chain === "tradier" ? `your Tradier quotes, ${s.ref_quality === "RT" ? "real-time" : "not shown to be real-time"}, IV solved from each quote` : s.ref_quality === "RT" ? "real-time quotes" : "15-minute-delayed quotes"}) and end-of-day open interest, assuming dealers are long calls and short puts.
     ${w.result.mapped ? "Futures prices use " + esc(w.result.mapped.mapping.futures_ref_mode) + "; TradingView re-maps with your live chart." : (s.mapping_note ? esc(s.mapping_note) + "." : "")}
     These are proxy levels from index and ETF options, not NQ/ES futures options, and not trading advice.`;
@@ -2286,10 +2286,9 @@ function renderTape(){
 }
 
 // ---------- GEX heatmap: futures candles (Lightweight Charts) with the gamma history painted underneath
-let hm = null, hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null;
+let hm = null;            // the heatmap data, shared by every chart that draws it (Heatmap, Cockpit)
 let hmSpan = store.get("gex.hmspan2", "2d");        // visible range: today's session, two sessions (default), or everything loaded
-let hmReset = true;          // next draw starts at the latest candles with auto-scaled prices (open, market or timeframe change)
-let hmTf = store.get("gex.hmtf", "5m"), hmOpacity = Number(store.get("gex.hmop", "50")), hmShowLv = store.get("gex.hmlv", "1") === "1", hmShowVw = store.get("gex.hmvw", "1") === "1", hmVw = null;
+let hmTf = store.get("gex.hmtf", "5m"), hmOpacity = Number(store.get("gex.hmop", "50")), hmShowLv = store.get("gex.hmlv", "1") === "1", hmShowVw = store.get("gex.hmvw", "1") === "1";
 const hmUrl = () => STATIC ? `data/heatmap-${market}-${hmTf}.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=${hmTf}`;
 // a chart tooltip: shown (class "on") at x, y inside its chart; hidden by removing "on"
 const tipAt = (el, x, y) => { el.classList.add("on"); Object.assign(el.style, {left: x + "px", top: y + "px"}); };
@@ -2464,7 +2463,7 @@ function hmAtlas(pos, neg, maxA){
 // bar time at or before t (columns snap to the candle they fall in)
 function hmSnap(times, t){ let lo = 0, hi = times.length - 1; if(hi < 0 || t < times[0]) return null; while(lo < hi){ const m = (lo + hi + 1) >> 1; times[m] <= t ? lo = m : hi = m - 1; } return times[lo]; }
 class HeatPrimitive {
-  constructor(){ this._view = {zOrder: () => "bottom", renderer: () => ({draw: target => this.draw(target)})}; }
+  constructor(cfg){ this.cfg = cfg; this._view = {zOrder: () => "bottom", renderer: () => ({draw: target => this.draw(target)})}; }
   attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
   detached(){ this.chart = null; }
   updateAllViews(){}
@@ -2552,7 +2551,7 @@ class HeatPrimitive {
         ctx.fillStyle = `rgba(${cssVar("--fg-rgb")},.45)`;
         const pt = new Date(P.t * 1000);       // the profile's own time: after a source outage it is not "now"
         ctx.fillText(`GEX ${pt.toLocaleDateString("en-US", {...ET, weekday: "short"})} ${hmFmt.hm12.format(pt)}`, Math.round(px0 * hr), fs + 2 * vr);
-        if(hmShowLv) for(const m of hm._marks || []){
+        if(this.cfg.showLv()) for(const m of hm._marks || []){
           const y = this.series.priceToCoordinate(m.p); if(y == null) continue;
           const Y = Math.round(y * vr) + .5;
           ctx.strokeStyle = m.col; ctx.fillStyle = m.col; ctx.lineWidth = Math.max(1, Math.round(1.5 * vr));
@@ -2562,7 +2561,7 @@ class HeatPrimitive {
       }
       // walls: one solid line per stretch where the wall held for at least 12 bars (an hour on 5m); shorter
       // stays and zero gamma (an estimate that moves every snapshot) only show as axis labels
-      if(!hmShowLv || !hm._lv) return;
+      if(!this.cfg.showLv() || !hm._lv) return;
       const MIN_BARS = 12;
       ctx.lineWidth = Math.max(1, Math.round(vr)); ctx.globalAlpha = .75;
       for(const [k, col] of [["cw", cssVar("--pos")], ["pw", cssVar("--neg")]]){
@@ -2583,26 +2582,15 @@ class HeatPrimitive {
     });
   }
 }
-// the plot's real width (the chart minus its price axis); the old 300 px floor overstated a phone's plot, and the
-// profile then took nearly half of it (final audit 2026-11-21: "2 days" squeezed on a 375 px phone)
-const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, $("hmChart").clientWidth - 80);
-const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
 function hmColors(){
   return {layout: {background: {type: "solid", color: lcVar("--panel")}, textColor: lcVar("--ink3"), fontFamily: cssVar("--mono"), fontSize: parseFloat(cssVar("--fs-xs")) || 10.5},
     grid: {vertLines: {visible: false}, horzLines: {visible: false}},
     rightPriceScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`}, timeScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`, timeVisible: true, secondsVisible: false},
     crosshair: {mode: 0, vertLine: {color: `rgba(${cssVar("--fg-rgb")},.3)`}, horzLine: {color: `rgba(${cssVar("--fg-rgb")},.3)`}}};
 }
-function renderHeatmap(){
-  $("hmSpan").innerHTML = [["today", "Today"], ["2d", "2 days"], ["all", "All"]].map(([k, t]) => `<button role="tab" aria-selected="${hmSpan === k}" data-k="${k}">${t}</button>`).join("");
-  [...$("hmSpan").children].forEach(b => b.onclick = () => { hmSpan = b.dataset.k; store.set("gex.hmspan2", hmSpan); hmReset = true; renderHeatmap(); });
-  $("hmTf").innerHTML = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"]].map(([k, t]) => `<button role="tab" aria-selected="${hmTf === k}" data-k="${k}">${t}</button>`).join("");
-  [...$("hmTf").children].forEach(b => b.onclick = () => { hmTf = b.dataset.k; store.set("gex.hmtf", hmTf); hmReset = true; loadHeatmap(); });
-  $("hmOpacity").value = hmOpacity; $("hmLevels").checked = hmShowLv; $("hmVwap").checked = hmShowVw;
-  if(!hm || !window.LightweightCharts) return;
-  const LC = window.LightweightCharts;
-  if(!hm.candles.length && !hm.columns.length){ $("hmMsg").textContent = "No candles or GEX history yet. They appear after the next refresh."; $("hmMsg").hidden = false; return; }
-  $("hmMsg").hidden = true;
+// the derived fields of the heatmap data (bar times, smoothed columns, gaps, sessions, today's marks): computed once,
+// read by every chart that draws it
+function hmPrep(){
   hm._times = hm.candles.map(c => c[0]);
   const vals = hm.columns.filter(c => !c.rel).flatMap(c => c.v.map(Math.abs)).filter(v => v > 0).sort((a, b) => a - b);
   hm._scale = vals.length ? vals[Math.floor(vals.length * 0.97)] || 1 : 1;
@@ -2624,98 +2612,126 @@ function renderHeatmap(){
     ...(nr.zero_gamma && nr.zero_gamma.price != null ? [{p: fut(nr.zero_gamma.price), label: "0D flip", col: cssVar("--zg")}] : [])];
   // merge marks at the same price into one label (C1 · Ab1)
   hm._marks = hm._marks.reduce((a, m) => { const o = a.find(x => Math.abs(x.p - m.p) < 0.5); if(o) o.label += " · " + m.label; else a.push({...m}); return a; }, []);
-  const fresh = !hmChart;
-  if(fresh){
-    hmChart = LC.createChart($("hmChart"), Object.assign({autoSize: true, handleScale: {axisPressedMouseMove: true}}, hmColors()));
-    hmChart.applyOptions(hmTimeOpts());
-    // two days of 1-minute bars (~2,700) must fit the width: below the library's default minimum bar spacing
-    // (0.5 px) it ignores the requested range and falls back to its default zoom
-    hmChart.applyOptions({timeScale: {minBarSpacing: 0.05}});
-    // a real width change (window resize, phone rotation) re-frames the chosen span; the library alone keeps the old
-    // bar spacing, so a wider window showed empty days on the left (sweep 2026-11-21)
-    let hmW = $("hmChart").clientWidth, hmRT = 0;
-    new ResizeObserver(() => { const w = $("hmChart").clientWidth;
-      if(w >= 100 && Math.abs(w - hmW) > 40){ hmW = w; clearTimeout(hmRT); hmRT = setTimeout(() => { hmReset = true; renderHeatmap(); }, 200); } }).observe($("hmChart"));
-    hmCandles = hmChart.addCandlestickSeries({upColor: lcVar("--good"), downColor: lcVar("--bad"), borderVisible: false, wickUpColor: lcVar("--good"), wickDownColor: lcVar("--bad"),
-      priceLineVisible: true, priceLineStyle: LC.LineStyle.Dotted, priceLineWidth: 1});
-    hmPrim = new HeatPrimitive(); hmCandles.attachPrimitive(hmPrim);
-    hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "VWAP", crosshairMarkerVisible: false});
-    hmChart.subscribeCrosshairMove(hmHover);
-    let roTimer = null;
-    hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(roTimer); roTimer = setTimeout(() => {
-      const want = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
-      if(Math.abs(want - hmChart.timeScale().options().rightOffset) > 2) hmChart.timeScale().applyOptions({rightOffset: want}); }, 150); });
-    $("hmChart").appendChild($("hmTip")); $("hmChart").appendChild($("hmMsg"));   // keep them above the chart's canvases
-  } else { hmChart.applyOptions(hmColors()); hmChart.applyOptions(hmTimeOpts()); }
-  // room right of the last candle for the latest profile: about 190 px (less on a phone), whatever the zoom
-  const ro = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
-  hmChart.timeScale().applyOptions({rightOffset: ro});
-  // keep the user's zoom only for a redraw of the same data's market and timeframe (a range picked while
-  // another timeframe loads applies when that data arrives)
-  const keep = !hmReset && hmMarket === hm._key ? hmChart.timeScale().getVisibleLogicalRange() : null;
-  hmCandles.setData(hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})));
-  hmVw.applyOptions({color: lcVar("--warn"), visible: hmShowVw});
-  hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
-  // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
-  hm._lv = {};
-  const C = hm._cols;
-  for(const k of ["cw", "pw"]){
-    const st = hmSteady(C.map(c => c[k] == null ? null : Math.round((c[k] * hm.factor + hm.offset) * 4) / 4));
-    hm._lv[k] = C.map((c, i) => [c._bar, C[i + 1] ? C[i + 1]._bar : null, st[i]]);
+}
+// one heatmap chart in a box: the Heatmap tab and the Cockpit each own one, drawing the same data with their own settings
+// cfg: span() "today" | "2d" | "all", showLv(), showVw(), redraw() (the owner's full redraw after a real resize)
+function heatChart(el, tip, msg, cfg){
+  let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null;
+  let hmReset = true;          // next draw starts at the latest candles with auto-scaled prices (open, market or timeframe change)
+  // the plot's real width (the chart minus its price axis); the old 300 px floor overstated a phone's plot, and the
+  // profile then took nearly half of it (final audit 2026-11-21: "2 days" squeezed on a 375 px phone)
+  const hmPlotW = () => (hmChart && hmChart.timeScale().width()) || Math.max(100, el.clientWidth - 80);
+  const hmGexW = () => { const p = hmPlotW(); return Math.min(190, Math.round(p * (p < 400 ? 0.28 : 0.38))); };
+  function draw(){
+  const LC = window.LightweightCharts;
+    const fresh = !hmChart;
+    if(fresh){
+      hmChart = LC.createChart(el, Object.assign({autoSize: true, handleScale: {axisPressedMouseMove: true}}, hmColors()));
+      hmChart.applyOptions(hmTimeOpts());
+      // two days of 1-minute bars (~2,700) must fit the width: below the library's default minimum bar spacing
+      // (0.5 px) it ignores the requested range and falls back to its default zoom
+      hmChart.applyOptions({timeScale: {minBarSpacing: 0.05}});
+      // a real width change (window resize, phone rotation) re-frames the chosen span; the library alone keeps the old
+      // bar spacing, so a wider window showed empty days on the left (sweep 2026-11-21)
+      let hmW = el.clientWidth, hmRT = 0;
+      new ResizeObserver(() => { const w = el.clientWidth;
+        if(w >= 100 && Math.abs(w - hmW) > 40){ hmW = w; clearTimeout(hmRT); hmRT = setTimeout(() => { hmReset = true; cfg.redraw(); }, 200); } }).observe(el);
+      hmCandles = hmChart.addCandlestickSeries({upColor: lcVar("--good"), downColor: lcVar("--bad"), borderVisible: false, wickUpColor: lcVar("--good"), wickDownColor: lcVar("--bad"),
+        priceLineVisible: true, priceLineStyle: LC.LineStyle.Dotted, priceLineWidth: 1});
+      hmPrim = new HeatPrimitive(cfg); hmCandles.attachPrimitive(hmPrim);
+      hmVw = hmChart.addLineSeries({lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "VWAP", crosshairMarkerVisible: false});
+      hmChart.subscribeCrosshairMove(hmHover);
+      let roTimer = null;
+      hmChart.timeScale().subscribeVisibleLogicalRangeChange(() => { clearTimeout(roTimer); roTimer = setTimeout(() => {
+        const want = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
+        if(Math.abs(want - hmChart.timeScale().options().rightOffset) > 2) hmChart.timeScale().applyOptions({rightOffset: want}); }, 150); });
+      el.appendChild(tip); el.appendChild(msg);   // keep them above the chart's canvases
+    } else { hmChart.applyOptions(hmColors()); hmChart.applyOptions(hmTimeOpts()); }
+    // room right of the last candle for the latest profile: about 190 px (less on a phone), whatever the zoom
+    const ro = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
+    hmChart.timeScale().applyOptions({rightOffset: ro});
+    // keep the user's zoom only for a redraw of the same data's market and timeframe (a range picked while
+    // another timeframe loads applies when that data arrives)
+    const keep = !hmReset && hmMarket === hm._key ? hmChart.timeScale().getVisibleLogicalRange() : null;
+    hmCandles.setData(hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})));
+    hmVw.applyOptions({color: lcVar("--warn"), visible: cfg.showVw()});
+    hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
+    // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
+    hm._lv = {};
+    const C = hm._cols;
+    for(const k of ["cw", "pw"]){
+      const st = hmSteady(C.map(c => c[k] == null ? null : Math.round((c[k] * hm.factor + hm.offset) * 4) / 4));
+      hm._lv[k] = C.map((c, i) => [c._bar, C[i + 1] ? C[i + 1]._bar : null, st[i]]);
+    }
+    (hmLines.tags || []).forEach(l => hmCandles.removePriceLine(l));
+    const lastCol = hm.columns[hm.columns.length - 1];
+    hmLines.tags = !cfg.showLv() || !lastCol ? [] : [["zg", "ZG", cssVar("--zg")], ["cw", "CW", cssVar("--pos")], ["pw", "PW", cssVar("--neg")]]
+      .filter(([k]) => lastCol[k] != null)
+      .map(([k, title, color]) => hmCandles.createPriceLine({price: Math.round((lastCol[k] * hm.factor + hm.offset) * 4) / 4, color, title, lineVisible: false, axisLabelVisible: true}));
+    if(keep) hmChart.timeScale().setVisibleLogicalRange(keep);
+    else if(el.clientWidth < 100){                 // not laid out yet (a hidden tab): set the view once it has a size
+      hmReset = true;
+      const ro0 = new ResizeObserver(() => { if(el.clientWidth >= 100){ ro0.disconnect(); cfg.redraw(); } }); ro0.observe(el);
+    } else {
+      hmCandles.priceScale().applyOptions({autoScale: true}); hmReset = false;
+      const n = hm.candles.length, st = hm._starts || [0];
+      // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
+      const young = st.length > 1 && n && hm._times[n - 1] - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
+      const from = Math.max(0, (cfg.span() === "all" ? 0 : st[Math.max(0, st.length - (cfg.span() === "2d" ? 2 : 1) - young)] || 0) - 2);
+      // pick the right offset so the profile space is hmGexW() once the candles fill the rest of the width
+      const plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
+      const ro2 = Math.max(16, Math.round(gw * bars / Math.max(100, plot - gw)));
+      hmChart.timeScale().applyOptions({rightOffset: ro2});
+      hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2});
+      // autoSize measures the box a frame later and then keeps its default zoom: set the span again once it has
+      requestAnimationFrame(() => requestAnimationFrame(() => hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2})));
+    }
+    if(hm._key === market + hmTf) hmMarket = hm._key;
   }
-  (hmLines.tags || []).forEach(l => hmCandles.removePriceLine(l));
-  const lastCol = hm.columns[hm.columns.length - 1];
-  hmLines.tags = !hmShowLv || !lastCol ? [] : [["zg", "ZG", cssVar("--zg")], ["cw", "CW", cssVar("--pos")], ["pw", "PW", cssVar("--neg")]]
-    .filter(([k]) => lastCol[k] != null)
-    .map(([k, title, color]) => hmCandles.createPriceLine({price: Math.round((lastCol[k] * hm.factor + hm.offset) * 4) / 4, color, title, lineVisible: false, axisLabelVisible: true}));
-  if(keep) hmChart.timeScale().setVisibleLogicalRange(keep);
-  else if($("hmChart").clientWidth < 100){                 // not laid out yet (a hidden tab): set the view once it has a size
-    hmReset = true;
-    const ro0 = new ResizeObserver(() => { if($("hmChart").clientWidth >= 100){ ro0.disconnect(); renderHeatmap(); } }); ro0.observe($("hmChart"));
-  } else {
-    hmCandles.priceScale().applyOptions({autoScale: true}); hmReset = false;
-    const n = hm.candles.length, st = hm._starts || [0];
-    // a session under 3 hours old (just after the 18:00 reopen) is too short to count as one of the days shown
-    const young = st.length > 1 && n && hm._times[n - 1] - hm._times[st[st.length - 1]] < 3 * 3600 ? 1 : 0;
-    const from = Math.max(0, (hmSpan === "all" ? 0 : st[Math.max(0, st.length - (hmSpan === "2d" ? 2 : 1) - young)] || 0) - 2);
-    // pick the right offset so the profile space is hmGexW() once the candles fill the rest of the width
-    const plot = hmPlotW(), bars = Math.max(1, n - from), gw = hmGexW();
-    const ro2 = Math.max(16, Math.round(gw * bars / Math.max(100, plot - gw)));
-    hmChart.timeScale().applyOptions({rightOffset: ro2});
-    hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2});
-    // autoSize measures the box a frame later and then keeps its default zoom: set the span again once it has
-    requestAnimationFrame(() => requestAnimationFrame(() => hmChart.timeScale().setVisibleLogicalRange({from, to: n + ro2})));
+  function hmHover(p){
+    if(!p || !p.time || !p.point || !hm){ tip.classList.remove("on"); return; }
+    const price = hmCandles.coordinateToPrice(p.point.y);
+    let col = null; for(const c of hm.columns){ if(hmSnap(hm._times, c.t) <= p.time) col = c; else break; }
+    if(price == null || !col){ tip.classList.remove("on"); return; }
+    if(p.time - col.t > HM_GAP_S){
+      tip.innerHTML = `<b>${num(price, 2)}</b> · no GEX saved for this time<br><span class="c-ink3">the newest saved snapshot is ${esc(new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}))} ET</span>`;
+      tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60)); return; }
+    const j = Math.round(((price - hm.offset) / hm.factor - col.base) / col.w), v = col.v[j];
+    const when = new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"});
+    const from = col.src ? ` · ${esc(col.src)}` : "";        // the local heatmap names each column's source
+    const held = !col.held ? "" : col.moved
+      ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
+      : `<br><span class="c-ink3">held from the last close: these options are not trading now, so the levels move again when they reopen</span>`;
+    tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
+      + `<br><span class="c-ink3">ZG ${num(col.zg * hm.factor + hm.offset, 0)} · CW ${num(col.cw * hm.factor + hm.offset, 0)} · PW ${num(col.pw * hm.factor + hm.offset, 0)}</span>`;
+    tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60));
   }
-  if(hm._key === market + hmTf) hmMarket = hm._key;
+  return {draw, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
+    get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; },
+    vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
+}
+const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {span: () => hmSpan, showLv: () => hmShowLv, showVw: () => hmShowVw, redraw: () => renderHeatmap()});
+function renderHeatmap(){
+  $("hmSpan").innerHTML = [["today", "Today"], ["2d", "2 days"], ["all", "All"]].map(([k, t]) => `<button role="tab" aria-selected="${hmSpan === k}" data-k="${k}">${t}</button>`).join("");
+  [...$("hmSpan").children].forEach(b => b.onclick = () => { hmSpan = b.dataset.k; store.set("gex.hmspan2", hmSpan); HMC.reset(); renderHeatmap(); });
+  $("hmTf").innerHTML = [["1m", "1m"], ["5m", "5m"], ["15m", "15m"]].map(([k, t]) => `<button role="tab" aria-selected="${hmTf === k}" data-k="${k}">${t}</button>`).join("");
+  [...$("hmTf").children].forEach(b => b.onclick = () => { hmTf = b.dataset.k; store.set("gex.hmtf", hmTf); HMC.reset(); loadHeatmap(); });
+  $("hmOpacity").value = hmOpacity; $("hmLevels").checked = hmShowLv; $("hmVwap").checked = hmShowVw;
+  if(!hm || !window.LightweightCharts) return;
+  if(!hm.candles.length && !hm.columns.length){ $("hmMsg").textContent = "No candles or GEX history yet. They appear after the next refresh."; $("hmMsg").hidden = false; return; }
+  $("hmMsg").hidden = true;
+  hmPrep();
+  HMC.draw();
   const rel = hm.columns.filter(c => c.rel).length;
   $("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;
   $("hmNote").textContent = rel ? `${rel} older snapshot${rel === 1 ? "" : "s"} shown at relative strength` : "";
   $("hmScale").innerHTML = `<i class="hm-ramp"></i>brightest ≈ ±${money(hm._scale * 1e6).replace(/^[+-]/, "")} of gamma per 1% move`;
-  hmPrim.requestUpdate && hmPrim.requestUpdate();
+  HMC.update();
 }
-function hmHover(p){
-  const tip = $("hmTip");
-  if(!p || !p.time || !p.point || !hm){ tip.classList.remove("on"); return; }
-  const price = hmCandles.coordinateToPrice(p.point.y);
-  let col = null; for(const c of hm.columns){ if(hmSnap(hm._times, c.t) <= p.time) col = c; else break; }
-  if(price == null || !col){ tip.classList.remove("on"); return; }
-  if(p.time - col.t > HM_GAP_S){
-    tip.innerHTML = `<b>${num(price, 2)}</b> · no GEX saved for this time<br><span class="c-ink3">the newest saved snapshot is ${esc(new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"}))} ET</span>`;
-    tipAt(tip, Math.min(p.point.x + 16, $("hmChart").clientWidth - 260), Math.max(8, p.point.y - 60)); return; }
-  const j = Math.round(((price - hm.offset) / hm.factor - col.base) / col.w), v = col.v[j];
-  const when = new Date(col.t * 1000).toLocaleString("en-US", {...ET, weekday: "short", hour: "numeric", minute: "2-digit"});
-  const from = col.src ? ` · ${esc(col.src)}` : "";        // the local heatmap names each column's source
-  const held = !col.held ? "" : col.moved
-    ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
-    : `<br><span class="c-ink3">held from the last close: these options are not trading now, so the levels move again when they reopen</span>`;
-  tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
-    + `<br><span class="c-ink3">ZG ${num(col.zg * hm.factor + hm.offset, 0)} · CW ${num(col.cw * hm.factor + hm.offset, 0)} · PW ${num(col.pw * hm.factor + hm.offset, 0)}</span>`;
-  tipAt(tip, Math.min(p.point.x + 16, $("hmChart").clientWidth - 260), Math.max(8, p.point.y - 60));
-}
-window.__hmTheme = () => { if(hmChart) renderHeatmap(); };
-window.__hmOpen = () => { hmReset = true; if(data) loadHeatmap(); };
-$("hmOpacity").addEventListener("input", e => { hmOpacity = Number(e.target.value); store.set("gex.hmop", String(hmOpacity)); hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(); });
-$("hmVwap").addEventListener("change", e => { hmShowVw = e.target.checked; store.set("gex.hmvw", hmShowVw ? "1" : "0"); if(hmVw) hmVw.applyOptions({visible: hmShowVw}); });
+window.__hmTheme = () => { if(HMC.chart) renderHeatmap(); };
+window.__hmOpen = () => { HMC.reset(); if(data) loadHeatmap(); };
+$("hmOpacity").addEventListener("input", e => { hmOpacity = Number(e.target.value); store.set("gex.hmop", String(hmOpacity)); HMC.update(); });
+$("hmVwap").addEventListener("change", e => { hmShowVw = e.target.checked; store.set("gex.hmvw", hmShowVw ? "1" : "0"); HMC.vwap(hmShowVw); });
 $("hmLevels").addEventListener("change", e => { hmShowLv = e.target.checked; store.set("gex.hmlv", hmShowLv ? "1" : "0"); renderHeatmap(); });
 
 // ---------- screener: the stocks that move NQ and ES (index weights x today's move, in futures points)
