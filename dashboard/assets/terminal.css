@@ -636,7 +636,7 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 .vx-calm{color:var(--pos)}
 .vx-elevated{color:var(--high-fg)}
 .vx-stress{color:var(--neg)}
-.vx-ks{background:var(--accent)}
+.vx-ks{background:var(--pos)}
 .vx-kv{background:var(--neg)}
 .vx-key{display:inline-flex;align-items:center;gap:var(--sp-1);margin-right:var(--sp-3);font-size:var(--fs-xs);color:var(--ink2)}
 .vx-key i{display:inline-block;width:14px;height:3px;border-radius:var(--r-1)}
