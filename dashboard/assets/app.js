@@ -2518,9 +2518,9 @@ class HeatPrimitive {
       const xOf = bt => bt == null ? 0 : ts.timeToCoordinate(bt);
       // the clear space right of the last candle holds the latest profile (the heat image ends at the last bar)
       const lastX = times.length ? ts.timeToCoordinate(times[times.length - 1]) : null, bar = ts.options().barSpacing || 6;
-      const key = [hmOpacity, pos, neg].join();
-      if(hm._atlasKey !== key){ hm._atlas = hmAtlas(hm, pos, neg, maxA); hm._atlasKey = key; }
-      const A = hm._atlas;
+      const key = [hmOpacity, pos, neg].join(), heat = !this.cfg.heat || this.cfg.heat();   // cfg.heat(): false draws no heat image
+      if(heat && hm._atlasKey !== key){ hm._atlas = hmAtlas(hm, pos, neg, maxA); hm._atlasKey = key; }
+      const A = heat ? hm._atlas : null;
       if(A){
         // first and last bar centres (the library returns 0 for half-bar positions), widened by half a bar
         const x0 = ts.logicalToCoordinate(0), xn = ts.logicalToCoordinate(A.N - 1), half = A.N > 1 ? (xn - x0) / (A.N - 1) / 2 : bar / 2;
@@ -2655,7 +2655,7 @@ function hmPrep(hm){
   hm._marks = hm._marks.reduce((a, m) => { const o = a.find(x => Math.abs(x.p - m.p) < 0.5); if(o) o.label += " · " + m.label; else a.push({...m}); return a; }, []);
 }
 // one heatmap chart in a box: the Heatmap tab and the Cockpit each own one, drawing the same data with their own settings
-// cfg: data() the heatmap data it draws, span() "today" | "2d" | "all", showLv(), showVw(), redraw() (the owner's full
+// cfg: data() the heatmap data it draws, span() "today" | "2d" | "all", showLv(), showVw(), optional heat() (false: no heat image), redraw() (the owner's full
 // redraw after a real resize), and optional lens(price, col): more lines for the hover readout
 function heatChart(el, tip, msg, cfg){
   let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null;
@@ -3296,12 +3296,13 @@ const tmET = ms => new Date(ms).toLocaleTimeString("en-US", {...ET, hour: "numer
 const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d);
 let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
-const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckView || ckHm, span: () => "today", showLv: () => true, showVw: () => true,
+const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckView || ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
   redraw: () => renderCockpit(), lens: (price, col) => ckLens(price)});
 async function loadCockpit(){
   if(data) renderCockpit();
   if(!(await needCharts())){ $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; return; }
   const want = market;
+  if(ckHm && ckHm._key !== want) ckReplay = null;   // a replay belongs to the market it was started on
   try { const got = await (await fetchFresh(ckUrl())).json(); if(want !== market) return; ckHm = got; ckHm._key = want; }
   catch(e){ $("ckMsg").textContent = "Chart unavailable: " + offline(); $("ckMsg").hidden = false; }
   if(want === market && data) renderCockpit();
@@ -3501,8 +3502,8 @@ function renderCockpit(){
     if(!ckView.candles.length && !ckView.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     $("ckMsg").hidden = true; hmPrep(ckView); CKC.draw(); CKC.update();
     const se = CKC.series; ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
-    if(k.price != null && k.sigma) for(let q = -3; q <= 3; q += 0.5) if(q) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},${q % 1 ? .08 : .16})`, lineWidth: 1, lineStyle: 2, axisLabelVisible: !(q % 1), title: q % 1 ? "" : ckSg(q, 0) + "σ"}));
-    for(const r of rows) if(r.sig == null || Math.abs(r.sig) <= 3) ckLines.push(se.createPriceLine({price: r.p, color: lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg"), lineWidth: r.state === "near" ? 3 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: false, title: r.name}));
+    if(k.price != null && k.sigma) for(const q of [-2, -1, 1, 2]) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},.10)`, lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: ""}));
+    for(const r of rows) if(r.sig == null || Math.abs(r.sig) <= 3) ckLines.push(se.createPriceLine({price: r.p, color: lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg"), lineWidth: r.state === "near" ? 2 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: true, title: r.names[0]}));
   }
 }
 function ckLineSvg(line){

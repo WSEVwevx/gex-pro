@@ -169,6 +169,17 @@ class Page(unittest.TestCase):
             words = " ".join(re.findall(r'"([^"]*)"|`([^`]*)`', text) and [a + b for a, b in re.findall(r'"([^"]*)"|`([^`]*)`', text)])
             self.assertNotRegex(words.lower(), r"\b(buy|sell|should|target|will)\b")
 
+    def test_clean_chart(self):
+        # the Cockpit's chart (owner, 9 Dec 2026): no heat image, no heatmap level marks; the Heatmap tab keeps both
+        self.assertIn('showLv: () => false, showVw: () => true, heat: () => false,', CK)
+        self.assertIn("heat = !this.cfg.heat || this.cfg.heat();", JS)
+        self.assertIn("const A = heat ? hm._atlas : null;", JS)
+        self.assertNotIn("heat:", JS.split("const HMC = heatChart(", 1)[1].split(");", 1)[0])
+        self.assertIn("for(const q of [-2, -1, 1, 2])", CK)
+
+    def test_replay_resets_on_another_market(self):
+        self.assertIn("if(ckHm && ckHm._key !== want) ckReplay = null;", CK)
+
     def test_vix_gauge_is_hosted_only(self):
         # the VIX card is the hosted site's only (owner, 8 Dec): one guarded function, called nowhere else
         fn = piece("function ckVixGauge(")
