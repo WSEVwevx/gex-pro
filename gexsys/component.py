@@ -274,9 +274,8 @@ class GexComponent:
             rows.append({"name": f"{m} futures candles", "provider": "Yahoo Finance", "pages": ["Heatmap"],
                          "last_ok": s.get("ok"), "error": s.get("error"), "fresh_h": 2,
                          "note": None if s else "checked seconds after the first levels"})
-            if not os.environ.get("GITHUB_ACTIONS") and not any(heatmap.tradier_only(w) for w in self.workers.values()
-                                                                   if w.cfg.market == m and not getattr(w, "silent", False)):
-                # the local heatmap's fill for when this PC was off (not used beside Tradier: Tradier columns only)
+            if not os.environ.get("GITHUB_ACTIONS"):
+                # the local heatmap's fill for when this PC was off (beside Tradier too, labelled: since 8 Dec 2026)
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}
                 rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "GEX PRO hosted site", "pages": ["Heatmap"],
                              "last_ok": h.get("ok"), "error": h.get("error"), "fresh_h": 24,

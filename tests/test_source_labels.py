@@ -1,5 +1,5 @@
 """Every place that names a data source names the one in use (7 Dec 2026): on this PC the levels and the heatmap run
-on the Tradier chain, so nothing may call them the OCC estimate; the heatmap shows OCC columns only where Tradier saved nothing, labelled."""
+on the Tradier chain, so nothing may call them the OCC estimate; the heatmap shows OCC columns only where Tradier saved nothing, labelled (this PC's, else the hosted build's)."""
 import json
 import tempfile
 import unittest
@@ -43,11 +43,12 @@ class HeatmapTradierOnly(unittest.TestCase):
         out = self.build("NQ-TRADIER", hosted)
         # Tradier's columns win; an OCC column within 10 minutes of one never mixes in (3.0, and the fallback's 9.0 in
         # Tradier's own folder); where Tradier had nothing (the day before it began, or a refused session: 8 Dec 2026)
-        # this PC's estimate fills in, labelled (4.0); the hosted copy is never used beside Tradier
+        # this PC's estimate fills in, labelled (4.0); where this PC saved nothing at all (asleep), the hosted build's (5.0)
         self.assertEqual([(c["base"], c["src"]) for c in out["columns"]],
                          [(4.0, "this PC: OCC + previous session's smile (Tradier had nothing then)"),
-                          (1.0, "this PC: Tradier full chain"), (2.0, "this PC: Tradier full chain")])
-        self.assertEqual(out["counts"]["hosted"], 0)
+                          (1.0, "this PC: Tradier full chain"), (2.0, "this PC: Tradier full chain"), (5.0, "hosted build")])
+        self.assertEqual(out["counts"]["hosted"], 1)
+        self.assertIn("hosted build's OCC estimate where this PC saved nothing", out["source"])
         self.assertTrue(out["source"].startswith("candles: Yahoo Finance (delayed); GEX: Tradier full-chain snapshots"))
         self.assertIn("OCC estimate where Tradier had nothing", out["source"])
 
@@ -55,7 +56,7 @@ class HeatmapTradierOnly(unittest.TestCase):
         out = self.build("NQ-OCCLSE", [])
         self.assertIn(3.0, [c["base"] for c in out["columns"]])
 
-    def test_the_cache_does_not_fetch_the_hosted_copy_beside_tradier(self):
+    def test_the_cache_fetches_the_hosted_copy_beside_tradier(self):
         calls = []
         cache = H.HeatmapCache(get_hosted=lambda url: calls.append(url) or b"{}")
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,7 +67,7 @@ class HeatmapTradierOnly(unittest.TestCase):
                 cache.get(w, "5m")
             finally:
                 H.fetch_candles = orig
-        self.assertEqual(calls, [])
+        self.assertEqual(len(calls), 1)          # the fill for when this PC was off (8 Dec 2026: asleep all morning)
 
 
 class DataHealthNamesTradier(unittest.TestCase):
@@ -93,7 +94,7 @@ class DataHealthNamesTradier(unittest.TestCase):
         row = self.row("NQ-TRADIER", {"summary": {"chain": "occ+vix", "backup": True}})
         self.assertIn("OCC open interest", row["provider"])
 
-    def test_no_heatmap_hosted_copy_row_beside_tradier(self):
+    def test_heatmap_hosted_copy_row_beside_tradier_too(self):      # it fills the heatmap there too (8 Dec 2026)
         import os
         from unittest import mock
         with mock.patch.dict(os.environ, {}, clear=False):
@@ -102,7 +103,7 @@ class DataHealthNamesTradier(unittest.TestCase):
             tradier = [r["name"] for r in self.g.sources()]
             self.row("NQ-OCCLSE", {"summary": {"chain": "occ+lse"}})
             occ = [r["name"] for r in self.g.sources()]
-        self.assertNotIn("NQ heatmap history (hosted copy)", tradier)
+        self.assertIn("NQ heatmap history (hosted copy)", tradier)
         self.assertIn("NQ heatmap history (hosted copy)", occ)
 
 
