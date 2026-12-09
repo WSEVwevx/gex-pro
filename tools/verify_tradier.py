@@ -37,6 +37,11 @@ MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"},
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
 TOL_NET, TOL_ZG = 0.02, 0.003
+# This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
+# by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
+# 7b81f80, 8 Dec 2026 6:44 PM CT (a refused quote takes its parity twin's IV; 6a9a562 the same day: a chain answered
+# after its expiry is left out, which moved the 7 Dec 3:59:57 PM ET NQ pass by about -1.0B). Move it with each rule change.
+RULES_SINCE = datetime(2026, 12, 9, 0, 44, 44, tzinfo=timezone.utc)
 YEAR = 365.0 * 86400.0
 SQ2PI = math.sqrt(2.0 * math.pi)
 
@@ -499,6 +504,7 @@ def compare(app: dict, mine: dict) -> list:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
+    ap.add_argument("--any-age", action="store_true", help="also recount a pass saved before RULES_SINCE")
     ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
     a = ap.parse_args(argv)
     base, bad, done = Path(a.base), 0, 0
@@ -509,6 +515,10 @@ def main(argv=None) -> int:
             print(f"SKIP {m}: no Tradier snapshot from a regular session in {snap_dir}")
             continue
         asof = datetime.fromisoformat(app["asof"])
+        if asof < RULES_SINCE and not a.any_age:
+            print(f"SKIP {m}: the newest session pass, {asof.isoformat()}, was saved before the rules of "
+                  f"{RULES_SINCE.isoformat()} and is never rewritten; the next Tradier session pass is checked")
+            continue
         folder = base / "tradier_raw" / MARKETS[m][0] / asof.astimezone(marketcal.NY).strftime("%Y%m%d")
         try:
             mine = (recount_forward if app.get("forward") else recount)(folder, m, asof)

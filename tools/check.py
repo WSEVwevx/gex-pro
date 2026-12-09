@@ -130,7 +130,10 @@ def tradier():
     base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
     if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
         return None, "SKIP no Tradier responses saved on this PC"
-    return run(["tools/verify_tradier.py", "--base", str(base)], "ALL MATCH")
+    ok, out = run(["tools/verify_tradier.py", "--base", str(base)], "ALL MATCH")
+    if not ok and "NOTHING TO CHECK" in out and "MISMATCH" not in out:      # every market skipped: a SKIP, never a pass
+        return None, "SKIP " + " | ".join(l for l in out.splitlines() if l.startswith("SKIP"))
+    return ok, out
 
 
 def main() -> int:
