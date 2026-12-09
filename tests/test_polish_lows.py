@@ -68,7 +68,8 @@ class Sweep2(unittest.TestCase):
         self.assertIn('day: new Intl.DateTimeFormat("en-US", {timeZone: "UTC", month: "short", day: "numeric"}),', JS)
 
     def test_the_heatmap_reframes_after_a_resize(self):
-        self.assertIn("if(w >= 100 && Math.abs(w - hmW) > 40){ hmW = w; clearTimeout(hmRT); hmRT = setTimeout(() => { hmReset = true; renderHeatmap(); }, 200); }", JS)
+        self.assertIn("if(w >= 100 && Math.abs(w - hmW) > 40){ hmW = w; clearTimeout(hmRT); hmRT = setTimeout(() => { hmReset = true; cfg.redraw(); }, 200); }", JS)
+        self.assertIn('redraw: () => renderHeatmap()', JS)        # the Heatmap tab's chart redraws the whole tab
 
     def test_the_first_view_keeps_its_span(self):
         # the first load showed the library's default zoom (~155 bars) instead of "2 days"

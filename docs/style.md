@@ -92,5 +92,10 @@ Colour is never the only signal: every state has words.
 It uses fixed templates only (Phase 4). It never contains buy, sell, should, target or will. Every number in it is
 on the page in the same units, with its time. A historical tendency appears only with its sample size.
 
+## Holo terminal (Cockpit, owner 9 Dec 2026)
+The Cockpit uses the Holo terminal look: `--mono` for its text and numbers, `--holo` hairline frames with `--pos`
+corner reticles, a faint `--holo-grid`, and uppercase mono micro-labels. It is an owner-approved exception to "one
+face"; a Settings switch between looks (Holo / Gamma field / σ-space) for the whole site is planned.
+
 ## Fixed palettes
 The quote tape (`--tape-*`) and the indicator source (`--code-*`) stay dark in both themes on purpose.
