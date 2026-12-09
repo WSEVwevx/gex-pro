@@ -1,4 +1,4 @@
-# Daily use: free data, hourly updates
+# Daily use: data and updates every 30 minutes
 
 ## Start it
 
@@ -6,6 +6,9 @@ Double-click **START.bat**. It installs or updates the dependencies, starts the 
 **http://127.0.0.1:8765**. Keep the black window open while you trade. Closing it stops the service.
 
 ## Data source
+
+On this PC with a Tradier token (`~/.tradier_key`, since 5 Dec 2026), both markets use **Tradier's full quoted chain**
+(read-only); the OCC estimate below runs beside it as the backup. The public site and GitHub use only the free sources:
 
 | Market | Options used | Source |
 |---|---|---|
@@ -28,7 +31,7 @@ Double-click **START.bat**. It installs or updates the dependencies, starts the 
 
 ## Updates (every 30 minutes)
 
-**Every 30 minutes (:00 and :30 ET), plus 09:45 ET, while NQ / ES futures trade**: from the Sunday 6 pm ET open to the Friday 5 pm
+**Every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, while NQ / ES futures trade**: from the Sunday 6 pm ET open to the Friday 5 pm
 close, Sunday evening, holiday-evening reopens and holiday mornings (Thanksgiving and the like: futures trade
 until 1 pm ET) included; none during the 5-6 pm daily break, on weekends, after an early close's 1:15 pm halt,
 or on New Year's Day, Good Friday and Christmas:

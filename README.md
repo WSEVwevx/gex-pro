@@ -36,6 +36,9 @@ below).
 * the sentence under the price says the same in words. Every "?" opens the explanation.
 
 **What the badge under the price means:**
+* `Tradier full chain (this PC) · quotes 3:59 PM ET · OCC OI (end of day)`: the usual one on this PC since 5 Dec:
+  every quoted contract from your Tradier account (read-only), with the quotes' time. If Tradier fails, the OCC
+  estimate below takes over and Data health says why;
 * `Estimate · OCC OI (end of day) + VIX-family vols`: open interest from the last close, one implied vol per expiry;
 * `… + LSE live smile (10:42:05 AM ET)`: in session, each strike's vol from today's option trades, 0DTE included,
   with the time of the newest trade (this PC only, with an LSE key). The chip "Vol live" says the same; once the
@@ -46,7 +49,7 @@ below).
   the open, using only data from before the open.
 
 **Copy the paste.** "Copy for TradingView" puts the levels on the clipboard for the Pine indicator
-([setup](docs/TRADINGVIEW_SETUP.md)). A new paste comes every 30 minutes (and at 09:45 ET) from the same calculation
+([setup](docs/TRADINGVIEW_SETUP.md)). A new paste comes every 30 minutes (and at 9:45 AM ET) from the same calculation
 as the Levels page; the paste marks its provider and that the levels are an estimate, and the button says when
 they are from.
 
@@ -256,16 +259,19 @@ puts the payload on your clipboard. See [REALTIME_SETUP](docs/REALTIME_SETUP.md)
 
 ## Documentation
 
-- [Daily use: free data and hourly updates](docs/REALTIME_SETUP.md)
-
-- [Architecture decision record](docs/ADR-001-architecture.md)
+- [Project map: every file, page and route](docs/MAP.md) (start here)
+- [Daily use: data and updates every 30 minutes](docs/REALTIME_SETUP.md)
 - [Mathematical methodology](docs/METHODOLOGY.md)
-- [Data-provider setup](docs/DATA_PROVIDERS.md)
-- [TradingView setup and validation](docs/TRADINGVIEW_SETUP.md)
+- [Data providers](docs/DATA_PROVIDERS.md)
 - [Data quality and limitations](docs/LIMITATIONS.md)
+- [TradingView setup and validation](docs/TRADINGVIEW_SETUP.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Feature status: what works and what is unverified](docs/STATUS.md)
 - [Architecture: packages, components, adding features](docs/ARCHITECTURE.md)
+- [Hosting the website on GitHub Pages](docs/HOSTING.md)
+- [Website style guide](docs/style.md)
+- Decisions: [ADR-001 (original architecture)](docs/ADR-001-architecture.md), [docs/decisions/](docs/decisions/);
+  history and study results: [docs/JOURNAL.md](docs/JOURNAL.md); goals: [docs/VISION.md](docs/VISION.md)
 
 ## Layout
 
@@ -274,7 +280,9 @@ feature: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Every file, page and rout
 
 ```
 gexpro/            app shell: website server, hosted-site build, `python -m gexpro serve` (START.bat), the app
-                   window, awake (keeps the PC awake in session), context (what briefings and the track record read)
+                   window, awake (keeps the PC awake in session), context (what briefings and the track record read),
+                   studies, archive, catchup (rebuilds a missed morning), health (Data health), and on this PC with
+                   Tradier: tradier_archive, tradier_tape, cloud_capture (the private repo)
 gexsys/            GEX only: providers/{base,common,tradier,tradier_raw,occ,lse,lse_stream,csvfile,synthetic}, pricing, parity
                    (forwards from put-call parity), engine, levels,
                    smile (previous session's smile), livevol (today's live smile), atomic (whole-file writes), extras,
@@ -283,13 +291,15 @@ gexsys/            GEX only: providers/{base,common,tradier,tradier_raw,occ,lse,
                    (its website endpoints), audit, replay, config, __main__ (GEX tools CLI)
 feeds/             market news: forexfactory (calendar), truthsocial (posts), component
 briefings/         NY AM and Asia session briefings: schedule, compose (the text), component
-trackrecord/       track record and backtest: score (plan + grading rules), prices (free history), backtest, component
+trackrecord/       track record and backtest: score (plan + grading rules), prices (free history), backtest, reactions,
+                   occ_series and smile_series (the estimates' own records), component
 dashboard/         the website (one page; reads each component's endpoints)
 pine/              TradingView Pine v6 indicator (GEX PRO)
 configs/           NQ / ES configurations
 tests/             unit + integration tests, tests/data synthetic fixtures
 tools/             check.py (all checks), verify_math.py, verify_smile.py, verify_livevol.py (independent
-                   re-derivations), session_watch.py (records a live session), pricing_stress.py
+                   re-derivations), verify_tradier.py (the Tradier recount), merge_deploy.py, session_watch.py,
+                   stress/ (stress tests, run by hand)
 docs/              documentation
 ```
 

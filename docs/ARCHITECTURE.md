@@ -33,14 +33,23 @@ class SomethingComponent:
   `data/x.json` on the hosted site and `/api/x` locally (the `API` map at the top of the page's script).
 - **`state`** is a folder that the GitHub workflow keeps between hosted builds (caches, history).
 
-Today's components:
+Today's components, in the order `gexpro/components.py` `default_components()` starts them (checked 8 Dec 2026):
 
-| Component | Routes | Hosted files |
+| Component | Routes | Runs |
 |---|---|---|
-| `gexsys.component.GexComponent` | `/health`, `/api/markets`, `/api/all`, `/api/levels`, `/api/pine`, `/api/pine/all`, `/api/indicator`, `/api/heatmap` | `all.json`, `pine-*.txt`, `indicator.json` |
-| `feeds.component.FeedsComponent` | `/api/news`, `/api/posts`, `/api/quotes` | `news.json`, `posts.json`, `quotes.json` |
-| `briefings.component.BriefingsComponent` | `/api/briefings` | `briefings.json` |
-| `trackrecord.component.TrackRecordComponent` | `/api/trackrecord` | `trackrecord.json` (sessions kept in `$GEXPRO_TRACK_DIR`, which the workflow keeps in the `track-record` branch) |
+| `gexsys.component.GexComponent` | `/health`, `/api/all`, `/api/markets`, `/api/levels`, `/api/pine`, `/api/pine/all`, `/api/indicator`, `/api/heatmap`, `/api/bias-history` | everywhere |
+| `feeds.component.FeedsComponent` | `/api/news`, `/api/posts`, `/api/quotes`, `/api/positioning`, `/api/screener`, `/api/screener/chart` | everywhere |
+| `gexpro.catchup.CatchUpComponent` | none: rebuilds a missed morning from GitHub's save | this PC |
+| `trackrecord.component.TrackRecordComponent` | `/api/trackrecord`, `/api/pastes` | everywhere (sessions in `$GEXPRO_TRACK_DIR`, the `track-record` branch, on GitHub) |
+| `briefings.component.BriefingsComponent` | `/api/briefings` | everywhere |
+| `gexpro.archive.ArchiveComponent` | `/api/archive` | everywhere |
+| `gexpro.studies.StudiesComponent` | `/api/studies` | everywhere |
+| `trackrecord.smile_series.SmileTrackRecord` | `/api/trackrecord-smile` | this PC, with LSE (`GEX_LSE=1`) |
+| `trackrecord.occ_series.OccPublicRecord` / `OccMirror` | `/api/trackrecord-occ` | written on GitHub; this PC keeps a read-only copy |
+| `gexpro.tradier_archive.TradierArchive`, `gexpro.tradier_tape.TradierTape`, `gexpro.cloud_capture.CloudCapture` | none: nightly upload to the private repo, the trade tape, and captures pulled back from it | this PC, with Tradier |
+| `gexpro.mathcheck.MathCheckComponent` | `/api/mathcheck` | everywhere |
+| `gexpro.about.AboutComponent` | `/api/about` | everywhere |
+| `gexpro.health.HealthComponent` | `/api/sources` (Data health: every component's `sources()`) | everywhere, last |
 
 ## Features that need other features' data
 
@@ -54,7 +63,7 @@ over plain dicts in the shape `trackrecord/score.py` documents.
 ## The website
 
 `dashboard/index.html` (markup), `dashboard/assets/terminal.css` (look) and `dashboard/assets/app.js`
-(behaviour). The local server serves `/assets/<file>` (plain file names only); the hosted build copies
+(behavior). The local server serves `/assets/<file>` (plain file names only); the hosted build copies
 the assets and adds `?v=<content hash>` to their links, so browsers never keep a stale copy. Every
 module with `data-help="key"` gets an Explain button; its text lives in the `HELP` table in `app.js`.
 The Library's lessons, glossary and diagrams are content only, in `dashboard/assets/library.js`

@@ -198,7 +198,7 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "The settlement price at which option holders, as a group, would receive the least.",
       body: `<p>For a given expiration, max pain is the settlement price that makes the <b>total value paid out to option holders smallest</b>: the price where the open calls and puts together are worth the least at expiration.</p>
         <p>Some traders expect price to drift toward it into expiration. The evidence is mixed, and trends and news easily override it. It is a statistic, not a target; it is most relevant on expiration days.</p>`,
-      points: ["Max pain minimises the total payout to option holders.", "It is a statistic, not a price target.", "Its relevance is greatest on expiration day."],
+      points: ["Max pain minimizes the total payout to option holders.", "It is a statistic, not a price target.", "Its relevance is greatest on expiration day."],
       example: `Max pain at 7,700 for today's ES expiration with ES at 7,720: a mild drift lower into the close is possible, unless stronger forces are at work.`,
       quiz: {q: "Is max pain a price target?", choices: ["Yes, price always reaches it", "No, it is a statistic that news can override", "Only on Mondays"], answer: 1, why: "Max pain describes where option holders would be paid the least; it does not force price there."}}),
     // ---------------------------------------------------------------- 4. volatility
@@ -242,7 +242,7 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "The strongest positive-gamma, negative-gamma and total-gamma strikes near price, numbered by strength.",
       body: `<p>Beyond the single call and put walls, the indicator ranks the strikes that matter most near price:</p>
         <ul><li><b>C1–C7</b>: the strikes with the most <b>positive net GEX</b>, strongest first. C1 is the main call-side concentration; if price moves through it, the next C level often takes over.</li><li><b>P1–P7</b>: the strikes with the most <b>negative net GEX</b>. P1 is the main put-side concentration; below it, hedging can speed up selling.</li><li><b>Ab1–Ab3</b>: the strikes with the most <b>total gamma</b>, sign ignored. They often act as magnets.</li></ul>
-        <p>Neighbouring strikes are combined so levels sit at real strikes, at least one band apart (about 40 points on NQ, 10 on ES). The <b>strength bar</b> beside each tag shows its share of gamma relative to the strongest level, and weaker levels are drawn more lightly.</p>`,
+        <p>Neighboring strikes are combined so levels sit at real strikes, at least one band apart (about 40 points on NQ, 10 on ES). The <b>strength bar</b> beside each tag shows its share of gamma relative to the strongest level, and weaker levels are drawn more lightly.</p>`,
       points: ["C = positive net GEX, P = negative net GEX, Ab = total gamma.", "1 is the strongest in each group.", "The strength bar compares each level with the strongest one shown."],
       example: `A tag reading "▬▬▬▬▬▬ C1  Ab2" at 29,800 means it is both the strongest positive-gamma strike and the second-largest total-gamma strike: a significant level.`,
       gex: ["indicator", "Copy the indicator and today's paste"],

@@ -10,7 +10,7 @@ level as a *modeled concentration of option gamma*.
 
 | Label | Meaning |
 |---|---|
-| RT | real-time value. No free source gives real-time quotes or open interest; on this PC LSE's stream gives each option trade (price and IV) as it happens |
+| RT | real-time value. No free source gives real-time quotes or open interest. On this PC, Tradier's chain gives live quotes (open interest stays end of day) and LSE's stream gives each option trade (price and IV) as it happens |
 | DL / DELAYED | exchange-delayed quote |
 | EOD | end-of-day value. **Open interest is always EOD.** Intraday trading does not change today's OI until the next morning. |
 | PROV | Greek/IV computed by the vendor (LSE, this PC only; cross-checked against our own IV solve) |
