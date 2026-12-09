@@ -21,3 +21,4 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python tools/probe_sources.py
+      - run: python tools/probe_vix.py        # candidates for the hosted VIX vs S&P 500 chart (GitHub only)
