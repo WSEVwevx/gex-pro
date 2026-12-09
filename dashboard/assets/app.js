@@ -1487,7 +1487,7 @@ const HELP = {
     body: `<p>Behind the candles is the net dealer gamma from every GEX PRO snapshot, each one shown from the moment it was taken until the next, with neighboring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (hedging leans against moves, so price tends to stall or pin there); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the color scale under the chart says how much gamma the brightest color means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncolored rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
     watch: ["Price stalling at a bright blue band = positive-gamma support or resistance", "Price slicing through orange = negative gamma, moves can extend"]},
   settings: {title: "Settings", tldr: "The look of the whole site and the theme, saved in this browser.",
-    body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Gamma field: the calm look, soft cards and sans type. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and colour meaning stays the same. T also switches the theme."},
+    body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and colour meaning stays the same. T also switches the theme."},
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.",
     body: `<p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is Yahoo's delayed futures candle, with its time; levels are in futures prices with the mapping frozen at the open.</p><p>A model of dealer hedging, not advice.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
@@ -1534,13 +1534,16 @@ document.querySelectorAll("[data-help]").forEach(el => {
 });
 
 // ---------- light / dark mode (the page sets the saved theme before it paints; see index.html)
-// the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Gamma field or σ-space, on <html data-ui>
-const UI_LOOKS = ["holo", "field", "space"];
+// the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field or σ-space, on <html data-ui>
+const UI_LOOKS = ["holo", "classic", "field", "space"];
 function setUi(u){
   if(!UI_LOOKS.includes(u)) u = "holo";
   document.documentElement.dataset.ui = u; store.set("gex.ui", u); uiMark();
   if(window.__hmTheme) window.__hmTheme();
 }
+// each look's preview in Settings: two small Cockpit cards drawn in that look (CSS only, so it follows the theme)
+document.querySelectorAll(".ui-sw").forEach(s => { s.innerHTML = `<i class="pv-c"><i class="pv-h">Regime</i><i class="pv-n neg">−γ negative</i><i class="pv-bar"></i></i>`
+  + `<i class="pv-c"><i class="pv-h">σ to zero gamma</i><i class="pv-n">−0.82σ</i><i class="pv-h">example values</i></i>`; });
 function uiMark(){
   const u = document.documentElement.dataset.ui, th = document.documentElement.dataset.theme;
   document.querySelectorAll("#uiOpts [data-ui]").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.ui === u)); b.tabIndex = b.dataset.ui === u ? 0 : -1; });
@@ -1588,7 +1591,7 @@ const COMMANDS = [
   {code: "LEARN", desc: "Start the beginner course", run: () => openLesson(LIB.lessons[0].id)},
   {code: "GLOSSARY", desc: "Open the A-Z glossary", run: () => setPage("glossary")},
   {code: "PASTES", desc: "Past days' 9:30 level pastes, for backtesting", run: showPastes},
-  {code: "SET", desc: "Settings: the look of the site (Holo terminal, Gamma field, σ-space) and the theme", run: () => setPage("settings")},
+  {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space) and the theme", run: () => setPage("settings")},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "FOCUS", desc: "Cockpit focus: the chart, the three nearest levels, the regime and the price (F)", run: () => ckSetMode("focus")},
   {code: "MC", desc: "Cockpit mission control: NQ and ES side by side (M)", run: () => ckSetMode("mc")},
