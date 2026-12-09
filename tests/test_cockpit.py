@@ -158,7 +158,7 @@ class Page(unittest.TestCase):
     def test_wired_in(self):
         self.assertIn('data-p="cockpit"', HTML)
         self.assertIn('id="cockpitView"', HTML)
-        self.assertIn('["cockpit", "Cockpit", "CKPT"]];', JS)        # last: the number keys keep their pages
+        self.assertIn('["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"]];', JS)        # last: the number keys keep their pages
         self.assertIn('{code: "COCKPIT",', JS)
         self.assertIn("cockpitView:[", JS.split("narrow:", 1)[0])
         self.assertIn("cockpitView:[", JS.split("narrow:", 1)[1])
