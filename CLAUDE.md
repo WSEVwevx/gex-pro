@@ -51,12 +51,12 @@ Where things are: `docs/MAP.md` (read it before searching). Private notes and pr
 
 ## Workflow
 - A branch per task. Before opening a PR: all tests pass (`python -m unittest discover -s tests`), `/code-review` on
-  the diff, PR body lists what was verified and what was not. Claude merges its own PR once its `tests` check passes
-  (`gh pr merge <n> --merge -R WSEVwevx/gex-pro`); never push to `main` directly or merge a PR whose checks failed.
+  the diff, PR body lists what was verified and what was not. Claude merges its own PR once its `tests` check passes,
+  with `python tools/merge_deploy.py <n>` (merges, waits for main's tests, deploys in a fresh lane, confirms the built
+  commit); never push to `main` directly or merge a PR whose checks failed.
 - `main` is protected: the `tests` check must pass. The website deploys only commits whose tests passed
   (`.github/scripts/tested_commit.py`).
-- After a merge, deploy at once in a fresh lane; never wait for the queue:
-  `gh workflow run website.yml --ref main -R WSEVwevx/gex-pro -f lane=<next number>`.
+- The running app keeps its code until a restart, done after the cash close only.
 - No automatic prompts: no hooks, scheduled tasks or reports that start work on their own (owner, 2026-11-28).
   `/check` runs only when the owner asks.
 - Done means: tests pass, `python tools/check.py` passes, deployed.
