@@ -7,7 +7,7 @@
 <meta name="description" content="GEX PRO: options gamma-exposure terminal for NQ and ES futures">
 <meta name="color-scheme" content="dark light">
 <script>/* theme before first paint: saved choice, else the system setting */
-try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; var u = localStorage.getItem("gex.ui"); document.documentElement.dataset.ui = /^(holo|field|space)$/.test(u || "") ? u : "holo"; } catch(e) { document.documentElement.dataset.theme = "dark"; document.documentElement.dataset.ui = "holo"; }
+try { var t = localStorage.getItem("gex.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); document.documentElement.dataset.theme = t; var u = localStorage.getItem("gex.ui"); document.documentElement.dataset.ui = /^(holo|classic|field|space)$/.test(u || "") ? u : "holo"; } catch(e) { document.documentElement.dataset.theme = "dark"; document.documentElement.dataset.ui = "holo"; }
 document.documentElement.classList.add("booting");   /* the area shows once app.js has laid it out: no jump at load */
 setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 1500);   /* even if app.js fails */
 </script>
@@ -415,7 +415,8 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Look</h2><span class="sub">the whole site · saved in this browser</span></div>
         <div class="ui-opts" role="radiogroup" aria-label="Look" id="uiOpts">
           <button class="ui-opt" role="radio" data-ui="holo"><span class="ui-sw holo" aria-hidden="true"></span><b>Holo terminal</b><span class="sub">mono type, hairline frames with corner marks, a faint grid</span></button>
-          <button class="ui-opt" role="radio" data-ui="field"><span class="ui-sw field" aria-hidden="true"></span><b>Gamma field</b><span class="sub">the calm look: soft cards, sans type</span></button>
+          <button class="ui-opt" role="radio" data-ui="classic"><span class="ui-sw classic" aria-hidden="true"></span><b>Classic</b><span class="sub">the look before Holo: plain cards, sans type</span></button>
+          <button class="ui-opt" role="radio" data-ui="field"><span class="ui-sw field" aria-hidden="true"></span><b>Gamma field</b><span class="sub">soft raised cards, rounder corners, larger numbers</span></button>
           <button class="ui-opt" role="radio" data-ui="space"><span class="ui-sw space" aria-hidden="true"></span><b>σ-space</b><span class="sub">open panels on σ bands, light type, mono numbers</span></button>
         </div>
       </section>

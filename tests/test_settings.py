@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
 HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8")
-LOOKS = ["holo", "field", "space"]
+LOOKS = ["holo", "classic", "field", "space"]
 
 
 class Settings(unittest.TestCase):
@@ -20,15 +20,15 @@ class Settings(unittest.TestCase):
 
     def test_one_option_per_look_and_holo_is_the_default(self):
         self.assertEqual(re.findall(r'class="ui-opt" role="radio" data-ui="(\w+)"', HTML), LOOKS)
-        self.assertIn('const UI_LOOKS = ["holo", "field", "space"];', JS)
+        self.assertIn('const UI_LOOKS = ["holo", "classic", "field", "space"];', JS)
         self.assertIn('if(!UI_LOOKS.includes(u)) u = "holo";', JS)
         # set before the first paint, from a fixed list only, so a stored value cannot inject anything
-        self.assertIn('/^(holo|field|space)$/.test(u || "") ? u : "holo"', HTML)
+        self.assertIn('/^(holo|classic|field|space)$/.test(u || "") ? u : "holo"', HTML)
 
     def test_each_drawn_look_has_rules(self):
-        for u in ("holo", "space"):
+        for u in ("holo", "field", "space"):
             self.assertIn(f':root[data-ui="{u}"] main .card{{', CSS)
-        self.assertNotIn('data-ui="field"]', CSS)                    # Gamma field is the plain cards: no rules
+        self.assertNotIn('data-ui="classic"]', CSS)                  # Classic is the look before Holo: no rules
 
     def test_radio_state_follows_the_choice(self):
         self.assertIn('b.setAttribute("aria-checked", String(b.dataset.ui === u))', JS)

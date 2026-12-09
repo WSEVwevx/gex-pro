@@ -886,21 +886,23 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .nh-move{display:grid;align-content:start;gap:var(--sp-1);text-align:right}.nh-move b{font-size:var(--fs-lg)}
 .nh-week{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:var(--sp-2)}.nh-week>div{display:grid;gap:var(--sp-1);padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-2);font-size:var(--fs-sm)}
 .nh-week>div.today{border-color:var(--pos)}.nh-week>div.past{opacity:.5}.nh-week .dot{display:inline-block;margin-right:var(--sp-1)}
-/* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Gamma field (the plain
-   cards) and σ-space, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
+/* LOOKS (owner, 9 Dec 2026): Settings switches the whole site between Holo terminal (default), Classic (the look before
+   Holo: no rules here), Gamma field and σ-space, on <html data-ui>. A look changes only how things are drawn, never a number or a colour's meaning. */
 :root[data-ui="holo"] main{font-family:var(--mono);
   background-image:repeating-linear-gradient(0deg,transparent 0 23px,var(--holo-grid) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,var(--holo-grid) 23px 24px)}
 :root[data-ui="holo"] main .card{background:transparent;box-shadow:none;border:1px solid var(--holo);border-radius:var(--r-1)}
 :root[data-ui="holo"] main .card::before,:root[data-ui="holo"] main .card::after{content:"";position:absolute;width:10px;height:10px;border:solid var(--pos);pointer-events:none}
 :root[data-ui="holo"] main .card::before{top:-1px;left:-1px;border-width:1px 0 0 1px}:root[data-ui="holo"] main .card::after{bottom:-1px;right:-1px;border-width:0 1px 1px 0}
+:root[data-ui="holo"] main .ck-big{font-family:var(--mono)}
 :root[data-ui="holo"] main .eyebrow,:root[data-ui="holo"] main .card .head h2{color:var(--holo-ink);font-family:var(--mono);letter-spacing:.12em;text-transform:uppercase;font-size:var(--fs-xs)}
+:root[data-ui="field"] main .card{border-radius:var(--r-3);border:1px solid var(--line);background:linear-gradient(180deg,var(--raise),var(--panel))}
+:root[data-ui="field"] main .ck-big{letter-spacing:-.03em;font-weight:600}
 :root[data-ui="space"] main{background-image:repeating-linear-gradient(0deg,transparent 0 95px,var(--holo-grid) 95px 96px)}
 :root[data-ui="space"] main .card{background:color-mix(in srgb,var(--panel) 55%,transparent);box-shadow:none;border:1px solid var(--line);border-radius:var(--r-3)}
 :root[data-ui="space"] main .card .head h2{font-weight:300;letter-spacing:.06em}
 :root[data-ui="space"] main .num,:root[data-ui="space"] main td,:root[data-ui="space"] main .ck-big{font-family:var(--mono)}
 /* COCKPIT: the session on one screen; it takes the chosen look like every page. */
 .ck{border-radius:var(--r-1)}
-.ck-big{font-family:var(--mono)}
 .ck-ban{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-3) var(--sp-7)}
 .ck-ro{display:flex;flex-direction:column;min-width:0}.ck-ev{margin-left:auto;text-align:right}
 .ck-big{font-size:var(--fs-x3);font-weight:400;letter-spacing:-.02em;line-height:1.15}.ck-big.pos{color:var(--pos)}.ck-big.neg{color:var(--neg)}
@@ -960,7 +962,16 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .ui-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
 .ui-opt{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-1);padding:var(--sp-3);border:1px solid var(--line2);border-radius:var(--r-2);background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
 .ui-opt:hover{border-color:var(--line3)}.ui-opt[aria-checked="true"]{border-color:var(--pos);box-shadow:inset 0 0 0 1px var(--pos)}
-.ui-sw{display:block;width:100%;height:56px;border-radius:var(--r-1);background:var(--page)}
-.ui-sw.holo{border:1px solid var(--holo);background-image:repeating-linear-gradient(0deg,transparent 0 7px,var(--holo-grid) 7px 8px),repeating-linear-gradient(90deg,transparent 0 7px,var(--holo-grid) 7px 8px)}
-.ui-sw.field{background:var(--panel);box-shadow:var(--card-shadow);border-radius:var(--r-3)}
-.ui-sw.space{border:1px solid var(--line);background-image:repeating-linear-gradient(0deg,transparent 0 17px,var(--holo-grid) 17px 18px)}
+.ui-sw{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);width:100%;height:96px;padding:var(--sp-2);border-radius:var(--r-1);background:var(--page);overflow:hidden}
+.ui-sw.holo{background-image:repeating-linear-gradient(0deg,transparent 0 7px,var(--holo-grid) 7px 8px),repeating-linear-gradient(90deg,transparent 0 7px,var(--holo-grid) 7px 8px)}
+.ui-sw.space{background-image:repeating-linear-gradient(0deg,transparent 0 17px,var(--holo-grid) 17px 18px)}
+.ui-sw i{font-style:normal}.ui-sw{font-family:var(--sans)}
+.pv-c{position:relative;display:flex;flex-direction:column;justify-content:center;gap:var(--sp-1);min-width:0;padding:var(--sp-2);font-style:normal}
+.pv-h{font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pv-n{font-size:var(--fs-lg);color:var(--ink);white-space:nowrap}.pv-n.neg{color:var(--neg)}
+.pv-bar{height:var(--sp-1);width:60%;border-radius:var(--r-1);background:var(--pos)}
+.ui-sw.holo .pv-c{border:1px solid var(--holo);border-radius:var(--r-1);font-family:var(--mono)}
+.ui-sw.holo .pv-c::before{content:"";position:absolute;top:-1px;left:-1px;width:var(--sp-2);height:var(--sp-2);border:solid var(--pos);border-width:1px 0 0 1px}
+.ui-sw.holo .pv-h{color:var(--holo-ink);text-transform:uppercase;letter-spacing:.12em}
+.ui-sw.classic .pv-c{background:var(--panel);border-radius:var(--r-3);box-shadow:var(--card-shadow)}
+.ui-sw.field .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:linear-gradient(180deg,var(--raise),var(--panel))}.ui-sw.field .pv-n{font-weight:600;letter-spacing:-.03em}
+.ui-sw.space .pv-c{border:1px solid var(--line);border-radius:var(--r-3);background:color-mix(in srgb,var(--panel) 55%,transparent)}.ui-sw.space .pv-h{font-weight:300;letter-spacing:.06em}.ui-sw.space .pv-n{font-family:var(--mono)}
