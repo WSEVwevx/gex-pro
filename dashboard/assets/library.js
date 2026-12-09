@@ -82,7 +82,7 @@ window.GEX_LIBRARY = (() => {
     // ---------------------------------------------------------------- 1. options basics
     L({id: "what-is-an-option", chapter: "basics", title: "What an option is", minutes: 3,
       oneLiner: "A contract that gives the right, but not the obligation, to buy or sell at a fixed price until a set date.",
-      body: `<p>An option works like a paid reservation. The buyer pays a fee up front, the <b>premium</b>, to lock in a price, the <b>strike</b>, until a date, the <b>expiration</b>. If the locked-in price turns out to be favourable, the buyer uses it. If not, the buyer lets it expire and loses only the premium.</p>
+      body: `<p>An option works like a paid reservation. The buyer pays a fee up front, the <b>premium</b>, to lock in a price, the <b>strike</b>, until a date, the <b>expiration</b>. If the locked-in price turns out to be favorable, the buyer uses it. If not, the buyer lets it expire and loses only the premium.</p>
         <p>There are two types:</p><ul><li>A <b>call</b> is the right to <b>buy</b> at the strike. It gains value when price rises.</li><li>A <b>put</b> is the right to <b>sell</b> at the strike. It gains value when price falls, which is why investors buy puts as insurance.</li></ul>
         <p>One stock, ETF or index option covers <b>100 units</b> of the underlying. That number is the <b>multiplier</b>: an option quoted at $2.00 costs $200.</p>{{d:payoff_call}}`,
       points: ["Buyers pay the premium and can lose at most that amount.", "Calls benefit from rising prices, puts from falling prices.", "Prices are quoted per unit; multiply by 100 for the cost of one contract."],
@@ -92,7 +92,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "calls-and-puts", chapter: "basics", title: "Calls, puts and moneyness", minutes: 3,
       oneLiner: "Whether an option is in, at or out of the money depends on where price sits relative to its strike.",
       body: `<p>A put is the mirror image of a call: it pays off as price falls below its strike.</p>{{d:payoff_put}}
-        <p>Three terms describe where an option stands today:</p><ul><li><b>In the money (ITM)</b>: it would be worth something if exercised now. A call with price above its strike, or a put with price below it.</li><li><b>At the money (ATM)</b>: the strike is at, or very close to, the current price.</li><li><b>Out of the money (OTM)</b>: it would be worth nothing if exercised now; it needs a move in its favour.</li></ul>
+        <p>Three terms describe where an option stands today:</p><ul><li><b>In the money (ITM)</b>: it would be worth something if exercised now. A call with price above its strike, or a put with price below it.</li><li><b>At the money (ATM)</b>: the strike is at, or very close to, the current price.</li><li><b>Out of the money (OTM)</b>: it would be worth nothing if exercised now; it needs a move in its favor.</li></ul>
         <p>Every option has a buyer and a seller. The buyer's risk is limited to the premium; the seller collects the premium and takes on the risk. The seller is very often a professional <b>dealer</b>, and how dealers manage that risk is the subject of the rest of this course.</p>`,
       points: ["Calls are in the money above their strike, puts below it.", "At-the-money options are the most sensitive to small moves.", "Dealers sit on the other side of most customer trades."],
       example: `With SPX at 6,000: the 6,100 call and the 5,900 put are out of the money; the 6,000 call and put are at the money; the 5,900 call is in the money by 100 points.`,
@@ -214,7 +214,7 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "IV is 32%. Roughly what daily move does that imply?", choices: ["0.5%", "2%", "32%"], answer: 1, why: "32 ÷ 16 = 2%, the rule-of-thumb one-day move."}}),
     L({id: "iv-bands", chapter: "vol", title: "IV range bands", minutes: 3,
       oneLiner: "Price levels set by implied volatility: ±1σ and ±2σ for the day, the week and the monthly expiry.",
-      body: `{{d:bands}}<p>The indicator turns implied volatility into price levels. Each band is centred on the <b>previous close</b> and uses the at-the-money IV of its own expiration:</p>
+      body: `{{d:bands}}<p>The indicator turns implied volatility into price levels. Each band is centered on the <b>previous close</b> and uses the at-the-money IV of its own expiration:</p>
         <ul><li><b>D</b>: today's session. <b>W</b>: through this week's last expiry. <b>M</b>: through the monthly expiry (third Friday).</li><li><b>±1σ</b>: price ends inside about 68% of the time. <b>±2σ</b>: about 95% of the time.</li></ul>
         <p>Price reaching a 1σ band means the move is already as large as the market priced in; a 2σ band is a stretched, less common move. Bands that coincide with a gamma level form a stronger zone.</p>`,
       points: ["D, W and M bands each use their own expiry's IV.", "1σ ≈ 68% containment, 2σ ≈ 95%.", "Bands overlapping gamma levels show as confluence."],
@@ -257,7 +257,7 @@ window.GEX_LIBRARY = (() => {
       gex: ["indicator", "Change 'Ranked from' in the indicator settings"],
       quiz: {q: "In 'ETF only' mode, why are NQ levels about 41 points apart?", choices: ["It is a fixed setting", "They sit on QQQ's $1 strikes, about 41 NQ points each", "NQ futures only trade every 41 points"], answer: 1, why: "In ETF-only mode the levels are QQQ strikes converted to NQ, and one QQQ dollar is about 41 NQ points."}}),
     L({id: "gamma-zones", chapter: "levels", title: "Gamma zones and confluence", minutes: 4,
-      oneLiner: "The ranked levels and the gamma flip divide the chart into zones with different hedging behaviour.",
+      oneLiner: "The ranked levels and the gamma flip divide the chart into zones with different hedging behavior.",
       body: `{{d:zones}}<ul><li><b>Positive Gamma Zone</b>: from the gamma flip up to C1. Call-dominated gamma; hedging dampens moves.</li><li><b>Positive Gamma Extension Zone</b>: from C1 up to the next call level. Above C1 hedging pressure eases.</li><li><b>Negative Gamma Zone</b>: from P1 up to the gamma flip. Put-dominated gamma; hedging adds to moves.</li><li><b>Negative Gamma Extension Zone</b>: from P1 down to the next put level. Below P1 hedging adds to selling.</li></ul>
         <p>A level on the edge between two zones is a <b>boundary</b>, and the hover box says so. When several levels sit at or near the same price, that is <b>confluence</b>, shown as •• dots: two levels is moderate, three strong, four or more very strong. Stacked levels make a more significant reaction zone.</p>`,
       points: ["Zones are measured from the gamma flip, C1 and P1.", "Boundaries between zones are natural decision points.", "More • dots = more levels stacked = a stronger zone."],
@@ -299,7 +299,7 @@ window.GEX_LIBRARY = (() => {
         <li><b>During the session</b>: watch confluence zones, the D±1σ band, and how price behaves at heatmap bands. Paste again for fresher levels.</li>
         <li><b>Into the close</b>: charm and the absolute gamma strike matter most in the final hours.</li>
         <li><b>Evening</b>: the <b>Asia briefing</b> sets up the overnight session.</li></ol>`,
-      points: ["Know the regime and the key levels before the open.", "Positive gamma favours fades; negative gamma favours breakouts.", "Refresh the paste during the day."],
+      points: ["Know the regime and the key levels before the open.", "Positive gamma favors fades; negative gamma favors breakouts.", "Refresh the paste during the day."],
       example: `Briefing: "ES negative gamma, P1 7,600, flip 7,750." Plan: do not fade a break of 7,600; a sustained move above 7,750 would point to calmer conditions.`,
       gex: ["briefings", "Open today's briefing"],
       quiz: {q: "Positive gamma, and price reaches C1. What is the usual expectation?", choices: ["Acceleration through it", "Stalling or fading", "A crash"], answer: 1, why: "In positive gamma, hedging leans against moves, and C1 is the heaviest call-side concentration."}}),
@@ -334,7 +334,7 @@ window.GEX_LIBRARY = (() => {
     ["Vega", "How much an option's price changes per 1 point of implied volatility.", "implied-volatility", "Greeks", "Library"],
     ["Vanna", "How delta changes when implied volatility changes. Falling IV usually makes dealers buy back hedges (supportive).", "vanna-charm", "Greeks", "Levels page stats (Full panel)"],
     ["Charm", "How delta changes as time passes. Drives hedging flows into the close and into expirations.", "vanna-charm", "Greeks", "Levels page stats, indicator panel"],
-    ["DEX (delta exposure)", "Dealers' dollar delta at a strike: how much underlying they hold to hedge it right now. On this site it is modelled (dealers long every call, short every put), so matched call/put pairs such as box spreads inflate it.", "delta", "Greeks", "Live table Net DEX"],
+    ["DEX (delta exposure)", "Dealers' dollar delta at a strike: how much underlying they hold to hedge it right now. On this site it is modeled (dealers long every call, short every put), so matched call/put pairs such as box spreads inflate it.", "delta", "Greeks", "Live table Net DEX"],
     // ---- dealers
     ["Dealer / market maker", "A firm that quotes option prices and hedges to stay neutral. Their hedging is what GEX tries to model.", "dealers", "Dealers & positioning", "Library"],
     ["Hedging", "Trading the underlying (stock, ETF or futures) to cancel an option position's direction risk.", "dealers", "Dealers & positioning", "Library"],
@@ -342,8 +342,8 @@ window.GEX_LIBRARY = (() => {
     // ---- GEX and levels
     ["GEX (gamma exposure)", "Dealer gamma in dollars per 1% move: how much they would buy or sell to stay hedged if price moved 1%.", "what-is-gex", "GEX & levels", "Levels page, Live table"],
     ["Net GEX", "Call gamma minus put gamma, all strikes. Positive = hedging dampens moves; negative = hedging adds to them.", "what-is-gex", "GEX & levels", "Levels page, indicator panel"],
-    ["Positive gamma", "Dealers long gamma: they sell rallies and buy dips to stay hedged, which calms moves and favours ranges.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
-    ["Negative gamma", "Dealers short gamma: they sell into drops and buy into rallies, which extends moves and favours trend days.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
+    ["Positive gamma", "Dealers long gamma: they sell rallies and buy dips to stay hedged, which calms moves and favors ranges.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
+    ["Negative gamma", "Dealers short gamma: they sell into drops and buy into rallies, which extends moves and favors trend days.", "positive-negative-gamma", "GEX & levels", "Regime card, indicator panel"],
     ["Gamma regime", "Which side of zero gamma price is on: positive, negative or balanced (too close to call).", "positive-negative-gamma", "GEX & levels", "Levels page, ticker, indicator panel"],
     ["Zero gamma (gamma flip)", "The price where modeled dealer gamma flips sign. An estimate: above it hedging calms moves, below it adds to them.", "zero-gamma", "GEX & levels", "ZG tag, Levels page, heatmap axis label"],
     ["Flip zone", "The band around zero gamma where dealer gamma is close to zero and the regime can change with a small move.", "zero-gamma", "GEX & levels", "Regime card (σ distance)"],

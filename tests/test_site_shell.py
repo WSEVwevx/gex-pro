@@ -37,7 +37,6 @@ class Shell(unittest.TestCase):
         # 3 Dec 2026: no estimate banner; the short tag keeps the source and the 0DTE state
         for words in ('"Estimate · OCC + VIX vols"', '"no 0DTE, top levels only (one vol per expiry)"'):
             self.assertIn(words, JS)
-        self.assertIn(".banner .bn-more{display:none}", PHONE)
 
 
 if __name__ == "__main__":

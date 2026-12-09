@@ -40,6 +40,18 @@ class SiteSwitch(unittest.TestCase):
             self.assertEqual(component.host_off(url), want, url)
         self.assertIn(SITE, hosted.host_off(component.MIRROR_URL))
 
+    def test_unset_means_nasdaq_off_except_on_github(self):
+        # 8 Dec 2026: a stress tool run by hand without START.bat asked api.nasdaq.com from this PC
+        url = "https://api.nasdaq.com/api/calendar/earnings?date=2026-12-08"
+        env = {k: v for k, v in os.environ.items() if k not in ("GEX_OFF_HOSTS", "GITHUB_ACTIONS")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            for f in (hostswitch.why_off, hosted.host_off, component.host_off):
+                self.assertIn("api.nasdaq.com is switched off", f(url))
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+                self.assertEqual([f(url) for f in (hostswitch.why_off, hosted.host_off, component.host_off)], [None] * 3)
+            with mock.patch.dict(os.environ, {"GEX_OFF_HOSTS": ""}):
+                self.assertIsNone(hostswitch.why_off(url))                    # set empty: nothing off, as before
+
     def test_hosted_and_heatmap_refuse(self):
         with self.assertRaisesRegex(OSError, "GEX_OFF_HOSTS"):
             hosted._get(hosted.ROOT + "plan-NQ.json")

@@ -82,7 +82,6 @@ class TestLoadingAndStates(unittest.TestCase):
         self.assertNotIn('"Data error: "', JS)                                    # no raw error text on the page
         self.assertIn('document.body.classList.toggle("stale-data", !!lag);', JS)  # old data is marked on each market card
         self.assertIn("body.stale-data", CSS)
-        self.assertIn(".state.err i{background:var(--bad)}", CSS)
 
     def test_a_real_move_follows_the_replay_rule(self):
         self.assertIn("Math.abs(now - was) >= 0.001 * Math.abs(was)", JS)         # zero gamma: 0.1%, as gexsys/timeline.py MOVE_ZG

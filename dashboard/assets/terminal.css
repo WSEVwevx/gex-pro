@@ -320,7 +320,6 @@ body.stale-data :is(.lvh-big,.lvh-say,.lvh-mid,#keyStrip .v){color:var(--ink3)}
 /* a card with nothing to show: what is missing and what happens next (empty), or what failed and what the site is doing (err) */
 .state{display:grid;grid-template-columns:8px minmax(0,1fr);gap:0 10px;align-items:start;padding:10px 0;font-size:var(--fs-base);line-height:1.5;color:var(--ink2)}
 .state i{width:8px;height:8px;margin-top:5px;border-radius:50%;background:var(--ink3)}
-.state.err i{background:var(--bad)}
 .state b{display:block;color:var(--ink);font-weight:650}
 /* stale: each market card says so itself, beside its title */
 body.stale-data :is(#levelsView,#ladderView,#biasView,#heatmapView) .card :is(.eyebrow:first-child,.head h2)::after{content:var(--stale-text);margin-left:var(--sp-2);font:600 var(--fs-xs) var(--mono);letter-spacing:.04em;text-transform:none;color:var(--warn)}
@@ -809,7 +808,6 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
   :is(.seg button,.linkbtn)::after{content:"";position:absolute;inset:-11px 0}
   .hm-ctl{min-height:44px;display:inline-flex;align-items:center}
   .pagebar h1{display:none}              /* the page row above already names the page */
-  .banner .bn-more{display:none}         /* the short form; the rest is on the Data health page */
   .lv-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:0 var(--sp-4);margin:var(--sp-1) 0 var(--sp-2);min-height:195px}
   .lv-head .eyebrow{white-space:normal}
   .lv-head .lvh-net{display:none}        /* in "More numbers" on a phone */
