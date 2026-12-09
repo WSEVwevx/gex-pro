@@ -147,13 +147,20 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 
     <!-- COCKPIT: the session on one screen -->
     <div id="cockpitView" class="ck">
+      <div class="ck-badge" id="ckBadge" role="status" hidden></div>
       <section class="card ck-ban" data-help="cockpit" id="ckBan"><div class="skeleton">Loading</div></section>
+      <section class="card ck-mcw" data-help="cockpit" id="ckMc"><div class="skeleton">Loading</div></section>
       <div class="ck-main">
         <section class="card ck-lad" data-help="cockpit"><div class="head"><h2>Field ladder</h2><span class="sub" id="ckLadSub"></span></div><div id="ckLad"><div class="skeleton">Loading</div></div></section>
         <section class="card ck-chart" data-help="cockpit"><div class="head"><h2>Chart</h2><span class="sub" id="ckChSub"></span></div>
           <div class="hm-chart ck-hm" id="ckChart" role="figure" aria-label="Today's 1-minute futures candles over the gamma heatmap, with a σ grid from the price and today's levels; the field ladder lists the same levels as text"><div class="hm-msg" id="ckMsg"><span class="skeleton sk-line">Loading the chart</span></div><div class="tip hm-tip" id="ckTip"></div></div></section>
+        <section class="card ck-gau" data-help="cockpit"><div class="head"><h2>Gauges</h2></div><div class="ck-gs" id="ckGau"><div class="skeleton">Loading</div></div></section>
       </div>
-      <section class="card ck-plan" data-help="cockpit" id="ckPlan"><div class="skeleton">Loading</div></section>
+      <section class="card ck-ribc" data-help="cockpit"><div class="head"><h2>Session ribbon</h2><span class="sub">events · first touches · zero-gamma crossings · click to jump, drag to replay</span></div><div id="ckRib"><div class="skeleton">Loading</div></div></section>
+      <div class="ck-low">
+        <section class="card ck-chgc" data-help="changes"><div class="head"><h2>What changed</h2><span class="sub">since the session start, newest first</span></div><div id="ckChg"><div class="skeleton">Loading</div></div></section>
+        <section class="card ck-plan" data-help="cockpit" id="ckPlan"><div class="skeleton">Loading</div></section>
+      </div>
     </div>
 
     <!-- SCREENER: the stocks that move NQ / ES -->

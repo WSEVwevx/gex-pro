@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,640,640,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[330,700,620,230],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1568,6 +1568,8 @@ const COMMANDS = [
   {code: "GLOSSARY", desc: "Open the A-Z glossary", run: () => setPage("glossary")},
   {code: "PASTES", desc: "Past days' 9:30 level pastes, for backtesting", run: showPastes},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
+  {code: "FOCUS", desc: "Cockpit focus: the chart, the three nearest levels, the regime and the price (F)", run: () => ckSetMode("focus")},
+  {code: "MC", desc: "Cockpit mission control: NQ and ES side by side (M)", run: () => ckSetMode("mc")},
   {code: "GLANCE", desc: "Levels at a glance: price, key levels, plan, map", run: () => { setDensity("glance"); setPage("levels"); }},
   {code: "WORK", desc: "Levels: today's full screen", run: () => { setDensity("work"); setPage("levels"); }},
   {code: "STUDY", desc: "Levels with history and every number open", run: () => { setDensity("study"); setPage("levels"); }},
@@ -1622,7 +1624,7 @@ $("cmd").addEventListener("keydown", e => {
 
 // ---------- keyboard
 const KEYS = [["/  or  Ctrl+K", "Search pages, levels, terms and commands"], ["1 - 9, 0", "Pages (Levels, Live table, Heatmap, Screener, Bias, Track record, Briefings, News, Indicator, Library); GLOS opens the Glossary"],
-  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["?", "This list"], ["Esc", "Close panels"]];
+  ["N  /  E", "Switch to NQ / ES"], ["X", "Explain this page"], ["T", "Light / dark mode"], ["D", "Notes under numbers on / off"], ["C", "Copy the TradingView paste"], ["F", "Cockpit: focus (the chart, the three nearest levels, the regime and the price)"], ["M", "Cockpit: mission control (NQ and ES side by side, 1366 px and up)"], ["?", "This list"], ["Esc", "Close panels"]];
 // a dialog takes the focus when it opens (its close button) and gives it back to what opened it when it closes
 var dlgFrom = null;
 function dlgShow(id, on){
@@ -1655,6 +1657,8 @@ document.addEventListener("keydown", e => {
   else if(e.key === "t" || e.key === "T") $("themeBtn").click();
   else if(e.key === "d" || e.key === "D") $("notesBtn").click();
   else if(e.key === "c" || e.key === "C") $("copyAll").click();
+  else if((e.key === "f" || e.key === "F") && page === "cockpit") ckSetMode("focus");
+  else if((e.key === "m" || e.key === "M") && page === "cockpit") ckSetMode("mc");
   else if(e.key === "?") showKeys(true);
 });
 
@@ -3261,9 +3265,9 @@ function ckPhase(nowMs, cal, asofIso){
 }
 const tmET = ms => new Date(ms).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
 const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d);
-let ckHm = null, ckLines = [];
+let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
-const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => true, showVw: () => true,
+const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckView || ckHm, span: () => "today", showLv: () => true, showVw: () => true,
   redraw: () => renderCockpit(), lens: (price, col) => ckLens(price)});
 async function loadCockpit(){
   if(data) renderCockpit();
@@ -3277,13 +3281,14 @@ async function loadCockpit(){
 function ckState(){
   const w = curW(), r = w && w.result, s = r && r.summary, M = r && (r.mapped || s), S = r && r.session;
   const em = M && (M.extras || {}).expected_move || {}, sigma = em.daily_points_fut ?? em.daily_points ?? null;
-  const c = ckHm && ckHm._key === market && ckHm.candles.length ? ckHm.candles[ckHm.candles.length - 1] : null;
-  const lv = S && S.levels || {}, zg = lv.ZG ?? pickP(M && M.zero_gamma);
+  const H = ckView || ckHm, c = H && H._key === market && H.candles.length ? H.candles[H.candles.length - 1] : null;
+  // in a replay only zero gamma and the walls are known for that moment: the other levels are not saved for past times
+  const lv = ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   // the newest price there is: the 1-minute candle's close, or the quote tape's futures last when that is newer
   const q = quotes && (quotes.quotes || []).find(x => x.symbol === market + "=F" && !x.stale && x.price != null), qT = q ? Date.parse(q.time) : 0;
-  const useQ = q && (!c || qT > (c[0] + 60) * 1000);
+  const useQ = q && ckReplay == null && (!c || qT > (c[0] + 60) * 1000);
   return {w, s, M, S, lv, sigma, zg, why, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
     ph: ckPhase(Date.now(), data && data.calendar, s && s.asof)};
 }
@@ -3293,30 +3298,126 @@ function ckLens(price){
   const rows = ckLadder(ckLevels(k.lv), price, k.sigma), n = rows.reduce((a, b) => Math.abs(b.pts) < Math.abs(a.pts) ? b : a, rows[0]);
   return n ? `<br><span class="c-ink3">σ lens · nearest ${esc(n.name)} ${ckSg(n.pts, 0)} pts (${ckSg(n.sig, 2)}σ) · σ ${num(k.sigma, 0)} as of ${esc(tmET(Date.parse(k.s.asof)))} ET</span>` : "";
 }
+// replay: the 1-minute data as it stood at t (unix s): only candles that had closed and snapshots saved by then
+function ckAt(hm, t, tfS = 60){
+  return {...hm, candles: hm.candles.filter(c => c[0] + tfS <= t), columns: hm.columns.filter(c => c.t <= t),
+    _key: hm._key, _cols: null, _times: null, _starts: null, _atlas: null, _atlasKey: null, _replay: t};
+}
+// the levels a past moment can show: only zero gamma and the walls are saved with each snapshot (in futures)
+function ckSavedLevels(col, factor, offset){
+  const f = x => x == null ? null : Math.round((x * factor + offset) * 4) / 4;
+  return col ? {ZG: f(col.zg), CW: f(col.cw), PW: f(col.pw)} : {};
+}
+// the gauges, from the latest calculation's own totals (unit: $ of dealer gamma per 1% move)
+function ckGauges(s, sz){
+  const g = [];
+  g.push({key: "sz", label: "σ to zero gamma", val: sz == null ? null : sz, text: sz == null ? "-" : (sz > 0 ? "+" : sz < 0 ? "−" : "") + num(Math.abs(sz), 2) + "σ",
+    frac: sz == null ? 0 : Math.min(1, Math.abs(sz) / 3), tone: sz == null ? "" : sz >= 0 ? "pos" : "neg", note: sz == null ? "unavailable: no price" : "of ±3σ"});
+  const pc = s.call_total > 0 && s.put_total != null ? Math.abs(s.put_total) / s.call_total : null;
+  g.push({key: "pc", label: "Put / call gamma", text: pc == null ? "-" : num(pc, 2), frac: pc == null ? 0 : Math.min(1, pc / 2), tone: pc == null ? "" : pc > 1 ? "neg" : "pos",
+    note: pc == null ? "unavailable" : pc > 1 ? "put gamma larger · all expiries" : "call gamma larger · all expiries"});
+  const b = s.by_dte_bucket || {}, k0 = Object.keys(b)[0], sh = k0 && s.gross > 0 ? Math.abs(b[k0].abs) / s.gross : null;
+  g.push({key: "near", label: (k0 || "Nearest") + " share", text: sh == null ? "-" : num(sh * 100, 1) + "%", frac: sh || 0, tone: "zg",
+    note: sh == null ? "unavailable" : "of gross gamma, nearest expiry bucket"});
+  const hf = s.net != null && s.gross > 0 ? Math.abs(s.net) / s.gross : null;
+  g.push({key: "hedge", label: "Hedging per 1% move", text: s.net == null ? "-" : money(s.net), frac: hf || 0, tone: s.net == null ? "" : s.net >= 0 ? "pos" : "neg",
+    note: s.net == null ? "unavailable" : s.net >= 0 ? "net: modeled dealers long gamma" : "net: modeled dealers short gamma"});
+  return g;
+}
+function ckGaugeHtml(g, asof){
+  return `<div class="ck-g"><span class="eyebrow">${esc(g.label)}</span><div class="ck-gv"><svg class="ck-arc" viewBox="0 0 64 36" aria-hidden="true">
+    <path d="M4 32a28 28 0 0 1 56 0" class="trk" pathLength="100"/><path d="M4 32a28 28 0 0 1 56 0" class="fil ${g.tone}" pathLength="100" stroke-dasharray="${(g.frac * 100).toFixed(0)} 100"/></svg>
+    <b class="ck-gn">${esc(g.text)}</b></div><span class="ck-tag">${esc(g.note)} · as of ${esc(asof)} ET</span></div>`;
+}
+let vixCk = null, vixCkAsked = false;
+function ckVixGauge(){                                   // the hosted site only: data/vix-spx.json (owner, 8 Dec 2026)
+  if(!STATIC) return "";
+  if(!vixCkAsked){ vixCkAsked = true; fetchFresh(API.vixspx).then(r => r.json()).then(j => { vixCk = j; if(page === "cockpit") renderCockpit(); }).catch(() => { vixCk = {unavailable: offline()}; }); }
+  const st = vixCk && vixCk.stats;
+  if(!st) return `<div class="ck-g"><span class="eyebrow">VIX, 5-year percentile</span><span class="ck-tag">${vixCk && vixCk.unavailable ? "unavailable: " + esc(vixCk.unavailable) : "loading"}</span></div>`;
+  return ckGaugeHtml({label: "VIX, 5-year percentile", text: num(st.vix_pct, 1) + "th", frac: st.vix_pct / 100, tone: st.vix_pct >= 50 ? "neg" : "pos",
+    note: `VIX ${num(st.vix_last, 2)} · n ${vixCk.n} days`}, dayName(st.vix_last_date));
+}
+// the session ribbon: events, first touches and zero-gamma crossings from the session start to now; drag to replay
+let ckReplay = null, ckMode = "";
+function ckRibbon(from, to, now, events, touches, openIso, line){       // to: the cash close when it is ahead, so coming releases show
+  if(from == null || !(to > from)) return `<div class="expl">Ribbon unavailable: no session start in the loaded candles.</div>`;
+  const W = 1000, X = t => ((t - from) / (to - from) * W).toFixed(1), o = openIso ? Date.parse(openIso) / 1000 : null;
+  const ev = events.filter(e => { const t = Date.parse(e.time) / 1000; return t >= from && t <= to; });
+  const tc = Object.entries(touches).filter(() => o != null).map(([n, r]) => [n, o + r.minute * 60, r.out]);
+  const fl = line.filter((x, i) => i && Math.sign(x[1]) !== Math.sign(line[i - 1][1]) && x[1] !== 0);
+  const mk = (t, cls, label) => `<g class="ck-mk ${cls}" data-t="${t}" tabindex="0" role="button" aria-label="${esc(label)}"><title>${esc(label)}</title><line x1="${X(t)}" x2="${X(t)}" y1="4" y2="30"/><circle cx="${X(t)}" cy="${cls === "ev" ? 8 : cls === "rg" ? 26 : 17}" r="4"/></g>`;
+  return `<svg class="ck-rib" viewBox="0 0 ${W} 34" preserveAspectRatio="none" role="group" aria-label="Session ribbon"><rect x="0" y="15" width="${W}" height="4" rx="2" class="bed"/>
+    ${o != null && o > from && o < to ? `<line x1="${X(o)}" x2="${X(o)}" y1="0" y2="34" class="open"/>` : ""}
+    ${now < to ? `<rect x="${X(now)}" y="15" width="${(W - X(now)).toFixed(1)}" height="4" class="ahead"/><line x1="${X(now)}" x2="${X(now)}" y1="2" y2="32" class="now"/>` : ""}
+    ${ev.map(e => mk(Date.parse(e.time) / 1000, "ev", `${tmET(Date.parse(e.time))} ET ${e.title}`)).join("")}
+    ${tc.map(([n, t, out]) => mk(t, "tc " + (out || ""), `${tmET(t * 1000)} ET first touch of ${n}${out ? ": " + out : ""}`)).join("")}
+    ${fl.map(x => mk(x[0], "rg", `${tmET(x[0] * 1000)} ET price crossed zero gamma (${x[1] > 0 ? "above" : "below"})`)).join("")}</svg>
+    <div class="ck-rib-ctl"><input type="range" id="ckRp" min="${from}" max="${Math.floor(now)}" step="60" value="${ckReplay ?? Math.floor(now)}" aria-label="Replay the session: drag to a time">
+      <button class="btn ghost" id="ckLive" ${ckReplay == null ? "hidden" : ""}>Back to live</button>
+      <span class="ck-tag">${ev.length} high-impact release${ev.length === 1 ? "" : "s"} · ${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars) · ${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}</span></div>`;
+}
+function ckWire(){
+  document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ch) ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
+  const rp = $("ckRp"); if(rp) rp.oninput = () => { ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value); CKC.reset(); renderCockpit(); };
+  const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };
+}
+// what changed since the session start, newest first (the engine's session.changes)
+function ckChanges(S){
+  const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
+  const ch = [...(S && S.changes || [])].sort((a, b) => Date.parse(b.t) - Date.parse(a.t)), p = x => num(x, 0);
+  return ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
+    return `<div class="ck-chg"><span class="m">${esc(tmET(Date.parse(c.t)))}</span><b>${esc(nm[c.what] || c.what)}</b><span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>${reg ? "<span></span>" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
+    : `<div class="expl">No level has moved since the session start.</div>`;
+}
+function ckSetMode(m){
+  ckMode = ckMode === m ? "" : m;
+  if(ckMode === "mc" && innerWidth < 1366){ ckMode = ""; toast("Mission control needs a window 1366 px or wider"); }
+  const v = $("cockpitView"); v.classList.toggle("ck-focus", ckMode === "focus"); v.classList.toggle("ck-mc", ckMode === "mc");
+  if(page !== "cockpit") setPage("cockpit"); else renderCockpit();
+}
+// mission control: NQ and ES side by side, each with its regime, σ to zero gamma and the nearest levels
+function ckMission(){
+  return ["NQ", "ES"].map(m => {
+    const w = data && (data.workers.find(x => x.market === m && x.result)), r = w && w.result;
+    if(!r) return `<div class="ck-mcm"><h2>${m}</h2><div class="expl">Unavailable: no calculation for ${m}.</div></div>`;
+    const M = r.mapped || r.summary, em = (M.extras || {}).expected_move || {}, sg = em.daily_points_fut ?? em.daily_points, lv = r.session && r.session.levels || {};
+    const q = quotes && (quotes.quotes || []).find(x => x.symbol === m + "=F" && !x.stale && x.price != null), px = q ? q.price : M.futures_equiv_of_ref ?? M.ref_price;
+    const rows = ckLadder(ckLevels(lv), px, sg, {}).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 5).sort((a, b) => b.p - a.p);
+    const sz = lv.ZG != null && sg ? (px - lv.ZG) / sg : null;
+    return `<div class="ck-mcm"><h2>${m} <span class="ck-tag">${q ? `quote, delayed · ${esc(tmET(Date.parse(q.time)))} ET` : "reference price"}</span></h2>
+      <div class="ck-mcn"><b class="ck-big">${num(px, 2)}</b><b class="ck-big ${(lv.regime || M.regime) === "NEGATIVE" ? "neg" : "pos"}">${(lv.regime || M.regime) === "NEGATIVE" ? "−γ" : "+γ"} ${sz == null ? "" : ckSg(sz, 2) + "σ"}</b></div>
+      ${rows.map(x => `<div class="ck-row ${x.state}"><span class="ck-n">${esc(x.name)}</span><span class="ck-d">${ckSg(x.pts, 0)} pts · ${ckSg(x.sig, 2)}σ</span><b class="ck-p">${num(x.p, 0)}</b></div>`).join("")}
+      <span class="ck-tag">levels as of ${esc(tmET(Date.parse(r.summary.asof)))} ET</span></div>`;
+  }).join("");
+}
+
 function renderCockpit(){
+  ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
   const k = ckState(), ph = k.ph;
   if(k.why){ ["ckBan", "ckLad", "ckPlan"].forEach(id => $(id).innerHTML = `<div class="expl">Unavailable: ${esc(k.why)}.</div>`); return; }
   const asof = tmET(Date.parse(k.s.asof)), dayOld = ph.old ? ` (${esc(ph.old)})` : "";
   const sz = k.price != null && k.zg != null && k.sigma ? (k.price - k.zg) / k.sigma : null;
-  const reg = k.lv.regime || k.M.regime, R = {POSITIVE: ["+γ", "positive gamma", "pos"], NEGATIVE: ["−γ", "negative gamma", "neg"]}[reg] || ["0γ", "balanced", "zg"];
+  const reg = ckReplay != null ? "" : k.lv.regime || k.M.regime, R = {POSITIVE: ["+γ", "positive gamma", "pos"], NEGATIVE: ["−γ", "negative gamma", "neg"]}[reg] || (ckReplay != null ? ["", "regime not saved for past times", "zg"] : ["0γ", "balanced", "zg"]);
   // the touches: today's 1-minute bars from the cash open, in minutes after it
   let touches = {}, tNote = ph.open ? `first touches from the ${tmET(Date.parse(ph.open))} open` : "first touches after the open";
-  const cs = ckHm && ckHm._key === market ? ckHm.candles : [];
+  const cs = ckView && ckView._key === market ? ckView.candles : [];
   if(ph.open && (ph.key === "rth" || ph.key === "post")){
     const o = Date.parse(ph.open) / 1000, cm = (Date.parse(ph.close) - Date.parse(ph.open)) / 60000;
     const day = cs.filter(c => c[0] >= o && (c[0] - o) / 60 < cm), bars = day.map(c => [Math.floor((c[0] - o) / 60), c[2], c[3], c[4]]);
     if(bars.length && bars[0][0] === 0) touches = ckTouches(bars, day[0][1], ckLevels(k.lv), k.sigma, cm);
     else tNote = "first touches unavailable: no 1-minute bar at the open";
   }
-  const rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, touches);
+  let rows = ckLadder(ckLevels(k.lv), k.price, k.sigma, touches);
+  if(ckMode === "focus" && k.price != null) rows = rows.filter(r => r.pts != null).sort((a, b) => Math.abs(a.pts) - Math.abs(b.pts)).slice(0, 3).sort((a, b) => b.p - a.p);
   const ev = (news && news.events || []).find(e => e.country === "USD" && e.impact === "High" && Date.parse(e.time) > Date.now());
   const cd = ev ? (m => m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m % 1440 / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`)(Math.round((Date.parse(ev.time) - Date.now()) / 60000)) : null;
   // the banner: regime, σ to ZG, price, the state, the next high-impact US release; then the regime line and the σ strip
   // from the current futures session's start, found in the candles (hmSessions), not a fixed time
-  const ok = ckHm && ckHm._key === market && ckHm.candles.length;
-  if(ok && !ckHm._starts) hmPrep(ckHm);
-  const from = ok && ckHm._starts && ckHm._starts.length ? ckHm._times[ckHm._starts[ckHm._starts.length - 1]] : null;
-  const line = ok && from != null ? ckRegimeLine(ckHm.candles, ckHm.columns, ckHm.factor, ckHm.offset, k.sigma, 60, from, Date.now() / 1000) : [];
+  const ok = ckView && ckView._key === market && ckView.candles.length;
+  if(ok && !ckView._starts) hmPrep(ckView);
+  const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
+  const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
   $("ckBan").innerHTML = `<div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b><span class="ck-tag">all expiries · as of ${esc(asof)} ET${dayOld}</span></div>
     <div class="ck-ro"><span class="eyebrow">σ to zero gamma</span><b class="ck-big">${sz == null ? "-" : ckSg(sz, 2) + "σ"}</b><span class="ck-tag">${k.price != null && k.zg != null ? `${ckSg(k.price - k.zg, 0)} pts · ZG ${num(k.zg, 0)} · σ ${num(k.sigma, 0)}` : "unavailable: no price"}</span></div>
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `Yahoo ${k.priceSrc} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
@@ -3325,21 +3426,25 @@ function renderCockpit(){
     <div class="ck-wide"><span class="eyebrow">Regime line · σ to ZG at each saved snapshot since the session start${from != null ? ` (${esc(tmET(from * 1000))} ET)` : ""}</span>${ckLineSvg(line)}</div>
     <div class="ck-wide">${ckStrip(rows, k)}</div>`;
   // the field ladder
-  const col = ckHm && ckHm.columns && ckHm.columns[ckHm.columns.length - 1];
-  const gAt = p => col && ckHm.factor ? col.v[Math.round(((p - ckHm.offset) / ckHm.factor - col.base) / col.w)] ?? 0 : 0;
+  const col = ckView && ckView.columns && ckView.columns[ckView.columns.length - 1];
+  const gAt = p => col && ckView.factor ? col.v[Math.round(((p - ckView.offset) / ckView.factor - col.base) / col.w)] ?? 0 : 0;
   const mx = Math.max(1e-9, ...rows.map(r => Math.abs(gAt(r.p))));
+  const pcol = ckView && ckView.columns && ckView.columns[ckView.columns.length - 2], fresh = col && ckReplay == null && col.t !== ckPulseT && ckPulseT != null && !REDUCED;
+  const gPrev = p => pcol ? pcol.v[Math.round(((p - ckView.offset) / ckView.factor - pcol.base) / pcol.w)] ?? 0 : 0;
+  if(ckReplay == null) ckPulseT = col ? col.t : ckPulseT;
   const near = rows.filter(r => r.pts != null).reduce((a, b) => !a || Math.abs(b.pts) < Math.abs(a.pts) ? b : a, null);
   const fill = near && k.sigma ? Math.max(0, 1 - Math.abs(near.pts) / (0.5 * k.sigma)) : 0;
   const all = k.price != null ? [...rows, {price: true, p: k.price}].sort((a, b) => b.p - a.p) : rows;
   $("ckLad").innerHTML = all.map((r, i) => {
-    const gap = i && col ? (() => { const a = all[i - 1].p, b = r.p; let sum = 0; col.v.forEach((x, j) => { const p = (col.base + j * col.w) * ckHm.factor + ckHm.offset; if(p < a && p >= b) sum += x; });
+    const gap = i && col ? (() => { const a = all[i - 1].p, b = r.p; let sum = 0; col.v.forEach((x, j) => { const p = (col.base + j * col.w) * ckView.factor + ckView.offset; if(p < a && p >= b) sum += x; });
       return `<i class="ck-gap ${sum >= 0 ? "pos" : "neg"} g${Math.min(4, Math.round(Math.abs(sum) / mx * 2))}" title="net gamma between: ${esc(money(sum * 1e6))} per 1%"></i>`; })() : "";
     if(r.price) return gap + `<div class="ck-row ck-px"><span class="ck-n">${esc(market)}</span><svg class="ck-ring" viewBox="0 0 20 20" aria-label="${near ? `${Math.round(fill * 100)}% of the way to ${esc(near.name)} within 0.5σ` : ""}"><circle cx="10" cy="10" r="7" class="trk"/><circle cx="10" cy="10" r="7" class="fil" pathLength="100" stroke-dasharray="${(fill * 100).toFixed(0)} 100"/></svg><b class="ck-p">${num(r.p, 2)}</b></div>`;
     const g = gAt(r.p), wd = Math.max(3, Math.abs(g) / mx * 100);
-    return gap + `<div class="ck-row ${r.state}"><span class="ck-n">${esc(r.name)}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
+    const grew = fresh && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0;
+    return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${esc(r.name)}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
       <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET · ` : ""}${ckSg(r.pts, 0)} pts · ${ckSg(r.sig, 2)}σ</span></span><b class="ck-p">${num(r.p, 0)}</b></div>`;
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
-  $("ckLadSub").textContent = `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
+  $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · zero gamma and the walls only: the other levels are not saved for past times` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
   const fr = ph.plan === "frozen" && k.S.open, P = fr ? k.S.open : k.lv, F = P.flip ?? P.ZG ?? k.lv.ZG, here = planHere(k.price, P.C1, P.P1, F);
   const p0 = x => x == null ? "-" : num(x, 0);
@@ -3350,11 +3455,22 @@ function renderCockpit(){
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
       <span class="sub">${esc(market)} · ${fr ? "the levels the track record grades" : "the latest reading, until the open"}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;
+  // replay badge, gauges, the ribbon, what changed, mission control
+  $("ckBadge").hidden = ckReplay == null; if(ckReplay != null) $("ckBadge").textContent = `REPLAY · ${tmET(ckReplay * 1000)} ET`;
+  $("ckGau").innerHTML = ckReplay != null ? `<div class="expl">Gauges show the latest calculation; they are not saved for past times.</div>`
+    : ckGauges(k.s, sz).map(g => ckGaugeHtml(g, asof)).join("") + ckVixGauge();
+  let fullFrom = null;                                     // the ribbon spans the whole session so far, even during a replay
+  if(ckHm && ckHm._key === market && ckHm.candles.length){ if(!ckHm._starts) hmPrep(ckHm); fullFrom = ckHm._times[ckHm._starts[ckHm._starts.length - 1]]; }
+  $("ckRib").innerHTML = ckRibbon(fullFrom, Math.max(Date.now() / 1000, ph.close ? Date.parse(ph.close) / 1000 : 0), Date.now() / 1000, (news && news.events || []).filter(e => e.country === "USD" && e.impact === "High"), touches, ph.open, line);
+  ckWire();
+  const chg = ckReplay != null && k.S ? {changes: (k.S.changes || []).filter(c => Date.parse(c.t) / 1000 <= ckReplay)} : k.S;
+  $("ckChg").innerHTML = ckChanges(chg);
+  if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
-  $("ckChSub").textContent = ckHm && ckHm._key === market ? `${market} futures · 1-minute candles, delayed · ${hmAsOf(ckHm, "1m")}` : "";
-  if(ckHm && ckHm._key === market && window.LightweightCharts){
-    if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
-    $("ckMsg").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update();
+  $("ckChSub").textContent = ckView && ckView._key === market ? `${market} futures · 1-minute candles, delayed · ${hmAsOf(ckView, "1m")}` : "";
+  if(ckView && ckView._key === market && window.LightweightCharts){
+    if(!ckView.candles.length && !ckView.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
+    $("ckMsg").hidden = true; hmPrep(ckView); CKC.draw(); CKC.update();
     const se = CKC.series; ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
     if(k.price != null && k.sigma) for(let q = -3; q <= 3; q += 0.5) if(q) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},${q % 1 ? .08 : .16})`, lineWidth: 1, lineStyle: 2, axisLabelVisible: !(q % 1), title: q % 1 ? "" : ckSg(q, 0) + "σ"}));
     for(const r of rows) if(r.sig == null || Math.abs(r.sig) <= 3) ckLines.push(se.createPriceLine({price: r.p, color: lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg"), lineWidth: r.state === "near" ? 3 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: false, title: r.name}));
