@@ -31,6 +31,7 @@ points) the VIX-family curve is used, and the snapshot's warnings say why. Gamma
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import time
@@ -178,7 +179,23 @@ class OccProvider:
                 atomic.write_text(f, text)       # NQ and ES fetch the same VIX-family files at once
             except OSError:
                 pass
+            self._keep(key, text)
         return text
+
+    def _keep(self, key: str, text: str) -> None:
+        """Every distinct version of a raw input, kept gzipped under raw/<UTC day>/ (launch audit P2, 8 Dec 2026): the
+        cache above is overwritten, so the free path could not be recounted afterwards. A version already kept that day
+        is not written again, and a kept file is never rewritten. A failed write never stops the fetch."""
+        h = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+        day = datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y%m%d")
+        f = self.cache / "raw" / day / f"{key}-{h}.txt.gz"
+        if f.exists():
+            return
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            atomic.write_gzip_text(f, text)
+        except OSError:
+            pass
 
     def _settled_at(self) -> float:
         """The newest moment the day's data settled (the last close + VOL_SETTLE), as a timestamp. A file cached before

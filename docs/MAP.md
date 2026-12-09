@@ -47,7 +47,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/providers/tradier.py` | the owner's Tradier chain: full quotes, local only (`~/.tradier_key`, `GEX_TRADIER=1`), read-only, OCC fallback; tiers: 0-7 DTE every refresh (60 s in the session), later expiries every 5 min, expirations once a day |
 | `gexsys/providers/tradier_raw.py` | every Tradier response kept byte for byte, for good (`%LOCALAPPDATA%/gexsys/tradier_raw/`), durable writes, never deletes |
 | `gexsys/datachecks.py` | data checks V1-V4 on the Tradier chain (OI vs OCC, complete chain, quote age by the server's clock, spot vs Yahoo) |
-| `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices |
+| `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices; each distinct raw file kept gzipped in `%LOCALAPPDATA%/gexsys/occ_cache/raw/<UTC day>/` (never rewritten) |
 | `gexsys/providers/synthetic.py` | deterministic chains for tests and demos |
 | `gexsys/publish.py` | scheduled TradingView payload publishing |
 | `gexsys/replay.py` | historical replay of the calculations |

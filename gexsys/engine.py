@@ -278,7 +278,8 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
     if move_to and fwd_info is not None and fwd_info.get("options_live") is False:
         at = float(move_to["price"])
         fwd_info.update(held_reference=s, reference=at, reference_source=move_to["label"],
-                        moved_at=move_to["time"].isoformat())
+                        moved_at=move_to["time"].isoformat(),
+                        moved_futures=move_to.get("futures"), moved_basis=move_to.get("basis"))
     rows: list[ContractExposure] = []
     scale = unit_scale(cfg.unit, at)
     # the fallback when a contract has neither an IV nor a solvable mid (typically deep in the money, where the mid

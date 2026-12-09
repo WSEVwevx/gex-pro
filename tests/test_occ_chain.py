@@ -168,6 +168,24 @@ class TestOccProvider(unittest.TestCase):
         self.assertEqual([d for d, _ in s.vol_points], [1.0, 9.0, 30.0, 93.0])       # the expected move reads this curve itself
         self.assertAlmostEqual(curve_iv(s.vol_points, days), dec.iv, places=12)      # same curve as the contracts' IVs
 
+    def test_each_raw_input_is_kept_once_a_version_by_day(self):
+        # launch audit P2 (8 Dec 2026): the cache is overwritten, so the free path could not be recounted afterwards
+        import gzip
+        with tempfile.TemporaryDirectory() as tmp:
+            pages, clock = ndx_pages(), [NOW.timestamp()]
+            p = OccProvider(cache_dir=tmp, opener=opener_for(pages), clock=lambda: clock[0])
+            p.fetch_snapshot("NDX")
+            day = Path(tmp) / "raw" / NOW.strftime("%Y%m%d")
+            kept = sorted(f.name.split("-")[0] for f in day.iterdir())
+            self.assertEqual(kept, sorted(f.name[:-4] for f in Path(tmp).glob("*.txt")))   # every fetched file
+            for f in day.iterdir():                                       # whole, and the same text as was used
+                self.assertEqual(gzip.decompress(f.read_bytes()).decode("utf-8"),
+                                 (Path(tmp) / (f.name.split("-")[0] + ".txt")).read_text(encoding="utf-8"))
+            before = {f.name: f.stat().st_mtime_ns for f in day.iterdir()}
+            clock[0] += 2 * 3600                                          # past the cache: fetched again, same text
+            p.fetch_snapshot("NDX")
+            self.assertEqual({f.name: f.stat().st_mtime_ns for f in day.iterdir()}, before)   # not written again
+
     def test_one_series_a_day_late_uses_the_session_before_and_says_so(self):
         s, _ = self.snap(ndx_pages(VIX=chart({date(2026, 11, 18): 21})))
         self.assertIn("no Nov 19 close yet for VIX (Nov 18): the session before is used", " ".join(s.warnings))

@@ -37,7 +37,8 @@ class NoSavedGex(unittest.TestCase):
         self.assertIn("if(times[k] - c.t > HM_GAP_S) continue;", JS)        # no colour in the heat image
         self.assertIn("if(p.time - col.t > HM_GAP_S){", JS)                 # the tooltip says so
         self.assertIn("no GEX saved for this time", JS)
-        self.assertIn('const txt = "no saved GEX";', JS)
+        # the longest label that fits the run (a 2-day view at 900 px leaves ~70 px: "no GEX", 8 Dec 2026)
+        self.assertIn('const txt = ["no saved GEX", "no GEX"].find(s => gb - ga > ctx.measureText(s).width + 16 * hr);', JS)
 
 
 class ChartColours(unittest.TestCase):
