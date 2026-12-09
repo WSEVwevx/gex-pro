@@ -10,8 +10,16 @@ import urllib.parse
 from typing import Optional
 
 
+# switched off when GEX_OFF_HOSTS is not set at all, except on GitHub's servers: a tool run by hand on this PC
+# without START.bat asked api.nasdaq.com (8 Dec 2026, tools/stress/feed_fuzz.py). Set to "" to switch nothing off.
+DEFAULT_OFF = "api.nasdaq.com"
+
+
 def off_hosts() -> set:
-    return {h.strip().lower() for h in os.environ.get("GEX_OFF_HOSTS", "").split(",") if h.strip()}
+    raw = os.environ.get("GEX_OFF_HOSTS")
+    if raw is None:
+        raw = "" if os.environ.get("GITHUB_ACTIONS") == "true" else DEFAULT_OFF
+    return {h.strip().lower() for h in raw.split(",") if h.strip()}
 
 
 def why_off(url: str) -> Optional[str]:

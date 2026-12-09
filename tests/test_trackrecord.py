@@ -178,6 +178,23 @@ class TestSchedule(unittest.TestCase):
             c = self.make(tmp, datetime(2026, 10, 23, 11, 0, tzinfo=NY), lambda d: {"NQ": None})
             self.assertEqual(c._missed_why(date(2026, 10, 23)), "no GEX PRO calculation from before this session's open was saved")
 
+    def test_a_frozen_day_is_not_read_again(self):
+        # 8 Dec 2026: every page load re-read every pre-open snapshot of 11 days (2.3 s); a day with its plans on disk
+        # has nothing left to freeze, so its pre-open read is skipped; a day still short of a plan keeps being read
+        inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "regime": "POSITIVE"}
+        asked = []
+        def levels(d):
+            asked.append(d)
+            return {"NQ": dict(inp), "ES": dict(inp, market="ES") if d == date(2026, 10, 22) else None}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
+            c = self.make(tmp, datetime(2026, 10, 22, 10, 5, tzinfo=NY), levels)
+            c.tick()
+            self.assertIn(date(2026, 10, 22), asked)
+            asked.clear()
+            c.tick()
+            self.assertNotIn(date(2026, 10, 22), asked)          # both markets frozen: not read again
+            self.assertIn(date(2026, 10, 21), asked)              # ES had nothing that day and no "missed" yet: still read
+
     def test_freeze_once_then_grade(self):
         inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "regime": "POSITIVE", "cw": 108.0}
         with tempfile.TemporaryDirectory() as tmp:

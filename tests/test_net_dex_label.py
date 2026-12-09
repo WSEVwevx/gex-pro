@@ -11,7 +11,7 @@ LIB = (ROOT / "dashboard" / "assets" / "library.js").read_text(encoding="utf-8")
 
 class NetDexLabel(unittest.TestCase):
     def test_the_card_says_modelled(self):
-        self.assertIn("<span>modelled dealer delta, $</span>", JS)
+        self.assertIn("<span>modeled dealer delta, $</span>", JS)
         self.assertNotIn("<span>dealer delta, $</span>", JS)
 
     def test_both_help_entries_carry_the_caveat(self):
@@ -19,7 +19,7 @@ class NetDexLabel(unittest.TestCase):
         self.assertIn("box spreads", JS)
 
     def test_the_glossary_says_modelled(self):
-        self.assertIn("On this site it is modelled (dealers long every call, short every put)", LIB)
+        self.assertIn("On this site it is modeled (dealers long every call, short every put)", LIB)
 
 
 if __name__ == "__main__":

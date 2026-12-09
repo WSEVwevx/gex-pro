@@ -14,6 +14,17 @@ asked for (docs/decisions/006-v1-finish.md, "1.0.0 ships today"); claims 4 and 5
 | 5. One finished product | design tests (`tests/test_design_tokens.py`, `tests/test_type_scale.py`), the 29 Nov overflow sweep | 13 pages x 2 markets x 2 themes x 4 widths | **Partial**: the level colours miss WCAG AA on raised surfaces; about 260 spacing values are off the grid; the full L1 sweep, L4 and L5 are open |
 | 6. A real release | version, CHANGELOG.md, About card, README user guide, tag `v1.0.0` | 1 full live session (2 Dec, on the code that became rc2) | **Holds by the owner's decision** (2 Dec): 1.0.0 released without the 3 sessions on rc2 |
 
+## Since 2 Dec (as of 8 Dec 2026)
+
+| Area | Feature | Status |
+|---|---|---|
+| Data | Tradier full chain on this PC (read-only token, owner 5 Dec), OCC estimate as the backup | **Working, 2 sessions** (4 and 7 Dec). Refused on 8 Dec (the owner's API access is paused until 9 Dec); the backup ran all session and said so |
+| Data | Tradier capture in the private repo while the PC is off (`gexpro/cloud_capture.py`, PR 200) | One manual run (7 Dec). The scheduled start failed until PR 213; first scheduled test 9 Dec, 8:20 AM CT |
+| Math | Parity forward per expiry (METHODOLOGY 4a); overnight, NQ's held chain priced at the futures' price (4a-2, PR 208) | Working: tests with independent recounts; live overnight on 7-8 Dec |
+| Math | A refused quote takes its parity twin's IV before the vendor's (4b, PR 216) | Working: 152 saved passes replayed (no wall moved; net median 0.8% NQ, 1.4% ES); engine = recount on every 7 Dec session pass |
+| Proof | Mapping inputs and the move's futures/basis saved per snapshot; raw OCC/VIX files kept per day (PR 215) | Working: tests. First kept files after 8 Dec evening |
+| Site | Heatmap: VWAP with a toggle (PR 206); held and moved stretches labelled | Working: seen at 1920 and 900 px, dark and light |
+
 ## Since 29 Nov (as of 2 Dec 2026, after the first full live session)
 
 | Area | Feature | Status |
