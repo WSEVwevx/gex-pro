@@ -221,5 +221,32 @@ class ShortRate(unittest.TestCase):
         self.assertNotIn("e", noisy)                                  # no fit: the old path, as gexsys/parity.py
 
 
+class RulesAge(unittest.TestCase):
+    """A pass saved before the newest rule change was made by older code; it is a SKIP, never a mismatch or a pass."""
+    def pass_at(self, asof):
+        d = Path(tempfile.mkdtemp()); s = d / "snapshots" / "NQ-TRADIER" / "20261207"; s.mkdir(parents=True)
+        (s / "205957_1.json").write_text(json.dumps({"asof": asof.isoformat(), "provider": "TRADIER", "status": "OK"}), encoding="utf-8")
+        return d
+
+    def test_an_old_pass_is_skipped(self):
+        import contextlib, io
+        base, buf = self.pass_at(datetime(2026, 12, 7, 20, 59, 57, tzinfo=UTC)), io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = V.main(["--market", "NQ", "--base", str(base)])
+        self.assertEqual(rc, 0)
+        self.assertIn("SKIP NQ", buf.getvalue()); self.assertIn("NOTHING TO CHECK", buf.getvalue())
+        self.assertNotIn("ALL MATCH", buf.getvalue())
+
+    def test_the_cutoff_is_the_last_rule_change(self):
+        self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 9, 0, 44, 44, tzinfo=UTC))
+
+    def test_any_age_recounts_it_anyway(self):
+        import contextlib, io
+        base, buf = self.pass_at(datetime(2026, 12, 7, 20, 59, 57, tzinfo=UTC)), io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            V.main(["--market", "NQ", "--base", str(base), "--any-age"])
+        self.assertNotIn("SKIP NQ", buf.getvalue())                  # it tried: no raw responses here, so a FAIL
+
+
 if __name__ == "__main__":
     unittest.main()
