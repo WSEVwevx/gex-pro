@@ -330,7 +330,7 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
     parity forward and discount; the reference is today's forward (else the nearest, carried back); ETF options in
     index terms at ratio = reference / ETF price, with IVs solved at the ETF's own price; an index contract without
     a fit, and every ETF option, on the old BSM path at the reference. IV: the quote's (fitted expiries: V5 quotes
-    only), else the vendor's (mid_iv, else smv_vol, 0 < IV <= 5; not after a refused solve of a two-sided quote on
+    only), on a fitted expiry else the other type's quote IV at the same strike, else the vendor's (mid_iv, else smv_vol, 0 < IV <= 5; not after a refused solve of a two-sided quote on
     the old path), else the nearest strike's of the same expiry date."""
     index, roots, etf = MARKETS[market]
     qf, chains = pass_files(folder, asof)
@@ -393,9 +393,18 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
             under, q = (ref, div(index)) if x["sym"] == index else (e, div(etf))
             x["iv"] = solve(x["call"], mid, under, x["k0"], x["t"], r, q)
             refused = x["iv"] is None
-        if x["iv"] is None and x["ven"] and not refused:
-            x["iv"] = x["ven"]
+        x["refused"] = refused
         x["k"], x["oi"] = (x["k0"], x["oi"]) if x["sym"] == index else (x["k0"] * ratio, x["oi"] / ratio)
+    # a fitted contract without its own quote IV takes the other type's at the same root, expiry and strike, from
+    # that one's own quote, before the vendor's (launch audit P1, 8 Dec 2026: parity gives a put and a call one IV)
+    own_q = {(x["root"], x["exp"], x["k0"], x["call"]): x["iv"] for x in rows if x["fit"] and x["iv"] is not None}
+    twins = 0
+    for x in rows:
+        if x["iv"] is None and x["fit"]:
+            x["iv"] = own_q.get((x["root"], x["exp"], x["k0"], not x["call"]))
+            twins += x["iv"] is not None
+        if x["iv"] is None and x["ven"] and not x["refused"]:
+            x["iv"] = x["ven"]
     # the borrowed IV (docs/METHODOLOGY.md "IV order"), the same rule as recount: the smile of every contract's own IV
     # (the vendor's without a two-sided quote, else the BSM solve of its mid; a refused solve gives none), by (root,
     # exact expiry), linear in strike. Before 8 Dec 2026 this took the nearest strike's final IV by expiry date.
@@ -451,7 +460,7 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
     cross = [grid[i] if prof[i] == 0 else grid[i] + (grid[i + 1] - grid[i]) * -prof[i] / (prof[i + 1] - prof[i])
              for i in range(GRID_N - 1) if prof[i] == 0 or prof[i] * prof[i + 1] < 0]
     zg = min(cross, key=lambda z: abs(z - ref)) if cross else None
-    return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed,
+    return {"ref": ref, "net": net, "call_wall": cw, "put_wall": pw, "zero_gamma": zg, "borrowed": borrowed, "twins": twins,
             "contracts": len(use), "quotes_file": qf, "fits": len(fits)}
 
 

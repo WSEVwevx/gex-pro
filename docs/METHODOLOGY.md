@@ -152,8 +152,10 @@ the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma w
     passes kept a same-day fit the app had refused). Fixed 8 Dec in `tools/verify_tradier.py`:
     net -6.7839e9 against -6.7839e9, the 0DTE expiry -1.472e9 against -1.472e9, reference exact.
   - on the forward path (an index expiry with a parity fit) the order is: Black-76 on (F, DF) from a mid that
-    passes V5 (refused the same way); else the vendor's IV, also after a refused solve; else the borrowed IV
-    (`gexsys/engine.py` `_on_forward`). The vendor-after-refusal step matters: on that pass 776 contracts took it,
+    passes V5 (refused the same way); else its parity twin's (the same root, expiry and strike, the other type,
+    solved from that one's own quote: put-call parity gives both one IV; added 8 Dec 2026, launch audit P1, after
+    the SPX 18 Dec 8000 put, OI 371,642, took ORATS' 44.7% while its call solved at 23%); else the vendor's IV, also
+    after a refused solve; else the borrowed IV (`gexsys/engine.py` `_on_forward`, counted as "parity twin"). The vendor-after-refusal step matters: on that pass 776 contracts took it,
     and borrowing instead would move the net 3%. The verifier's own recount: -6.7813e9.
   With `recompute_greeks = "always"` the vendor's own gamma
   is never used: Cboe rounds it to 4 decimals, which overstated deep in-the-money 0DTE gamma by ~40x.
