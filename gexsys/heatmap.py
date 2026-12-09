@@ -202,6 +202,24 @@ def fill_from_hosted(cols: list, hosted: list, since: datetime) -> list:
     return _thin(sorted(cols + add, key=lambda c: c["t"]))
 
 
+def fill_from_backup(cols: list, root: Path, market: str, key: str, since: datetime) -> list:
+    """`cols` (the Tradier columns) plus, where Tradier saved nothing within GAP_S, the columns this PC's other sources
+    saved ({M}-OCCLSE first, then the rest), marked backup=True with their source. The fallback saves under its own
+    folder, so when Tradier refused all of 8 Dec 2026 the page showed the whole session as "no saved GEX"."""
+    ts = sorted(c["t"] for c in cols)
+    others = [f for f in sorted(root.glob(f"{market}-*")) if f.is_dir() and f.name != key]
+    others.sort(key=lambda f: f.name != f"{market}-OCCLSE")          # the live-smile estimate wins a tie
+    add, seen = [], []
+    for f in others:
+        for c in columns_from(f, since):
+            if _near(ts, c["t"], GAP_S) or any(abs(c["t"] - t) <= SAME_S for t in seen):
+                continue
+            src = SOURCE_LABEL.get(f.name.split("-", 1)[1], "this PC")
+            add.append(dict(c, src=f"{label(c, src)} (Tradier had nothing then)", backup=True))
+            seen.append(c["t"])
+    return _thin(sorted(cols + add, key=lambda c: c["t"]))
+
+
 def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Optional[list] = None,
           hosted_error: Optional[str] = None) -> dict:
     """The page's payload for one worker (one market) and one candle timeframe.
@@ -218,6 +236,9 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
         cols = columns_from(worker.store.root / worker.key, since, provider="TRADIER")
         for c in cols:
             c["src"] = label(c, SOURCE_LABEL["TRADIER"])
+        # where Tradier saved nothing for GAP_S (it refused, e.g. all of 8 Dec 2026), the backup's snapshots from the
+        # same folder fill in, labelled: the page showed a whole session as "no saved GEX" while the backup ran
+        cols = fill_from_backup(cols, worker.store.root, market, worker.key, since)
     elif local:
         cols = fill_from_hosted(market_columns(worker.store.root, market, worker.key, since), hosted or [], since)
     else:
@@ -233,7 +254,9 @@ def build(worker, tf: str = "5m", candles: Optional[list] = None, hosted: Option
     if local:
         n_h = sum(1 for c in cols if c.get("src") == HOSTED_LABEL)
         out["counts"] = {"local": len(cols) - n_h, "hosted": n_h, "hosted_error": hosted_error}
-        out["source"] = ("candles: Yahoo Finance (delayed); GEX: Tradier full-chain snapshots saved on this PC (only these)"
+        n_b = sum(1 for c in cols if c.get("backup"))
+        out["source"] = ("candles: Yahoo Finance (delayed); GEX: Tradier full-chain snapshots saved on this PC"
+                         + (", and this PC's OCC estimate where Tradier had nothing" if n_b else "")
                          if tradier_only(worker) else
                          "candles: Yahoo Finance (delayed); GEX: snapshots saved on this PC"
                          + (", and the hosted build's for the times this PC was off" if n_h else "")

@@ -2,6 +2,8 @@
 
 > **Update 2026-10-23:** the Tradier, Schwab and Databento adapters were removed (free data only). Live data comes from Cboe's free feed: SPX + SPY options for ES, NDX + QQQ for NQ. See DATA_PROVIDERS.md. The rest of this record is kept as the original decision.
 
+> **Update 2026-12-08:** Cboe's free feed stopped answering GitHub and was removed in November 2026; the free path is OCC open interest with VIX-family vols. Since 5 Dec 2026 this PC (only) uses the owner's read-only Tradier chain again. Current sources: DATA_PROVIDERS.md.
+
 Status: accepted (2026-10-20)
 
 ## Context
