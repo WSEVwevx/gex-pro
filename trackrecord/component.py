@@ -101,6 +101,9 @@ class TrackRecordComponent:
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._daily: dict[str, tuple[datetime, dict]] = {}
+        # days whose every market has its plan (or "missed") and its paste on disk: nothing left to freeze, so tick
+        # skips their pre-open read (it re-read every snapshot of 11 days on each page load: 2.3 s, 8 Dec 2026)
+        self._frozen: set = set()
 
     # ---------------------------------------------------------------- storage
     def _path(self, d: date, market: str) -> Path:
@@ -312,9 +315,10 @@ class TrackRecordComponent:
             started = self._started()
             for back in range(LOOKBACK_DAYS, -1, -1):
                 d = today - timedelta(days=back)
-                if not self.is_trading_day(d) or now < datetime.combine(d, OPEN, NY) + FREEZE_AFTER:
+                if d in self._frozen or not self.is_trading_day(d) or now < datetime.combine(d, OPEN, NY) + FREEZE_AFTER:
                     continue
-                for m, inp in (self._pre_open(d) or {}).items():
+                ins = self._pre_open(d) or {}
+                for m, inp in ins.items():
                     if inp and inp.get("paste") and not self._paste_path(d, m).exists():
                         self._put(self._paste_path(d, m), inp["paste"])
                         changed.append(f"{d}_{m} paste")
@@ -330,6 +334,9 @@ class TrackRecordComponent:
                         self._write(p, {"session": d.isoformat(), "market": m, "status": "missed", "plan": None, "outcome": None,
                                         "why": why})
                         changed.append(f"{d}_{m} missed")
+                if ins and all(self._path(d, m).exists() and (not (inp or {}).get("paste") or self._paste_path(d, m).exists())
+                               for m, inp in ins.items()):
+                    self._frozen.add(d)
             for s in self.sessions():
                 if s.get("status") != "pending":
                     continue
