@@ -12,7 +12,7 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // Static mode: the hosted copy (python -m gexsys build-site) reads files that a scheduled job rewrites,
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
-const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json"}
+const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
                    : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "screenerView", "
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -226,7 +226,7 @@ function setPage(p){
   if(p === "briefings") loadBriefings();
   if(p === "news") renderNews();
   if(p === "indicator") loadIndicator();
-  if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies());
+  if(p === "backtest") pageLoad(p, loadPastes(), loadArchive(), loadStudies(), ...(STATIC ? [loadVix()] : []));
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
   if(p === "track") pageLoad(p, loadTrack());
@@ -1408,6 +1408,8 @@ const HELP = {
   study_splits: {title: "When it works", tldr: "Is the level effect different on some days: regime, volatility, events, opex, weekday?",
     body: `<p>Seven splits, each known before 9:30, registered before any result: gamma regime, distance from zero gamma, the VIX / VXN third (cutoffs from the past year only), USD high-impact event days, weekday, opex week and the 0DTE share of gamma.</p><p>A split is tested only when every group has 20 sessions, by shuffling whole sessions between groups 10,000 times. With many tests some look good by chance, so Benjamini-Hochberg at q = 0.10 decides which survive; only survivors show their groups' differences.</p>`,
     watch: ["\"Not enough data\" is shown with each group's count", "Event day and 0DTE share started recording on Nov 19, 2026"]},
+  vixspx: {title: "VIX vs S&P 500, 5 years", tldr: "How the market's fear gauge and the S&P 500 moved together over five years. Hosted site only.",
+    body: `<p>Daily closes of the <b>S&amp;P 500</b> (left axis) and the <b>VIX</b> (right axis), on the days both have, over the five years up to the newest one. <b>Indexed to 100</b> rescales the S&amp;P 500 so the first day is 100.</p><p><b>Percentile</b>: the share of the five years' VIX closes at or below today's. <b>Daily correlation</b>: how the S&amp;P 500's daily % change and the VIX's daily point change move together (-1 = always opposite). The VIX usually rises when stocks fall.</p><p>Both series are fetched by the hosted build on GitHub's servers; their sources and dates are named under the chart. Shaded bands mark stretches when the VIX closed above 30. A historical chart, not a signal; not investment advice.</p>`},
   study_rules: {title: "Rule tester", tldr: "A written trading rule replayed on 1-minute bars, scored only on sessions it was not tuned on. Hypothetical.",
     body: `<p>The rule fades the first touch of a 9:30 level: short a level above the open, long one below. Fills are deliberately conservative: entry at the next bar's open plus a tick, stop and target a tick worse, the stop first if both are inside one bar, fees on every trade.</p><p>Eight settings (stop, target, time exit) are compared on past sessions only; the best one trades the next session, then the window grows by a day. Only those next sessions are scored. Under 30 such trades nothing is shown but the count. The p-value is also shown multiplied by every setting ever tried, so trying many rules cannot manufacture a result.</p><p>Hypothetical: no order is ever placed, and nothing here is advice.</p>`,
     watch: ["In-sample far above out-of-sample means the settings were fitted to noise", "R is the distance from entry to the stop"]},
@@ -1783,6 +1785,75 @@ function renderArchive(A){
     + (A.missing.length ? kpi("Missing", `${A.missing.length} day${A.missing.length === 1 ? "" : "s"}`, esc(A.missing.slice(-3).map(day).join(", ")), "var(--neg)") : "")
     + (A.error ? kpi("Last write", "failed", esc(A.error.slice(0, 80)), "var(--neg)") : "");
 }
+// ---------- VIX vs S&P 500, five years: the HOSTED SITE ONLY (data/vix-spx.json, gexpro/vixspx.py; owner, 8 Dec 2026)
+$("vxCard").hidden = !STATIC;
+let vix = null, vxMode = store.get("gex.vxmode") || "price";
+async function loadVix(){
+  try { vix = await (await fetchFresh(API.vixspx)).json(); } catch(e){ vix = {unavailable: offline()}; }
+  renderVix();
+}
+function renderVix(){
+  if(!vix) return;
+  if(vix.unavailable){ $("vxSub").textContent = "unavailable"; $("vxKpis").innerHTML = `<div class="expl">${esc(vix.unavailable)}</div>`;
+    $("vxChart").innerHTML = ""; $("vxNote").textContent = ""; return; }
+  const S = vix.stats, n = vix.n, N = x => x.toLocaleString("en-US");
+  const tone = S.vix_last >= 30 ? "var(--neg)" : S.vix_last >= 20 ? "var(--high-fg)" : "var(--pos)";
+  const mood = S.vix_last >= 30 ? "stress" : S.vix_last >= 20 ? "elevated" : "calm";
+  $("vxSub").textContent = `${sdayY(vix.window.start)} to ${sdayY(vix.window.end)} · n = ${N(n)} days · built ${new Date(vix.built).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})} ET`;
+  const gauge = `<svg class="vx-gauge" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect y="2" width="100" height="2" fill="url(#vxGrad)"/><rect x="${Math.min(Math.max(S.vix_pct, 0), 99)}" width="1" height="6" class="vx-mark"/>`
+    + `<defs><linearGradient id="vxGrad"><stop offset="0" stop-color="var(--pos)"/><stop offset=".5" stop-color="var(--high-fg)"/><stop offset="1" stop-color="var(--neg)"/></linearGradient></defs></svg>`;
+  $("vxKpis").innerHTML = kpi("VIX now", `${num(S.vix_last)} <span class="vx-mood vx-${mood}">${mood}</span>`, `${num(S.vix_pct, 0)}th percentile of 5 years · ${sday(S.vix_last_date)}${gauge}`, tone)
+    + kpi("5-year range", `${num(S.vix_min, 1)} – ${num(S.vix_max, 1)}`, `low ${sdayY(S.vix_min_date)} · high ${sdayY(S.vix_max_date)}`)
+    + kpi("Median VIX", num(S.vix_median), `typical close · n = ${N(n)}`)
+    + kpi("Moves together", S.corr == null ? "-" : sgn(S.corr, 2), `daily S&amp;P % vs VIX pts · n = ${N(S.corr_n)}`, S.corr < 0 ? "var(--neg)" : null);
+  $("vxMode").innerHTML = [["price", "Price"], ["index", "Indexed"]].map(([k, t]) => `<button role="tab" aria-selected="${vxMode === k}" data-k="${k}">${t}</button>`).join("");
+  [...$("vxMode").children].forEach(b => b.onclick = () => { vxMode = b.dataset.k; store.set("gex.vxmode", vxMode); renderVix(); });
+  drawVix();
+  const d = vix.dropped;
+  $("vxNote").innerHTML = `<span class="vx-key"><i class="vx-ks"></i>S&amp;P 500 · left axis${vxMode === "index" ? ", first day = 100" : ""}</span>`
+    + `<span class="vx-key"><i class="vx-kv"></i>VIX · right axis</span><span class="vx-key"><i class="vx-band"></i>VIX above 30</span><br>`
+    + `S&amp;P 500 ${sgn(S.spx_change_pct, 1)}% over the window, on the ${N(n)} days both series have`
+    + `${d.vix_only + d.spx_only ? ` (${d.vix_only} VIX-only and ${d.spx_only} S&amp;P-only days left out)` : ""}. `
+    + `Sources: ${esc(vix.sources.vix)}, to ${sday(vix.asof.vix)}; ${esc(vix.sources.spx)}, to ${sday(vix.asof.spx)}. Historical, not a signal; not investment advice.`;
+}
+function drawVix(){
+  const svg = $("vxChart"), rows = vix.series, W = Math.max($("vxWrap").clientWidth, 280), H = 340, pl = 54, pr = 40, pt = 14, pb = 26;
+  if(!rows || rows.length < 2){ svg.innerHTML = ""; return; }
+  const s0 = rows[0][1], sv = r => vxMode === "index" ? r[1] / s0 * 100 : r[1];
+  const ext = a => { const lo = Math.min(...a), hi = Math.max(...a), pad = (hi - lo) * 0.06 || 1; return [lo - pad, hi + pad]; };
+  const [sLo, sHi] = ext(rows.map(sv)), vLo = 0, vHi = Math.max(...rows.map(r => r[2])) * 1.08;
+  const x = i => pl + i / (rows.length - 1) * (W - pl - pr), ys = v => pt + (sHi - v) / (sHi - sLo) * (H - pt - pb), yv = v => pt + (vHi - v) / (vHi - vLo) * (H - pt - pb);
+  const line = (f, k) => rows.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${f(k(r)).toFixed(1)}`).join("");
+  const ticks = (lo, hi) => [0, 1, 2, 3, 4].map(j => lo + (hi - lo) * (j + 0.5) / 5);
+  const years = rows.map((r, i) => [r[0].slice(0, 4), i]).filter(([y], i, a) => i && y !== a[i - 1][0]);
+  const bands = []; let b0 = null;                                    // stretches when the VIX closed above 30
+  rows.forEach((r, i) => { if(r[2] > 30 && b0 == null) b0 = i; if((r[2] <= 30 || i === rows.length - 1) && b0 != null){ bands.push([b0, i]); b0 = null; } });
+  const sPath = line(ys, sv);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+  svg.innerHTML = `<defs><linearGradient id="vxFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>`
+    + bands.map(([a, z]) => `<rect x="${x(a)}" y="${pt}" width="${Math.max(x(z) - x(a), 2)}" height="${H - pt - pb}" class="vx-zone"/>`).join("")
+    + ticks(sLo, sHi).map(v => `<line x1="${pl}" x2="${W - pr}" y1="${ys(v)}" y2="${ys(v)}" class="vx-grid"/><text x="${pl - 8}" y="${ys(v) + 4}" text-anchor="end" class="vx-ax">${num(v, 0)}</text>`).join("")
+    + [10, 20, 30, 40, 50, 60, 70, 80].filter(v => v < vHi).map(v => `<text x="${W - pr + 8}" y="${yv(v) + 4}" class="vx-ax vx-v">${v}</text>`).join("")
+    + `<line x1="${pl}" x2="${W - pr}" y1="${yv(30)}" y2="${yv(30)}" class="vx-30"/>`
+    + years.map(([y, i]) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="vx-ax">${y}</text><line x1="${x(i)}" x2="${x(i)}" y1="${H - pb}" y2="${H - pb + 4}" class="vx-grid"/>`).join("")
+    + `<path d="${sPath}L${x(rows.length - 1)},${H - pb}L${pl},${H - pb}Z" fill="url(#vxFill)"/>`
+    + `<path d="${sPath}" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round"/>`
+    + `<path d="${line(yv, r => r[2])}" fill="none" stroke="var(--neg)" stroke-width="1.1" stroke-linejoin="round" opacity=".9"/>`
+    + `<circle cx="${x(rows.length - 1)}" cy="${yv(rows.at(-1)[2])}" r="3.5" fill="var(--neg)" class="vx-now"/>`
+    + `<g id="vxHover" visibility="hidden"><line id="vxHair" y1="${pt}" y2="${H - pb}" class="vx-hair"/><circle id="vxDs" r="3.5" fill="var(--accent)"/><circle id="vxDv" r="3.5" fill="var(--neg)"/>`
+    + `<rect id="vxBox" rx="6" height="54" width="150" class="vx-box"/><text id="vxT1" class="vx-tip vx-tip-h"></text><text id="vxT2" class="vx-tip"></text><text id="vxT3" class="vx-tip"></text></g>`;
+  const g = $("vxHover"), at = (id, k, v) => $(id).setAttribute(k, v);
+  svg.onmousemove = e => {
+    const bb = svg.getBoundingClientRect(), i = Math.round(Math.min(Math.max((e.clientX - bb.left - pl) / (W - pl - pr), 0), 1) * (rows.length - 1)), r = rows[i];
+    const cx = x(i), bx = cx > W / 2 ? cx - 160 : cx + 10;
+    at("vxHair", "x1", cx); at("vxHair", "x2", cx); at("vxDs", "cx", cx); at("vxDs", "cy", ys(sv(r))); at("vxDv", "cx", cx); at("vxDv", "cy", yv(r[2]));
+    at("vxBox", "x", bx); at("vxBox", "y", pt + 4);
+    [["vxT1", sdayY(r[0])], ["vxT2", `S&P 500  ${num(r[1])}`], ["vxT3", `VIX  ${num(r[2])}`]].forEach(([id, t], k) => { at(id, "x", bx + 10); at(id, "y", pt + 21 + k * 15); $(id).textContent = t; });
+    g.setAttribute("visibility", "visible");
+  };
+  svg.onmouseleave = () => g.setAttribute("visibility", "hidden");
+}
+addEventListener("resize", () => { if(vix && !vix.unavailable && page === "backtest") drawVix(); });
 // ---------- Backtesting studies (phases 3-6): data/studies.json, recomputed only when their inputs change
 let studies = null, stM = store.get("gex.stm") || "NQ";
 async function loadStudies(){

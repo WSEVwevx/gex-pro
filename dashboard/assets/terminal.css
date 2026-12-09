@@ -618,6 +618,29 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
 /* ---------------------------------------------------------------- track record */
 .trk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin-top:var(--sp-3);background:var(--line);border:1px solid var(--line);border-radius:var(--r-2);overflow:hidden}
 .kpi{background:var(--kpi-bg);padding:var(--sp-3) 14px;min-width:0}
+.vx-wrap{margin-top:var(--sp-3);overflow:hidden;border-radius:var(--r-2);background:linear-gradient(180deg,var(--panel2),transparent)}
+.vx-wrap svg{display:block;max-width:100%;cursor:crosshair}
+.vx-ax{font:var(--fs-xs) var(--mono);fill:var(--ink3)}
+.vx-v{fill:var(--neg);opacity:.8}
+.vx-grid{stroke:var(--line);stroke-width:1}
+.vx-30{stroke:var(--neg);stroke-dasharray:3 4;opacity:.45}
+.vx-zone{fill:var(--neg);opacity:.08}
+.vx-hair{stroke:var(--ink3);stroke-dasharray:2 3}
+.vx-box{fill:var(--panel);stroke:var(--line2)}
+.vx-tip{font:var(--fs-xs) var(--mono);fill:var(--ink2)}
+.vx-tip-h{fill:var(--ink);font-weight:600}
+.vx-now{stroke:var(--panel);stroke-width:2}
+.vx-mood{font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin-left:var(--sp-1)}
+.vx-gauge{display:block;width:100%;height:6px;margin-top:var(--sp-2)}
+.vx-mark{fill:var(--ink)}
+.vx-calm{color:var(--pos)}
+.vx-elevated{color:var(--high-fg)}
+.vx-stress{color:var(--neg)}
+.vx-ks{background:var(--accent)}
+.vx-kv{background:var(--neg)}
+.vx-key{display:inline-flex;align-items:center;gap:var(--sp-1);margin-right:var(--sp-3);font-size:var(--fs-xs);color:var(--ink2)}
+.vx-key i{display:inline-block;width:14px;height:3px;border-radius:var(--r-1)}
+.vx-key i.vx-band{height:10px;width:12px;background:var(--neg);opacity:.2}
 .kpi .big{margin-top:var(--sp-1)}
 .kpi .s{color:var(--ink3);font-size:var(--fs-sm);margin-top:var(--sp-1);line-height:1.45}
 .card .trk-title{font-size:var(--fs-xl);text-transform:none;letter-spacing:-.005em;color:var(--ink);font-weight:650;margin:var(--sp-2) 0 0}

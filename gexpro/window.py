@@ -52,7 +52,7 @@ def port_busy(host: str = HOST, port: int = PORT) -> bool:
 
 def service_env(base: dict | None = None) -> dict:
     env = dict(os.environ if base is None else base)
-    env["GEX_OFF_HOSTS"] = "api.nasdaq.com"     # = START.bat: hosts this computer never asks (feeds/hostswitch.py)
+    env["GEX_OFF_HOSTS"] = "api.nasdaq.com,cboe.com"     # = START.bat: hosts this computer never asks (feeds/hostswitch.py)
     env["GEX_LSE"] = "1"                        # = START.bat: the LSE smile, this PC only
     env["GEX_TRADIER"] = "1"                    # = START.bat: the owner's Tradier chain, this PC only
     return env

@@ -114,6 +114,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; ticks from Cboe's overnight open (20:15 ET the evening before, `marketcal.option_trade_window`) to the end of the day; tick sizes checked against the chain's volume; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
 | `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
+| `gexpro/vixspx.py` | VIX vs S&P 500, 5 years: hosted `vix-spx.json` only (never the local app; Cboe + Yahoo, fetched on GitHub) |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |
 | `gexpro/rules.py` | walk-forward rule tester (hypothetical trades) |
 | `gexpro/splits.py` | study splits v1 |
@@ -185,6 +186,7 @@ All append-only: never rewrite them.
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |
 | `tools/pricing_stress.py` | pricing vs finite differences |
 | `tools/probe_sources.py` | does each source answer from here |
+| `tools/probe_vix.py` | the VIX / S&P 500 history candidates, from GitHub only (in `probe.yml`) |
 | `tools/backfill_bars.py` | 1-minute bars before the archive began |
 | `tools/watchdog.py` | the watchdog workflow's script |
 | `tools/stress/` | one stress test or study runner per file, each stating its tolerance first (`lookahead_audit.py`, `site_parity.py`, ...) |
