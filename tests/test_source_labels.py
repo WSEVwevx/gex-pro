@@ -1,5 +1,5 @@
 """Every place that names a data source names the one in use (7 Dec 2026): on this PC the levels and the heatmap run
-on the Tradier chain, so nothing may call them the OCC estimate, and the heatmap never mixes OCC columns into Tradier's."""
+on the Tradier chain, so nothing may call them the OCC estimate; the heatmap shows OCC columns only where Tradier saved nothing, labelled."""
 import json
 import tempfile
 import unittest
@@ -41,11 +41,15 @@ class HeatmapTradierOnly(unittest.TestCase):
     def test_only_tradier_columns_beside_tradier(self):
         hosted = [{"t": int((T0 + timedelta(hours=1)).timestamp()), "base": 5.0, "w": 1.0, "v": [1.0]}]
         out = self.build("NQ-TRADIER", hosted)
+        # Tradier's columns win; an OCC column within 10 minutes of one never mixes in (3.0, and the fallback's 9.0 in
+        # Tradier's own folder); where Tradier had nothing (the day before it began, or a refused session: 8 Dec 2026)
+        # this PC's estimate fills in, labelled (4.0); the hosted copy is never used beside Tradier
         self.assertEqual([(c["base"], c["src"]) for c in out["columns"]],
-                         [(1.0, "this PC: Tradier full chain"), (2.0, "this PC: Tradier full chain")])
+                         [(4.0, "this PC: OCC + previous session's smile (Tradier had nothing then)"),
+                          (1.0, "this PC: Tradier full chain"), (2.0, "this PC: Tradier full chain")])
         self.assertEqual(out["counts"]["hosted"], 0)
-        self.assertIn("Tradier", out["source"])
-        self.assertNotIn("OCC", out["source"])
+        self.assertTrue(out["source"].startswith("candles: Yahoo Finance (delayed); GEX: Tradier full-chain snapshots"))
+        self.assertIn("OCC estimate where Tradier had nothing", out["source"])
 
     def test_without_tradier_the_old_merge_stays(self):
         out = self.build("NQ-OCCLSE", [])
