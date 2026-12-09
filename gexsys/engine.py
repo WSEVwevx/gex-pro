@@ -300,6 +300,17 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         if iv is not None:
             own[id(c)] = iv
     smile = iv_smiles((c, own[id(c)]) for c in snap.contracts if id(c) in own)
+    # each fitted contract's own quote IV, solved once before any contract is priced: a contract whose solve is
+    # refused takes its parity twin's (same root, expiry and strike, the other type) before the vendor's (launch
+    # audit P1, 8 Dec 2026). Every basket contract quotes, open interest or not; the first of a duplicate is kept.
+    quoted: dict = {}
+    for c in snap.contracts:
+        fit = fits.get((c.root, c.expiration)) if c.expiration in basket_set else None
+        t = (c.expiration - asof).total_seconds() / YEAR_SECONDS
+        if fit is not None and t > 0:
+            iv = _quote_iv(c, t, fit, usable)
+            if iv is not None:
+                quoted.setdefault((c.root, c.expiration, c.strike, c.option_type), iv)
     for c in snap.contracts:
         if c.expiration not in basket_set:
             excluded["expired_or_outside_basket"] += 1
@@ -310,7 +321,7 @@ def compute(snap: ChainSnapshot, cfg: Optional[EngineConfig] = None, asof: Optio
         t = (c.expiration - asof).total_seconds() / YEAR_SECONDS
         fit = fits.get((c.root, c.expiration))
         if fit is not None:
-            row = _on_forward(c, t, fit, s, smile, usable, at)
+            row = _on_forward(c, t, fit, s, smile, usable, at, quoted)
             if row is None:
                 excluded["missing_greeks"] += 1
                 continue
@@ -519,21 +530,38 @@ def borrow_iv(smile: dict, root: str, expiration, strike: float) -> Optional[flo
     return v0 + (v1 - v0) * (strike - k0) / (k1 - k0)
 
 
+def _quote_iv(c: OptionContract, t: float, fit, usable) -> Optional[float]:
+    """Black-76 on the fit's (F, DF) from the mid, when the quote passes V5 and the solve is usable; else None.
+    Solved at the quote's own time when the provider set one (outside cash hours: the last session's quotes,
+    gexsys/providers/tradier.py quote_clock), on the same forward and the same rate; gamma is priced now. Solved
+    at now, Friday's NDXP quotes squeezed into Monday's hours read a 53% daily IV (7 Dec 2026 replay, 09:00 UTC)."""
+    if parity.quote_check(c.root, c.bid, c.ask) is not None:
+        return None
+    tq = t if c.greeks_time is None else (c.expiration - c.greeks_time).total_seconds() / YEAR_SECONDS
+    tq = tq if tq > 0 else t
+    iv, _why = parity.implied_vol(c.mid, fit.forward, c.strike, tq, fit.df ** (tq / t), c.option_type == OptionType.CALL)
+    return iv if iv is not None and usable(iv) else None
+
+
 def _on_forward(c: OptionContract, t: float, fit, ref: float, smile: dict, usable,
-                at: Optional[float] = None) -> Optional[tuple]:
+                at: Optional[float] = None, quoted: Optional[dict] = None) -> Optional[tuple]:
     """(gamma, quality, iv, carry, IV source) for a contract of a fitted (root, expiry), or None.
-    IV: the mid on (F, DF) when the quote passes V5; else the vendor's (ORATS) IV; else the nearest strike's."""
+    IV: the mid on (F, DF) when the quote passes V5; else its parity twin's (the same root, expiry and strike, the
+    other type, from its own quote: put-call parity gives both one IV); else the vendor's (ORATS) IV; else the
+    nearest strike's. `quoted`: every fitted contract's quote IV by (root, expiry, strike, type), from compute."""
     if t <= 0:
         return None
-    iv, src = None, ""
-    if parity.quote_check(c.root, c.bid, c.ask) is None:
-        # solved at the quote's own time when the provider set one (outside cash hours: the last session's quotes,
-        # gexsys/providers/tradier.py quote_clock), on the same forward and the same rate; gamma is priced now. Solved
-        # at now, Friday's NDXP quotes squeezed into Monday's hours read a 53% daily IV (7 Dec 2026 replay, 09:00 UTC)
-        tq = t if c.greeks_time is None else (c.expiration - c.greeks_time).total_seconds() / YEAR_SECONDS
-        tq = tq if tq > 0 else t
-        iv, _why = parity.implied_vol(c.mid, fit.forward, c.strike, tq, fit.df ** (tq / t), c.option_type == OptionType.CALL)
-        iv, src = (iv, "quote") if iv is not None and usable(iv) else (None, "")
+    if quoted is None:
+        quoted = {}
+        iv = _quote_iv(c, t, fit, usable)
+        if iv is not None:
+            quoted[(c.root, c.expiration, c.strike, c.option_type)] = iv
+    iv = quoted.get((c.root, c.expiration, c.strike, c.option_type))
+    src = "quote" if iv is not None else ""
+    if iv is None:
+        other = OptionType.PUT if c.option_type == OptionType.CALL else OptionType.CALL
+        iv = quoted.get((c.root, c.expiration, c.strike, other))
+        src = "parity twin" if iv is not None else ""
     if iv is None:
         vendor = c.vendor_iv if c.vendor_iv is not None else c.iv
         if usable(vendor):
