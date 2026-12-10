@@ -1,0 +1,8 @@
+{
+ "session": "2026-12-10",
+ "market": "NQ",
+ "status": "missed",
+ "plan": null,
+ "outcome": null,
+ "why": "only estimates were saved before the open (OCC open interest with modeled vols); this record grades full quoted option chains only, from public sources (the Tradier chain on this PC stays out of it by design): see the OCC and smile records"
+}
