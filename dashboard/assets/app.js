@@ -3387,7 +3387,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line){       // to: t
     ${tc.map(([n, t, out]) => mk(t, "tc " + (out || ""), `${tmET(t * 1000)} ET first touch of ${n}${out ? ": " + out : ""}`)).join("")}
     ${fl.map(x => mk(x[0], "rg", `${tmET(x[0] * 1000)} ET price crossed zero gamma (${x[1] > 0 ? "above" : "below"})`)).join("")}</svg>
     <div class="ck-rib-ctl"><input type="range" id="ckRp" min="${from}" max="${Math.floor(now)}" step="60" value="${ckReplay ?? Math.floor(now)}" aria-label="Replay the session: drag to a time">
-      <button class="btn ghost" id="ckLive" ${ckReplay == null ? "hidden" : ""}>Back to live</button>
+      <span class="ck-rpt" id="ckRpT">${ckReplay == null ? "" : esc(tmET(ckReplay * 1000)) + " ET"}</span><button class="btn ghost${ckReplay == null ? " ck-off" : ""}" id="ckLive">Back to live</button>
       <span class="ck-tag">${ev.length} high-impact release${ev.length === 1 ? "" : "s"} · ${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars) · ${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}</span></div>`;
 }
 let ckRpRaf = 0;
@@ -3396,9 +3396,15 @@ function ckWire(){
   // the slider is kept while in use (renderCockpit skips rebuilding the ribbon): rebuilt under the pointer, it dropped
   // the drag after one step, so it only jumped on click (owner, 11 Dec 2026). One render per frame while dragging.
   const rp = $("ckRp"); if(rp){
+    // while dragging only the thumb and its time label move; the full redraw waits for a pause or the release, so
+    // the drag stays smooth (a whole Cockpit render per step made it stutter: owner, 11 Dec 2026)
+    const full = () => { clearTimeout(ckRpRaf); ckRpRaf = 0; CKC.reset(); renderCockpit(); };
     rp.oninput = () => { ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value);
-      const lv = $("ckLive"); if(lv) lv.hidden = ckReplay == null;
-      if(!ckRpRaf) ckRpRaf = requestAnimationFrame(() => { ckRpRaf = 0; CKC.reset(); renderCockpit(); }); };
+      // the button keeps its space: showing or hiding it resized the slider under the pointer at the live end
+      const lv = $("ckLive"); if(lv) lv.classList.toggle("ck-off", ckReplay == null);
+      const tl = $("ckRpT"); if(tl) tl.textContent = ckReplay == null ? "" : tmET(ckReplay * 1000) + " ET";
+      clearTimeout(ckRpRaf); ckRpRaf = setTimeout(full, 180); };
+    rp.onchange = full;
     rp.onblur = () => renderCockpit();
   }
   const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };
