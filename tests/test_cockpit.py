@@ -205,6 +205,8 @@ class ClockCard(unittest.TestCase):
         self.assertIn('id="ckClk"', html)
         self.assertIn("function ckClock(c, replay)", js)
         self.assertIn("k.M && k.M.clock", js)
+        self.assertIn("ns.join(\" · \")", js)            # levels on one strike share a row
+
         self.assertIn("  clock: {title: \"Charm clock\"", js)
         view = html[html.index('<div id="cockpitView"'):html.index("<!-- SCREENER")]
         cards = view.count('class="card ')
