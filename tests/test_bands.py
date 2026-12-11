@@ -11,7 +11,11 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import numpy as np  # noqa: E402
+try:
+    import numpy as np  # noqa: E402
+except ImportError:                    # GitHub's test runner has no numpy: the bands are local only
+    np = None
+NEEDS_NP = unittest.skipIf(np is None, "numpy is not installed")
 
 from gexsys import bands as B, engine, levels, parity  # noqa: E402
 from gexsys.extras import compute_extras  # noqa: E402
@@ -31,12 +35,14 @@ def calc(n_strikes=40, dtes=(0, 1, 3, 7, 14, 30), forward=False):
     return snap, cfg, res, sm
 
 
+@NEEDS_NP
 class Seed(unittest.TestCase):
     def test_seed_is_sha256_not_hash(self):
         want = int.from_bytes(hashlib.sha256(b"ES|2026-12-09T15:05:00+00:00").digest()[:8], "big")
         self.assertEqual(B.seed_of("ES", "2026-12-09T15:05:00+00:00"), want)
 
 
+@NEEDS_NP
 class ZeroPerturbation(unittest.TestCase):
     """Every factor 1, no IV change: the draw equals the point estimate bit for bit (every level, the net)."""
     def check(self, **kw):
@@ -67,6 +73,7 @@ class ZeroPerturbation(unittest.TestCase):
         self.assertEqual((lv["ZG"], lv["net"]), (res.zero_gamma, res.totals["net"]))
 
 
+@NEEDS_NP
 class Solver(unittest.TestCase):
     def test_matches_the_engines_solver(self):
         snap, cfg, res, sm = calc(n_strikes=60, forward=True)
@@ -85,6 +92,7 @@ class Solver(unittest.TestCase):
         self.assertGreater(n, len(u) * 0.8)
 
 
+@NEEDS_NP
 class OiHistory(unittest.TestCase):
     def test_pair_factors_follow_the_same_contracts(self):
         d = date(2026, 12, 10)
@@ -139,6 +147,7 @@ class OiHistory(unittest.TestCase):
         self.assertTrue(all(len(v) == 1 for v in by.values()))
 
 
+@NEEDS_NP
 class Compute(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -185,6 +194,7 @@ class Compute(unittest.TestCase):
         self.assertIn("no input could be drawn", out["reason"])
 
 
+@NEEDS_NP
 class Ratio(unittest.TestCase):
     def test_factor_one_keeps_the_levels(self):
         snap, cfg, res, sm = calc(n_strikes=120)
@@ -199,6 +209,7 @@ class Ratio(unittest.TestCase):
         self.assertNotEqual(c["net"], a["net"])
 
 
+@NEEDS_NP
 class Runner(unittest.TestCase):
     def test_offer_tick_and_residuals(self):
         snap, cfg, res, sm = calc(n_strikes=40, forward=True)
@@ -224,6 +235,7 @@ class Runner(unittest.TestCase):
             self.assertEqual(len(list((Path(td) / "bands" / "ES-tradier").glob("*.jsonl"))), 1)   # the pass is logged
 
 
+@NEEDS_NP
 class Api(unittest.TestCase):
     def test_bands_in_futures_with_the_results_mapping(self):
         from gexsys import component
@@ -239,6 +251,7 @@ class Api(unittest.TestCase):
         self.assertAlmostEqual(zg["width_by_group"]["iv"], 20.2)
         self.assertNotIn("bands", w.result)                       # the saved result is never touched
 
+@NEEDS_NP
 class LogAndStudies(unittest.TestCase):
     def test_each_pass_is_appended_and_counted_before_the_open(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))

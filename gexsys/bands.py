@@ -646,6 +646,9 @@ class Runner:
         self._oi: dict = {}                      # market -> (day folders, before, history)
 
     def start(self) -> None:
+        if np is None:                                 # no numpy (the hosted build): no bands, said on Data health
+            log.info("level bands off: numpy is not installed")
+            return
         def loop():
             while True:
                 try:
