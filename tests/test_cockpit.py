@@ -221,7 +221,8 @@ class RibbonDrag(unittest.TestCase):
     def test_slider_not_rebuilt_while_in_use(self):
         js = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
         self.assertIn('if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(', js)
-        self.assertIn("ckRpRaf = requestAnimationFrame(", js)      # one render per frame while dragging
+        self.assertIn("ckRpRaf = setTimeout(full, 180);", js)     # while dragging only the thumb and label move
+        self.assertIn("rp.onchange = full;", js)                    # the full redraw on release
         self.assertIn("rp.onblur = () => renderCockpit();", js)    # the ribbon catches up once the slider is left
 
 
