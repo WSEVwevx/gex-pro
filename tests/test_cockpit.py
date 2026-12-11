@@ -223,7 +223,7 @@ class RibbonDrag(unittest.TestCase):
         self.assertIn('if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(', js)
         self.assertIn("ckRpRaf = setTimeout(full, 180);", js)     # while dragging only the thumb and label move
         self.assertIn("rp.onchange = full;", js)                    # the full redraw on release
-        self.assertIn('lv.style.visibility = ckReplay == null ? "hidden" : "";', js)   # no resize at the live end
+        self.assertIn('lv.classList.toggle("ck-off", ckReplay == null);', js)   # no resize at the live end
         self.assertIn("rp.onblur = () => renderCockpit();", js)    # the ribbon catches up once the slider is left
 
 
