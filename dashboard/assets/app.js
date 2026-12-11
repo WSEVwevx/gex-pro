@@ -3387,7 +3387,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line){       // to: t
     ${tc.map(([n, t, out]) => mk(t, "tc " + (out || ""), `${tmET(t * 1000)} ET first touch of ${n}${out ? ": " + out : ""}`)).join("")}
     ${fl.map(x => mk(x[0], "rg", `${tmET(x[0] * 1000)} ET price crossed zero gamma (${x[1] > 0 ? "above" : "below"})`)).join("")}</svg>
     <div class="ck-rib-ctl"><input type="range" id="ckRp" min="${from}" max="${Math.floor(now)}" step="60" value="${ckReplay ?? Math.floor(now)}" aria-label="Replay the session: drag to a time">
-      <span class="ck-rpt" id="ckRpT">${ckReplay == null ? "" : esc(tmET(ckReplay * 1000)) + " ET"}</span><button class="btn ghost" id="ckLive" ${ckReplay == null ? "hidden" : ""}>Back to live</button>
+      <span class="ck-rpt" id="ckRpT">${ckReplay == null ? "" : esc(tmET(ckReplay * 1000)) + " ET"}</span><button class="btn ghost" id="ckLive"${ckReplay == null ? ` style="visibility:hidden"` : ""}>Back to live</button>
       <span class="ck-tag">${ev.length} high-impact release${ev.length === 1 ? "" : "s"} · ${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars) · ${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}</span></div>`;
 }
 let ckRpRaf = 0;
@@ -3400,7 +3400,8 @@ function ckWire(){
     // the drag stays smooth (a whole Cockpit render per step made it stutter: owner, 11 Dec 2026)
     const full = () => { clearTimeout(ckRpRaf); ckRpRaf = 0; CKC.reset(); renderCockpit(); };
     rp.oninput = () => { ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value);
-      const lv = $("ckLive"); if(lv) lv.hidden = ckReplay == null;
+      // the button keeps its space: showing or hiding it resized the slider under the pointer at the live end
+      const lv = $("ckLive"); if(lv) lv.style.visibility = ckReplay == null ? "hidden" : "";
       const tl = $("ckRpT"); if(tl) tl.textContent = ckReplay == null ? "" : tmET(ckReplay * 1000) + " ET";
       clearTimeout(ckRpRaf); ckRpRaf = setTimeout(full, 180); };
     rp.onchange = full;
