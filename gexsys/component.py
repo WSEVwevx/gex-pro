@@ -231,6 +231,13 @@ class GexComponent:
                       "one implied vol per expiry (no skew): walls, zero gamma, C1 and P1 only, no 0DTE flip" if est else None)
             if why_not and not lse_on:
                 detail = f"{detail}; the smile was not used: {why_not}" if detail else f"the smile was not used: {why_not}"
+            ck = summ.get("clock") or {}                # the charm clock on this chain (gexsys/clock.py): its state and time
+            if ck:
+                from . import clock as _clk
+                sec = _clk.TIMING.get(summ.get("underlying"))
+                note = (f"charm clock: {len(ck.get('horizons') or [])} times to the close"
+                        + (f", {sec:.1f} s" if sec is not None else "") if ck.get("status") == "ok" else f"charm clock: {ck.get('reason')}")
+                detail = f"{detail}; {note}" if detail else note
             silent = getattr(w, "silent", False)    # the OCC + LSE worker beside Tradier: a comparison, never shown
             rows.append({"name": f"{w.cfg.market} options chain" + (" (OCC estimate, comparison only)" if silent else ""),
                          "provider": (f"Tradier full quoted chain (this PC only, read-only) + Yahoo prices ({w.cfg.source})"

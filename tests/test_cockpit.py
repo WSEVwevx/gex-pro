@@ -196,6 +196,24 @@ class Page(unittest.TestCase):
         self.assertIn("Unavailable: ${esc(k.why)}.", CK)
         self.assertIn("Chart unavailable: ", CK)
 
+class ClockCard(unittest.TestCase):
+    """The charm clock card: in the page, rendered from the mapped clock, its height reserved, its help written."""
+    def test_card_render_height_help(self):
+        root = Path(__file__).resolve().parents[1] / "dashboard"
+        html = (root / "index.html").read_text(encoding="utf-8")
+        js = (root / "assets" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="ckClk"', html)
+        self.assertIn("function ckClock(c, replay)", js)
+        self.assertIn("k.M && k.M.clock", js)
+        self.assertIn("  clock: {title: \"Charm clock\"", js)
+        view = html[html.index('<div id="cockpitView"'):html.index("<!-- SCREENER")]
+        cards = view.count('class="card ')
+        import re
+        for w in ("wide", "narrow"):
+            seg = js[js.index(w + ": {"):]
+            hs = re.search(r"cockpitView:\[([0-9,]+)\]", seg).group(1).split(",")
+            self.assertEqual(len(hs), cards, w)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,150,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,230,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1491,6 +1491,9 @@ const HELP = {
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.",
     body: `<p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is Yahoo's delayed futures candle, with its time; levels are in futures prices with the mapping frozen at the open.</p><p>A model of dealer hedging, not advice.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
+  clock: {title: "Charm clock", tldr: "Today's options repriced at later times in the session: where zero gamma, the walls and the levels' gamma would be if only time passed.",
+    body: `<p>Each column is a time left in today's cash session (now + 30 min, each full hour, the close − 15 min, the close − 1 min). At each time every contract keeps its implied volatility, open interest and sign, and the price stays where it is now; only the time to expiry shrinks, and contracts that expire by then drop out.</p><p><b>Zero gamma, walls</b>: the same rules as the live levels, on the repriced chain. <b>Level rows</b>: how much a level's gamma (the strikes within half a band) grows or fades by then. <b>Charm flow</b>: the modeled dealers' delta change per hour from time passing alone, in dollars of the index. <b>Pin candidate</b>: the strike with the most gamma within 0.5σ of the price at the close − 15 min.</p><p>A model, not a forecast: price, IV and positions all change during the day. Recomputed with every snapshot. Method: docs/METHODOLOGY.md 4e.</p>`,
+    watch: ["Zero gamma drifting toward the price as the day passes", "A level fading toward 0%: its pull weakens into the close"]},
   paste: {title: "The scheduled paste", tldr: "One text block that carries all levels to TradingView.",
     body: `<p>Published every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, from the same calculation as the Levels page (the paste names its chain, Tradier on this PC or the OCC estimate, and the indicator shows it). One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
 };
@@ -3422,6 +3425,22 @@ function ckMission(){
   }).join("");
 }
 
+// the charm clock (gexsys/clock.py): one column per later time today; prices in this market's units (mapped)
+function ckClock(c, replay){
+  if(replay) return `<div class="expl">The clock shows the latest calculation; it is not saved for past times.</div>`;
+  if(!c) return `<div class="expl">Unavailable: this calculation has no clock yet (the engine computes it from the next snapshot after a restart).</div>`;
+  if(c.status !== "ok") return `<div class="expl">Unavailable: ${esc(c.reason || "no clock")}.</div>`;
+  const H = c.horizons, pct = x => x == null ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(Math.round(x * 100)) + "%";
+  const names = Object.keys(c.levels_at || {}).filter(n => H.some(h => h.levels[n] != null));
+  const row = (lab, f, cls = "") => `<tr class="${cls}"><th>${lab}</th>${H.map(h => `<td>${f(h)}</td>`).join("")}</tr>`;
+  return `<div class="ck-clkw"><table class="ck-clkt"><thead><tr><th>${esc(tmET(Date.parse(c.asof)))} ET →</th>${H.map(h => `<th>${esc(tmET(Date.parse(h.t)))}</th>`).join("")}</tr></thead><tbody>`
+    + row("Zero gamma", h => num(h.zero_gamma, 0), "lead")
+    + row("Call wall", h => num(h.call_wall, 0)) + row("Put wall", h => num(h.put_wall, 0))
+    + names.map(n => row(`${esc(n)} <i>${num(c.levels_at[n], 0)}</i>`, h => { const v = h.levels[n]; return `<span class="${v > 0.05 ? "pos" : v < -0.05 ? "neg" : ""}">${pct(v)}</span>`; })).join("")
+    + row("Charm flow / h", h => `<span class="${h.flow_per_hour >= 0 ? "pos" : "neg"}">${money(h.flow_per_hour)}</span>`)
+    + `</tbody></table></div><div class="ck-clkf">${c.pin_candidate != null ? `Pin candidate <b>${num(c.pin_candidate, 0)}</b> · ` : ""}as of ${esc(tmET(Date.parse(c.asof)))} ET · ${H[0].contracts.toLocaleString()} contracts at the first time</div>`;
+}
+
 function renderCockpit(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
   const k = ckState(), ph = k.ph;
@@ -3495,6 +3514,7 @@ function renderCockpit(){
   ckWire();
   const chg = ckReplay != null && k.S ? {changes: (k.S.changes || []).filter(c => Date.parse(c.t) / 1000 <= ckReplay)} : k.S;
   $("ckChg").innerHTML = ckChanges(chg);
+  $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
   $("ckChSub").textContent = ckView && ckView._key === market ? `${market} futures · 1-minute candles, delayed · ${hmAsOf(ckView, "1m")}` : "";
