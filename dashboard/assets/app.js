@@ -3390,9 +3390,17 @@ function ckRibbon(from, to, now, events, touches, openIso, line){       // to: t
       <button class="btn ghost" id="ckLive" ${ckReplay == null ? "hidden" : ""}>Back to live</button>
       <span class="ck-tag">${ev.length} high-impact release${ev.length === 1 ? "" : "s"} · ${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars) · ${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}</span></div>`;
 }
+let ckRpRaf = 0;
 function ckWire(){
   document.querySelectorAll(".ck-mk").forEach(g => g.onclick = () => { const t = Number(g.dataset.t), ch = CKC.chart; if(ch) ch.timeScale().setVisibleRange({from: t - 3600, to: t + 3600}); });
-  const rp = $("ckRp"); if(rp) rp.oninput = () => { ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value); CKC.reset(); renderCockpit(); };
+  // the slider is kept while in use (renderCockpit skips rebuilding the ribbon): rebuilt under the pointer, it dropped
+  // the drag after one step, so it only jumped on click (owner, 11 Dec 2026). One render per frame while dragging.
+  const rp = $("ckRp"); if(rp){
+    rp.oninput = () => { ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value);
+      const lv = $("ckLive"); if(lv) lv.hidden = ckReplay == null;
+      if(!ckRpRaf) ckRpRaf = requestAnimationFrame(() => { ckRpRaf = 0; CKC.reset(); renderCockpit(); }); };
+    rp.onblur = () => renderCockpit();
+  }
   const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };
 }
 // what changed since the session start, newest first (the engine's session.changes)
@@ -3512,7 +3520,7 @@ function renderCockpit(){
     : ckGauges(k.s, sz).map(g => ckGaugeHtml(g, asof)).join("") + ckVixGauge();
   let fullFrom = null;                                     // the ribbon spans the whole session so far, even during a replay
   if(ckHm && ckHm._key === market && ckHm.candles.length){ if(!ckHm._starts) hmPrep(ckHm); fullFrom = ckHm._times[ckHm._starts[ckHm._starts.length - 1]]; }
-  $("ckRib").innerHTML = ckRibbon(fullFrom, Math.max(Date.now() / 1000, ph.close ? Date.parse(ph.close) / 1000 : 0), Date.now() / 1000, (news && news.events || []).filter(e => e.country === "USD" && e.impact === "High"), touches, ph.open, line);
+  if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(fullFrom, Math.max(Date.now() / 1000, ph.close ? Date.parse(ph.close) / 1000 : 0), Date.now() / 1000, (news && news.events || []).filter(e => e.country === "USD" && e.impact === "High"), touches, ph.open, line);
   ckWire();
   const chg = ckReplay != null && k.S ? {changes: (k.S.changes || []).filter(c => Date.parse(c.t) / 1000 <= ckReplay)} : k.S;
   $("ckChg").innerHTML = ckChanges(chg);
