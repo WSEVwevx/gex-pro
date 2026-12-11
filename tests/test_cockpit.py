@@ -216,6 +216,14 @@ class ClockCard(unittest.TestCase):
             hs = re.search(r"cockpitView:\[([0-9,]+)\]", seg).group(1).split(",")
             self.assertEqual(len(hs), cards, w)
 
+class RibbonDrag(unittest.TestCase):
+    """The replay slider survives its own drag (owner, 11 Dec 2026: it only jumped on click)."""
+    def test_slider_not_rebuilt_while_in_use(self):
+        js = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(', js)
+        self.assertIn("ckRpRaf = requestAnimationFrame(", js)      # one render per frame while dragging
+        self.assertIn("rp.onblur = () => renderCockpit();", js)    # the ribbon catches up once the slider is left
+
 
 if __name__ == "__main__":
     unittest.main()
