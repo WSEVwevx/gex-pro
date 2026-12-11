@@ -1,7 +1,7 @@
 {
  "session": "2026-12-11",
  "market": "NQ",
- "status": "pending",
+ "status": "graded",
  "plan": {
   "session": "2026-12-11",
   "market": "NQ",
@@ -24,5 +24,40 @@
   "target": 26441.93,
   "chain": "occ+vix"
  },
- "outcome": null
+ "outcome": {
+  "open": 26015.51,
+  "high": 26496.61,
+  "low": 25946.83,
+  "close": 26312.85,
+  "source": "Yahoo ^NDX daily",
+  "move": 332.73,
+  "move_em": 0.576,
+  "range_em": 0.952,
+  "em_close": true,
+  "em_range": true,
+  "em_up_break": false,
+  "em_down_break": false,
+  "cw": {
+   "level": 27925.0,
+   "dist_em": 3.369,
+   "touched": false,
+   "closed_beyond": false,
+   "held": false
+  },
+  "pw": {
+   "level": 25875.0,
+   "dist_em": 0.182,
+   "touched": false,
+   "closed_beyond": false,
+   "held": false
+  },
+  "zg": {
+   "open_side": "below",
+   "crossed": false
+  },
+  "bias_hit": true,
+  "target_beat": true,
+  "magnet": null
+ },
+ "graded_at": "2026-12-11T22:05:14.899544+00:00"
 }
