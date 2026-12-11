@@ -27,6 +27,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
 | `gexsys/extras.py` | extra levels beyond the core set |
+| `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; docs/METHODOLOGY.md 4e) |
 | `gexsys/heatmap.py` | Heatmap data: candles + GEX history; local folders + the hosted build's columns |
 | `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |

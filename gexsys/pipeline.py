@@ -7,6 +7,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
+from . import clock as clk
 from . import engine as eng
 from .alerts import AlertEngine
 from .config import MarketConfig
@@ -17,6 +18,7 @@ from .extras import compute_extras
 from .levels import summarize
 from .mapping import FUTURES, SOURCES, MappingContext, MappingError, map_summary
 from .marketcal import last_close, session_state
+import time as _time
 from .models import Quality
 from .normalize import normalize
 from .storage import SnapshotStore
@@ -120,6 +122,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         summary["warnings"].append(f"levels held at the close: {held_why}")
     summary["extras"] = compute_extras(snap, ecfg, res)
     summary["heat"] = heat_profile(res)                    # net GEX by price band, for the heatmap history
+    summary["clock"] = _clock(res, snap, ecfg, summary)    # the charm clock: today's chain at later times (model)
     if snap.source == "occ+vix":
         backup_trim(summary)
     elif snap.source == "occ+lse":
@@ -156,6 +159,7 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
             mapped["mapping"]["futures_ref_mode"] = fmode
             # futures-space equivalent of the options reference price (for distances on the website)
             mapped["futures_equiv_of_ref"] = ctx.map_price(res.spot or snap.spot)   # the engine's reference (forward path: F0)
+            mapped["clock"] = _clock_mapped(summary.get("clock"), ctx.map_price)
     except MappingError as e:
         map_note = f"mapping refused: {e}"
         summary["warnings"].append(map_note)
@@ -190,6 +194,31 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
         "ladder": build_ladder(res, snap) if res.status != "UNAVAILABLE" else None,
         "computed_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def _clock(res, snap, ecfg, summary: dict) -> dict:
+    """The charm clock for this calculation (gexsys/clock.py), timed; a failure is reported, never raised."""
+    if res.status == "UNAVAILABLE":
+        return {"status": "unavailable", "reason": "no calculation", "version": clk.VERSION}
+    t0 = _time.perf_counter()
+    try:
+        em = (summary.get("extras") or {}).get("expected_move") or {}
+        out = clk.clock(res, snap, ecfg, levels=clk.levels_of(summary), sigma=em.get("daily_points"))
+    except Exception as e:                               # the levels must not fail because the clock did
+        log.exception("charm clock failed")
+        out = {"status": "unavailable", "reason": f"clock failed: {type(e).__name__}", "version": clk.VERSION}
+    clk.TIMING[summary.get("underlying") or "?"] = round(_time.perf_counter() - t0, 3)   # for Data health, not the result
+    return out
+
+
+def _clock_mapped(c: Optional[dict], to_fut) -> Optional[dict]:
+    """The clock's prices in futures, with the same mapping as the other live levels; percentages and flow unchanged."""
+    if not c or c.get("status") != "ok":
+        return c
+    m = lambda x: None if x is None else to_fut(x)
+    hs = [dict(h, zero_gamma=m(h["zero_gamma"]), call_wall=m(h["call_wall"]), put_wall=m(h["put_wall"])) for h in c["horizons"]]
+    return dict(c, horizons=hs, pin_candidate=m(c.get("pin_candidate")), ref_price=m(c.get("ref_price")),
+                levels_at={k: m(v) for k, v in (c.get("levels_at") or {}).items()})
 
 
 def _greeks_label(res) -> str:
