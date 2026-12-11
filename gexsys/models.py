@@ -99,6 +99,7 @@ class ChainSnapshot:
     warnings: list[str] = field(default_factory=list)
     prev_close: Optional[float] = None   # underlying's previous session close (anchors expected-move bands)
     vol_points: Optional[list] = None    # [(days, vol)] when IVs come from a curve read at fetch time (the OCC backup)
+    etf_ratio: Optional[float] = None    # index price / ETF price used to convert the ETF's options (gexsys/bands.py)
 
     def expirations(self) -> list[datetime]:
         return sorted({c.expiration for c in self.contracts})

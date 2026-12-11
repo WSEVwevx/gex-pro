@@ -470,6 +470,7 @@ class OccProvider:
         missing = [n for n, _ in CURVE if n not in closes]
         if missing:
             warnings.append(f"occ: no {vd:%b %d} close for {', '.join(missing)}; the vol curve interpolates across it")
+        etf_ratio = None
         try:
             eq = self._price(etf)
             r = spot / eq["price"]
@@ -487,6 +488,7 @@ class OccProvider:
                                               asof=eq["time"], etf_q=dividend_yield(etf),
                                               index_strikes=listed)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")
+            etf_ratio = r
         except ProviderError as e:
             warnings.append(f"occ: {etf} options not used ({e}); levels from {source_key} only")
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
@@ -494,4 +496,4 @@ class OccProvider:
                              contracts=contracts, source="occ+lse" if source_key in sm or source_key in live else "occ+vix", fetched_at=now,
                              warnings=warnings,
                              prev_close=spot_q["prev"], rate=risk_free_rate(), div_yield=dividend_yield(source_key),
-                             vol_points=[(d, scale * v) for d, v in pts])
+                             vol_points=[(d, scale * v) for d, v in pts], etf_ratio=etf_ratio)

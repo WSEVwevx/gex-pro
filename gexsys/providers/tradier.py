@@ -413,6 +413,7 @@ class TradierProvider:
         warnings += datachecks.warnings(checks)
         listed = {c.strike for c in contracts}
         late = {source_key: tier.get("late", 0)}           # contracts whose chain came after their expiry
+        etf_ratio = None
         try:
             eq = q.get(etf) or {}
             if not eq.get("price"):
@@ -426,6 +427,7 @@ class TradierProvider:
             contracts += merge_etf(contracts, ec, r, source_key, src.multiplier, etf_spot=eq["price"],
                                    asof=eq.get("time") or now, etf_q=dividend_yield(etf), index_strikes=listed)
             warnings.append(f"includes {etf} options in {source_key} terms ({r:.2f} {etf} contracts = 1 {source_key} contract)")
+            etf_ratio = r
         except ProviderError as e:
             warnings.append(f"tradier: {etf} options not used ({e}); levels from {source_key} only")
         for sym, n in late.items():
@@ -434,7 +436,7 @@ class TradierProvider:
         return ChainSnapshot(underlying=src.vendor_symbol, source_kind=src.kind, spot=spot,
                              spot_time=spot_t, spot_quality=qual, contracts=contracts, source=SOURCE,
                              fetched_at=now, warnings=warnings, prev_close=spot_q.get("prev"),
-                             rate=risk_free_rate(), div_yield=dividend_yield(source_key))
+                             rate=risk_free_rate(), div_yield=dividend_yield(source_key), etf_ratio=etf_ratio)
 
     # ---------------------------------------------------------------- data checks V1-V4 (gexsys/datachecks.py)
     def _checks(self, sym: str, spot: float, spot_t, contracts: list, now: datetime) -> list:

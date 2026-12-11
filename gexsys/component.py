@@ -84,11 +84,35 @@ def _utc(t: datetime) -> str:
     return t.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+_BANDS_STARTED = False
+
+
+def _with_bands(w) -> Optional[dict]:
+    """The worker's result with the newest bands for its chain, their prices in futures with the result's own mapping
+    (the one its levels use); a copy, so the saved result is never touched."""
+    r = w.result
+    s = (r or {}).get("summary") or {}
+    if not r or not s.get("chain"):
+        return r
+    from . import bands
+    b = bands.latest(w.cfg.market, s["chain"])
+    if not b:
+        return r
+    m = (r.get("mapped") or {}).get("mapping") or {}
+    f, o = m.get("factor"), m.get("offset") or 0.0
+    if b.get("status") == "ok" and f:
+        fut = lambda p: round((p * f + o) * 4) / 4
+        lv = {k: dict(v, **{q: fut(v[q]) for q in ("point", "p10", "p25", "p50", "p75", "p90")},
+                      width_by_group={g: x * f for g, x in v["width_by_group"].items()}) for k, v in b["levels"].items()}
+        b = dict(b, levels=lv, units="futures", mapping={"factor": f, "offset": o})
+    return dict(r, bands=b)
+
+
 def _all(workers: Iterable[MarketWorker], **extra) -> dict:
     now = datetime.now(timezone.utc)
     return to_jsonable(dict(now=now.isoformat(), calendar=_calendar(now), **extra, workers=[
         {"key": w.key, "market": w.cfg.market, "provider": w.label, "source": w.cfg.source,
-         "description": w.cfg.description, "health": w.health(), "published": w.published, "result": w.result}
+         "description": w.cfg.description, "health": w.health(), "published": w.published, "result": _with_bands(w)}
         for w in workers]))
 
 
@@ -137,6 +161,11 @@ class GexComponent:
                     self.workers[shadow.key] = shadow
         for w in self.workers.values():
             w.start()
+        store = next((w.store for w in self.workers.values() if getattr(w, "store", None)), None)
+        if store is not None and not _BANDS_STARTED:      # the level bands' background pass (gexsys/bands.py)
+            from . import bands
+            globals()["_BANDS_STARTED"] = True
+            bands.Runner(store.root.parent).start()
         # the Heatmap's sources (futures candles, the hosted copy) are fetched when the page opens; keep their Data
         # health rows current without it, as the hosted build does every run: 2 minutes after start, then every 30
         self._heat_stop = threading.Event()
@@ -231,6 +260,13 @@ class GexComponent:
                       "one implied vol per expiry (no skew): walls, zero gamma, C1 and P1 only, no 0DTE flip" if est else None)
             if why_not and not lse_on:
                 detail = f"{detail}; the smile was not used: {why_not}" if detail else f"the smile was not used: {why_not}"
+            from . import bands as _bands               # the level bands on this chain (gexsys/bands.py): draws, time, what is off
+            bd = _bands.latest(w.cfg.market, summ.get("chain") or "")
+            if bd:
+                off = [f"{g} ({v['why']})" for g, v in (bd.get("groups") or {}).items() if not v.get("on")]
+                bnote = (f"bands: {bd['draws']} draws in {bd['seconds']} s, as of {marketcal.clock(datetime.fromisoformat(bd['asof']))} ET"
+                         + (f"; not drawn: {', '.join(off)}" if off else "") if bd.get("status") == "ok" else f"bands: {bd.get('reason')}")
+                detail = f"{detail}; {bnote}" if detail else bnote
             ck = summ.get("clock") or {}                # the charm clock on this chain (gexsys/clock.py): its state and time
             if ck:
                 from . import clock as _clk

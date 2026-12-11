@@ -1,0 +1,27 @@
+{
+  "study": "pin_forecast",
+  "version": 1,
+  "written": "2026-12-11",
+  "question": "Is the charm clock's pin candidate (gexsys/clock.py) closer to the cash close than simple baselines?",
+  "inputs": {
+    "forecast": "clock.pin_candidate of the newest saved snapshot at or before 10:00 AM ET and no more than 5 minutes before it (snapshots/<market>-<provider>/, summary.clock). No such snapshot, or no pin candidate in it: the session is skipped and counted.",
+    "close": "the session's cash close of the index (the track record's graded close), from marketcal's close time (13:00 on early closes)",
+    "sigma": "the session's 1-sigma move frozen with the 09:30 plan (plan.em), index points"
+  },
+  "baselines": {
+    "price_at_10": "the index price in that same 10:00 snapshot (ref_price)",
+    "most_oi": "the strike with the most total open interest (calls + puts) in that snapshot's nearest expiry within 0.5 sigma of the price",
+    "round_strike": "the nearest multiple of the market's round grid to the 10:00 price: NQ (NDX) 100 points, ES (SPX) 25 points"
+  },
+  "statistics": {
+    "metric": "|close - forecast| / sigma, per session, for the pin candidate and each baseline",
+    "test": "paired, per baseline: the mean of (baseline error - pin error); 95% interval from a session bootstrap, 10,000 resamples, seed 20261211; 'no edge found' if the interval contains 0",
+    "min_n": 40,
+    "too_few": "fewer than 40 sessions with a forecast: 'too few (n)', with no test",
+    "chains": "Tradier and the OCC path separately"
+  },
+  "labelling": "until this study shows an edge, the pin candidate is shown as 'where modeled gamma concentrates at the close', never as a forecast",
+  "robustness": ["futures roll weeks flagged; with and without them", "early-close days listed separately"],
+  "lookahead": "the forecast and every baseline come from a snapshot taken by 10:00 ET; the close is the only later input (tools/stress/lookahead_audit.py)",
+  "reporting": "per market and chain: n sessions (and n skipped), the mean error of each, the paired differences with intervals, the data-through date and this file's SHA-256"
+}
