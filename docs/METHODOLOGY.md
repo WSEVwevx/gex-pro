@@ -191,6 +191,49 @@ interest, positioning sign and the price it was priced at (sticky strike, as `ga
   * At-the-money 0DTE gamma rises into expiry while off-strike gamma falls.
 * **Labelled "model":** "time decay only; price, IV and open interest held". A pin candidate is not a prediction.
 
+### 4f. Level bands (`gexsys/bands.py`, bands-v1, 11 Dec 2026)
+
+Each level's 80% band: the 10th to 90th percentile of 400 recalculations in which the uncertain inputs move. Every
+draw recomputes zero gamma, the walls, the nearest expiry's C1, C2, P1, P2, Ab1 and its 0DTE flip with the engine's
+own rules. The bands are computed in the background on this PC, at most every 5 minutes per market, from the newest
+calculation; the Cockpit shows them under each level and as a stripe at the chart's right edge, mapped to futures
+with the result's own mapping.
+
+* **OI.** One past day pair per draw, a whole day at once.
+  * Each contract is scaled by its bucket's factor: how much the same contracts' open interest changed from one OCC
+    file to the next.
+  * Buckets: call or put, ln(K/S) in 0.5-sigma steps (beyond 3 sigma pooled), DTE bucket, all on the later day's
+    price and sigma.
+  * That is the error of using one close's open interest a session later. Listings new on the later day are left out.
+  * Source: `occ_cache/raw/<yyyymmdd>/` (`tools/import_occ_raw.py` brought in 2-8 Dec from the `raw` branch).
+  * Measured 2-11 Dec (7 pairs): the typical bucket changes 1-4%; 0DTE at the money grows 1.4x to 24x over its last
+    session, so 0DTE-driven levels get wide bands. That is real, not noise.
+* **IV, Tradier.**
+  * A quoted contract: a price uniform in [bid, ask], solved on its own Black-76 forward and discount at the quote's
+    time. The solve is a vectorized Newton step from the point IV, which agrees with the engine's bisection to 1e-8
+    (`tests/test_bands.py`).
+  * A solve the engine would refuse (QUOTE_TOL / vega > QUOTE_MAX_VOL_ERR) keeps the point IV and is counted.
+  * A borrowed IV: one of the IV order's other answers, equal weights (parity twin: it or the vendor's; vendor: it or
+    the neighbouring strikes'; nearest strike: either neighbour).
+* **IV, OCC path.** Per expiry, one residual (Tradier IV - OCC-path IV on the same index contracts, |m| < 0.5 sigma,
+  same DTE bucket). The residuals are collected whenever both chains ran within 10 minutes and saved by day in
+  `bands/resid-<market>.json` (this PC only). Until one is saved, the IV group says so and is not drawn.
+* **ETF ratio.** Uniform in the range of the ETF ratio seen this session (`ChainSnapshot.etf_ratio`). ETF strikes x
+  factor, open interest / factor; grouping onto index strikes is kept.
+* **Held fixed:** the positioning sign, the rates and the price.
+* **Seeds and order.** seed = the first 8 bytes of sha256(market|asof), big-endian. Combined draws: PCG64(seed); one
+  group alone: PCG64([seed, 1 + its index in (oi, iv, ratio)]). Within a draw: the day pair, the ratio, the quote
+  prices, the borrowed choices, the residuals.
+* **"most":** for each group, 100 draws that vary it alone; the widest p90 - p10 wins. The help shows every width.
+* **Speed.** The engine's per-contract profile terms are computed once. A draw that changes only open interest
+  reweights them; one that changes IVs or strikes recomputes only the changed contracts whose d1 comes within 8 of
+  zero somewhere on the grid (beyond that a term is below 1.3e-14 of its peak). A full-size ES pass: about 60 s.
+* **Exactness.** With every factor 1 and no IV change, a draw goes through the engine's arithmetic element for
+  element and equals the point estimate bit for bit: plain loop, numpy and forward paths (`tests/test_bands.py`).
+* **Saved.** Every pass is appended to `bands/<market>-<chain>/<yyyymmdd>.jsonl` (this PC only), the input of
+  `studies/band_width/v1.json`. The pin candidate's study is `studies/pin_forecast/v1.json`. Both report "too few
+  (n)" until 40 sessions (`tools/band_studies.py`).
+
 ### 4d. The previous session's smile (`gexsys/smile.py`, rules v1, this PC only)
 
 For each expiry of session P (the last completed session, else the one before):

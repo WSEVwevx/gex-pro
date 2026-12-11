@@ -596,26 +596,31 @@ def gamma_profile(rows: list[ContractExposure], snap: ChainSnapshot, cfg: Engine
     # Each contract's terms that do not depend on the grid price, computed once instead of at every grid point.
     # The arithmetic is pricing.bsm_gamma's, term for term and in the same order (Black-76: q = r), so every
     # value is bit-identical to calling it; that call was ~60% of a refresh (perf_profile, 2026-11-13).
-    rate, prep = snap.rate, []
-    for r in priceable:
-        c = r.contract
-        t = max(r.t_years, pricing.MIN_T)
-        vol = max(r.iv, pricing.MIN_VOL)
-        sq = math.sqrt(t)
-        if r.carry is not None:
-            # on its own forward: F = c_T * P, Gamma_P = DF * c_T * n(d1) / (P vol sqrt T) with
-            # d1 = (ln(P/K) + ln c_T + vol^2 T / 2) / (vol sqrt T): the same shape, drift ln c_T, discount DF * c_T
-            ct, df = r.carry
-            prep.append((c.strike, math.log(ct) + 0.5 * vol * vol * t, vol * sq, df * ct, vol, sq,
-                         r.sign * c.open_interest, c.multiplier))
-            continue
-        q = contract_q(c, snap)
-        prep.append((c.strike, (rate - q + 0.5 * vol * vol) * t, vol * sq, math.exp(-q * t), vol, sq,
-                     r.sign * c.open_interest, c.multiplier))
+    prep = [profile_term(r, snap) for r in priceable]
     grid = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
     if _np is not None and len(prep) >= NUMPY_MIN:
         return _profile_numpy(prep, grid, cfg.unit), coverage
     return _profile_loop(prep, grid, cfg.unit), coverage
+
+
+def profile_term(r: ContractExposure, snap: ChainSnapshot, iv: Optional[float] = None, strike: Optional[float] = None,
+                 oi: Optional[float] = None) -> tuple:
+    """One contract's grid-independent terms for the profile: (K, drift, vol sqrt T, discount, vol, sqrt T, sign x OI,
+    multiplier). iv / strike / oi replace the row's own (gexsys/bands.py draws); left out, the engine's own values.
+    The arithmetic is pricing.bsm_gamma's, term for term and in the same order (Black-76: q = r)."""
+    c = r.contract
+    t = max(r.t_years, pricing.MIN_T)
+    vol = max(r.iv if iv is None else iv, pricing.MIN_VOL)
+    k = c.strike if strike is None else strike
+    w = r.sign * (c.open_interest if oi is None else oi)
+    sq = math.sqrt(t)
+    if r.carry is not None:
+        # on its own forward: F = c_T * P, Gamma_P = DF * c_T * n(d1) / (P vol sqrt T) with
+        # d1 = (ln(P/K) + ln c_T + vol^2 T / 2) / (vol sqrt T): the same shape, drift ln c_T, discount DF * c_T
+        ct, df = r.carry
+        return (k, math.log(ct) + 0.5 * vol * vol * t, vol * sq, df * ct, vol, sq, w, c.multiplier)
+    q = contract_q(c, snap)
+    return (k, (snap.rate - q + 0.5 * vol * vol) * t, vol * sq, math.exp(-q * t), vol, sq, w, c.multiplier)
 
 
 def _profile_loop(prep: list, grid: list[float], unit: str) -> list[tuple[float, float]]:

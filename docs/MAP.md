@@ -27,6 +27,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
 | `gexsys/extras.py` | extra levels beyond the core set |
+| `gexsys/bands.py` | level bands: each level's 80% range when open interest, IV and the ETF ratio move; the background runner (docs/METHODOLOGY.md 4f) |
 | `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; docs/METHODOLOGY.md 4e) |
 | `gexsys/heatmap.py` | Heatmap data: candles + GEX history; local folders + the hosted build's columns |
 | `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
@@ -179,6 +180,8 @@ All append-only: never rewrite them.
 | `tools/session_watch.py` | records a live session from the local app every 5 min (`record`), then summarises gaps, Data health changes and levels (`report`); log in `%LOCALAPPDATA%\gexsys\sessionlog` |
 | `tools/tradier_archive.py` | the Tradier archive by hand: `status`, `run`, `restore SYM YYYYMMDD DEST` |
 | `tools/tradier_day.py` | one session's Tradier proof from the saved files: calls per clock minute, smallest X-Ratelimit-Available, non-200s and quota violations, V1-V4 tallies, V3 at 10:00 / 12:00 / 15:30 ET, disk per day; fetches nothing |
+| `tools/import_occ_raw.py` | copy OCC open-interest days from the `raw` branch into the local cache (never overwrites), for the level bands' OI draws |
+| `tools/band_studies.py` | the level-band studies (band_width, pin_forecast): sessions so far, "too few (n)" until each definition's minimum |
 | `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |

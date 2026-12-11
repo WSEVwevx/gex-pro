@@ -96,11 +96,16 @@ class Decay(Base):
         sm = levels.summarize(self.res)
         lv = K.levels_of(sm)
         self.assertEqual(lv["CW"], sm["call_wall"]["price"])
-        self.assertEqual(lv["C1"], sm["ranked"]["call"][0]["price"])
-        self.assertEqual(lv["P1"], sm["ranked"]["put"][0]["price"])
-        self.assertEqual(lv["Ab1"], sm["ranked"]["abs"][0]["price"])
+        sm["extras"] = {"nearest": {"ranked": {"call": [{"price": 5850.0}, {"price": 5900.0}], "put": [{"price": 5700.0}],
+                                               "abs": [{"price": 5800.0}]}, "zero_gamma": {"price": 5790.0}}}
+        lv = K.levels_of(sm)                          # the ladder's names: the nearest expiry's ranking (session.key_levels)
+        self.assertEqual((lv["C1"], lv["C2"], lv["P1"], lv["Ab1"]), (5850.0, 5900.0, 5700.0, 5800.0))
+        self.assertNotIn("flip", lv)
+        self.assertNotIn("C3", lv)
         c = K.clock(self.res, self.snap, self.cfg, levels=lv, at=[self.res.asof])
-        self.assertTrue(all(v == 0.0 for v in c["horizons"][0]["levels"].values()))   # at now: no change
+        got = c["horizons"][0]["levels"]                # at now: no change; a strike with no gamma reads None, never a %
+        self.assertTrue(all(v == 0.0 for k, v in got.items() if K._strength(self.res.rows, lv[k], K.band_width(self.res.spot))), got)
+        self.assertTrue(all(v is None for k, v in got.items() if not K._strength(self.res.rows, lv[k], K.band_width(self.res.spot))), got)
 
     def test_after_the_close_it_says_so(self):
         c = K.clock(self.res, self.snap, self.cfg, at=[])

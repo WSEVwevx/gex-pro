@@ -1,0 +1,31 @@
+{
+  "study": "band_width",
+  "version": 1,
+  "written": "2026-12-11",
+  "question": "Do levels with a narrow confidence band (gexsys/bands.py) hold more often on their first touch than levels with a wide one?",
+  "inputs": {
+    "bands": "the newest bands pass whose calculation asof is before 09:30 ET on the session (%LOCALAPPDATA%/gexsys/bands/<market>-<chain>/<yyyymmdd>.jsonl, written by the bands runner; this PC only). A session without one is skipped and counted.",
+    "levels": "ZG, CW, PW, C1, C2, P1, P2, Ab1 of that pass, each with its p10 and p90 (index points); flip is left out (it is a 0DTE crossing that moves through the day)",
+    "sigma": "the session's 1-sigma move frozen with the 09:30 plan (plan.em), index points",
+    "width": "(p90 - p10) / sigma",
+    "bars": "the session's 1-minute futures record and its 09:30 mapping, as in studies/level_reaction/v2.json (one factor per session, never a later one)",
+    "grading": "the level_reaction rules of studies/level_reaction/v2.json for the first touch: reject (held) / break / stall; untouched, at_open and gap_through levels are counted and left out"
+  },
+  "groups": {
+    "cut_points": "fixed now, never from the sample: narrow width < 0.10; middle 0.10 to < 0.25; wide >= 0.25",
+    "chains": "Tradier and the OCC path are separate tables; never pooled"
+  },
+  "statistics": {
+    "hold_rate": "rejects / (rejects + breaks + stalls) per group",
+    "interval": "95% percentile interval from a session bootstrap: 10,000 resamples of sessions, seed 20261211",
+    "test": "narrow minus wide hold rate, its 95% interval from the same bootstrap; 'no edge found' if the interval contains 0",
+    "min_n": 40,
+    "too_few": "a group with fewer than 40 graded touches is reported as 'too few (n)', with no interval and no test"
+  },
+  "robustness": [
+    "futures roll weeks (marketcal.roll_date to the quarterly expiry) flagged; results with and without them",
+    "by level type when each type has at least 40 touches"
+  ],
+  "lookahead": "every input is known before 09:30 ET on its session: the bands pass asof < 09:30 and the plan's sigma (tools/stress/lookahead_audit.py)",
+  "reporting": "per chain and group: n sessions, n touches, the hold rate and its interval, the data-through date and this file's SHA-256"
+}

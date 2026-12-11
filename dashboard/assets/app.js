@@ -1489,7 +1489,7 @@ const HELP = {
   settings: {title: "Settings", tldr: "The look of the whole site and the theme, saved in this browser.",
     body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and colour meaning stays the same. T also switches the theme."},
   cockpit: {title: "Cockpit", tldr: "The session on one screen: the regime, how far price is from zero gamma, the nearest levels, the next big release and the plan.",
-    body: `<p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is Yahoo's delayed futures candle, with its time; levels are in futures prices with the mapping frozen at the open.</p><p>A model of dealer hedging, not advice.</p>`,
+    body: `<p><b>Band</b> (under a level, and the stripe at the chart's right edge): where 80% of 400 recalculations put that level when the uncertain inputs move. <b>OI</b>: open interest is yesterday's close; each draw scales the contracts by how much the same contracts' open interest really changed over one past session (OCC files, by call/put, distance from the price and days to expiry). <b>IV</b>: on Tradier, a price anywhere between the bid and the ask, solved for its vol (or another IV the fallback order allowed); on the OCC estimate, the gap measured against Tradier at the money. <b>ETF ratio</b>: anywhere in the QQQ or SPY ratio's range seen this session. "most" names the input that moves the level furthest on its own (hover a band for each width). Held fixed: the positioning sign, the rates and the price. A model, recomputed every 5 minutes; an input that could not be drawn is named, so a narrow band never looks more certain than it is. Whether narrow bands hold better is being measured (studies/band_width): no result yet.</p><p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is Yahoo's delayed futures candle, with its time; levels are in futures prices with the mapping frozen at the open.</p><p>A model of dealer hedging, not advice.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
   clock: {title: "Charm clock", tldr: "Today's options repriced at later times in the session: where zero gamma, the walls and the levels' gamma would be if only time passed.",
     body: `<p>Each column is a time left in today's cash session (now + 30 min, each full hour, the close − 15 min, the close − 1 min). At each time every contract keeps its implied volatility, open interest and sign, and the price stays where it is now; only the time to expiry shrinks, and contracts that expire by then drop out.</p><p><b>Zero gamma, walls</b>: the same rules as the live levels, on the repriced chain. <b>Level rows</b>: how much a level's gamma (the strikes within half a band) grows or fades by then. <b>Charm flow</b>: the modeled dealers' delta change per hour from time passing alone, in dollars of the index. <b>Pin candidate</b>: the strike with the most gamma within 0.5σ of the price at the close − 15 min.</p><p>A model, not a forecast: price, IV and positions all change during the day. Recomputed with every snapshot. Method: docs/METHODOLOGY.md 4e.</p>`,
@@ -3443,6 +3443,58 @@ function ckClock(c, replay){
     + `</tbody></table></div><div class="ck-clkf">${c.pin_candidate != null ? `Pin candidate <b>${num(c.pin_candidate, 0)}</b> · ` : ""}as of ${esc(tmET(Date.parse(c.asof)))} ET · ${H[0].contracts.toLocaleString()} contracts at the first time</div>`;
 }
 
+// the level bands (gexsys/bands.py): the 80% range of each level when open interest, IV and the ETF ratio move
+const CK_BAND_KEY = {"0DTE flip": "flip"}, CK_GROUP = {oi: "OI", iv: "IV", ratio: "ETF ratio"};
+function ckBandsOf(k){
+  const w = curW(), b = w && w.result && w.result.bands;
+  return b && b.status === "ok" && b.units === "futures" && k.s && b.chain === k.s.chain ? b : null;
+}
+function ckBandFor(bands, r){
+  if(!bands) return null;
+  for(const n of r.names){ const v = bands.levels[CK_BAND_KEY[n] || n]; if(v) return v; }
+  return null;
+}
+function ckBandLine(bands, r, sigma){
+  const v = ckBandFor(bands, r);
+  if(!v) return "";
+  const wide = sigma > 0 && v.p90 - v.p10 > 0.5 * sigma, by = Object.entries(v.width_by_group || {});
+  const tip = `80% band from ${bands.draws} draws (model) · as of ${tmET(Date.parse(bands.asof))} ET · width when only one input moves: `
+    + (by.length ? by.map(([g, x]) => `${CK_GROUP[g] || g} ${num(x, 0)} pts`).join(", ") : "none")
+    + Object.entries(bands.groups || {}).filter(([, g]) => !g.on).map(([n, g]) => ` · ${CK_GROUP[n] || n} not drawn: ${g.why}`).join("");
+  const nc = v.no_crossing ? ` · no crossing in ${Math.round(v.no_crossing * 100)}% of draws` : "";
+  return `<span class="ck-bd${wide ? " wide" : ""}" title="${esc(tip)}">band ${num(v.p10, 0)}–${num(v.p90, 0)}${v.most ? ` · most: ${esc(CK_GROUP[v.most] || v.most)}` : ""}${nc}</span>`;
+}
+// the chart keeps its clean look: each band is a translucent stripe at the pane's right edge, not more lines
+class BandStripe {
+  constructor(){ this.bands = []; this._view = {zOrder: () => "top", renderer: () => ({draw: t => this.draw(t)})}; }
+  attached(p){ this.series = p.series; this.requestUpdate = p.requestUpdate; }
+  detached(){ this.series = null; }
+  updateAllViews(){}
+  paneViews(){ return [this._view]; }
+  draw(target){
+    if(!this.series || !this.bands.length) return;
+    target.useBitmapCoordinateSpace(sc => {
+      const ctx = sc.context, hr = sc.horizontalPixelRatio, vr = sc.verticalPixelRatio, W = sc.bitmapSize.width;
+      for(const b of this.bands){
+        const y1 = this.series.priceToCoordinate(b.hi), y2 = this.series.priceToCoordinate(b.lo);
+        if(y1 == null || y2 == null) continue;
+        ctx.fillStyle = b.color; ctx.globalAlpha = .35;
+        ctx.fillRect(W - 7 * hr, Math.round(y1 * vr), 5 * hr, Math.max(1, Math.round((y2 - y1) * vr)));
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+}
+let ckStripe = null;
+function ckBandStripe(bands, rows){
+  const se = CKC.series;
+  if(!se) return;
+  if(!ckStripe || ckStripe.series !== se){ ckStripe = new BandStripe(); se.attachPrimitive(ckStripe); }
+  ckStripe.bands = (bands ? rows : []).map(r => { const v = ckBandFor(bands, r);
+    return v && {lo: v.p10, hi: v.p90, color: cssVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg")}; }).filter(Boolean);
+  if(ckStripe.requestUpdate) ckStripe.requestUpdate();
+}
+
 function renderCockpit(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
   const k = ckState(), ph = k.ph;
@@ -3486,6 +3538,7 @@ function renderCockpit(){
   const near = rows.filter(r => r.pts != null).reduce((a, b) => !a || Math.abs(b.pts) < Math.abs(a.pts) ? b : a, null);
   const fill = near && k.sigma ? Math.max(0, 1 - Math.abs(near.pts) / (0.5 * k.sigma)) : 0;
   const all = k.price != null ? [...rows, {price: true, p: k.price}].sort((a, b) => b.p - a.p) : rows;
+  const bands = ckReplay == null ? ckBandsOf(k) : null;      // the bands are the latest pass only, never a past time
   $("ckLad").innerHTML = all.map((r, i) => {
     const gap = i && col ? (() => { const a = all[i - 1].p, b = r.p; let sum = 0; col.v.forEach((x, j) => { const p = (col.base + j * col.w) * ckView.factor + ckView.offset; if(p < a && p >= b) sum += x; });
       return `<i class="ck-gap ${sum >= 0 ? "pos" : "neg"} g${Math.min(4, Math.round(Math.abs(sum) / mx * 2))}" title="net gamma between: ${esc(money(sum * 1e6))} per 1%"></i>`; })() : "";
@@ -3493,7 +3546,7 @@ function renderCockpit(){
     const g = gAt(r.p), wd = Math.max(3, Math.abs(g) / mx * 100);
     const grew = fresh && Math.abs(g) > Math.abs(gPrev(r.p)) * 1.1 && Math.abs(g) > 0;
     return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${esc(r.name)}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
-      <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET · ` : ""}${ckSg(r.pts, 0)} pts · ${ckSg(r.sig, 2)}σ</span></span><b class="ck-p">${num(r.p, 0)}</b></div>`;
+      <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET · ` : ""}${ckSg(r.pts, 0)} pts · ${ckSg(r.sig, 2)}σ</span>${ckBandLine(bands, r, k.sigma)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
   $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · zero gamma and the walls only: the other levels are not saved for past times` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
@@ -3526,6 +3579,7 @@ function renderCockpit(){
     const se = CKC.series; ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
     if(k.price != null && k.sigma) for(const q of [-2, -1, 1, 2]) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},.10)`, lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: ""}));
     for(const r of rows) if(r.sig == null || Math.abs(r.sig) <= 3) ckLines.push(se.createPriceLine({price: r.p, color: lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg"), lineWidth: r.state === "near" ? 2 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: true, title: r.names[0]}));
+    ckBandStripe(bands, rows);
   }
 }
 function ckLineSvg(line){

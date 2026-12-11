@@ -123,6 +123,8 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     summary["extras"] = compute_extras(snap, ecfg, res)
     summary["heat"] = heat_profile(res)                    # net GEX by price band, for the heatmap history
     summary["clock"] = _clock(res, snap, ecfg, summary)    # the charm clock: today's chain at later times (model)
+    from . import bands
+    bands.offer(cfg.market, res, snap, ecfg, summary)      # the level bands: computed in the background (local app)
     if snap.source == "occ+vix":
         backup_trim(summary)
     elif snap.source == "occ+lse":

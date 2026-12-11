@@ -131,14 +131,11 @@ def _state(rows, snap, cfg, s):
 
 
 def levels_of(summary: dict) -> dict:
-    """The named levels the clock follows, in index prices: CW, PW and the ranked C1-C3, P1-P3, Ab1."""
-    p = lambda x: x.get("price") if isinstance(x, dict) else x
-    out = {"CW": p(summary.get("call_wall")), "PW": p(summary.get("put_wall"))}
-    rk = summary.get("ranked") or {}
-    for side, tag, n in (("call", "C", 3), ("put", "P", 3), ("abs", "Ab", 1)):
-        for i, x in enumerate((rk.get(side) or [])[:n]):
-            out[f"{tag}{i + 1}"] = p(x)
-    return {k: v for k, v in out.items() if v is not None}
+    """The named levels the clock follows, in index prices: the ladder's own (gexsys/session.py key_levels: CW, PW,
+    and C1, C2, P1, P2, Ab1 from the nearest expiry's ranking). Zero gamma and the 0DTE flip are crossings, not
+    strikes, so they have no strength to follow."""
+    from .session import key_levels
+    return {k: v for k, v in key_levels(summary).items() if k not in ("regime", "ZG", "flip") and v is not None}
 
 
 def clock(res: GexResult, snap: ChainSnapshot, cfg: EngineConfig, levels: Optional[dict] = None,
