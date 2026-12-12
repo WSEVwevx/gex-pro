@@ -12,6 +12,10 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   risk     the 99% normal and historical VaR and the normal VaR's backtest breaches
   regime   the filtered chance of stormy at the last bar, given the fitted parameters
   pair     the NDX-SPX cointegrating slope and the ADF t-stat, from closed-form regressions
+  options  per strike: our IV by this file's own bisection on its own Black-76, the parity gap and its bound; the
+           short expiry's forward as the weighted median of K + (C - P)/DF; the straddle's price, Greeks by finite
+           differences and the Taylor P&L (relative 1e-6 for the IVs, the solver's own tolerance, and the delta;
+           1e-4 for the finite-difference gamma; 1e-9 for the rest)
 Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
 SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
 """
@@ -263,6 +267,71 @@ def main() -> int:
         got = strat_mod.engle_granger(hist["NDX"], hist["SPX"])
         check("pair beta", bb, got["beta"])
         check("pair ADF t", t_, got["t"])
+    # the Options panel, from the newest saved Tradier chain pass (data access only: options.newest_chain)
+    from gexsys.quant import options as opt_mod
+    from gexsys.providers.common import risk_free_rate
+    from gexsys.parity import quote_check
+
+    def b76(f, k, t, df, v, call):
+        d1 = (math.log(f / k) + v * v * t / 2) / (v * math.sqrt(t))
+        nd = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
+        return df * (f * nd(d1) - k * nd(d1 - v * math.sqrt(t))) if call else df * (k * nd(v * math.sqrt(t) - d1) - f * nd(-d1))
+
+    def my_iv(price, f, k, t, df, call):
+        lo, hi = 1e-4, 5.0
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if b76(f, k, t, df, mid, call) < price else (lo, mid)
+        return (lo + hi) / 2
+    for und in ("NDX", "SPX"):
+        c_ = opt_mod.newest_chain(b / "tradier_raw", und)
+        if not c_:
+            continue
+        P_ = opt_mod.panel(c_["chains"], c_["expiration"], c_["spot"], c_["spot_at"], und, risk_free_rate())
+        if P_["status"] != "ok":
+            continue
+        F_, D_, T_, root_ = P_["forward"], P_["df"], P_["t_years"], P_["root"]
+        mids = {}
+        for o in c_["chains"][P_["expiry"]]:
+            if o.get("root_symbol") == root_ and o.get("bid") and o.get("ask"):
+                mids.setdefault(float(o["strike"]), {})[o["option_type"]] = o
+        for r_ in P_["rows"]:
+            cc, pp = mids[r_["strike"]]["call"], mids[r_["strike"]]["put"]
+            m_c, m_p = (cc["bid"] + cc["ask"]) / 2, (pp["bid"] + pp["ask"]) / 2
+            side = r_["side"] == "call"
+            check(f"{und} {r_['strike']:.0f} IV", my_iv(m_c if side else m_p, F_, r_["strike"], T_, D_, side), r_["iv"], 1e-6)
+            check(f"{und} {r_['strike']:.0f} parity gap", (m_c - m_p) - D_ * (F_ - r_["strike"]), r_["parity_gap"])
+            check(f"{und} {r_['strike']:.0f} parity bound", (cc["ask"] - cc["bid"] + pp["ask"] - pp["bid"]) / 2, r_["parity_bound"])
+        if P_["forward_method"] == "median":
+            check(f"{und} DF from the rate", math.exp(-P_["rate"] * T_), D_)
+            legs = [(k, d) for k, d in mids.items() if "call" in d and "put" in d and abs(k / F_ - 1) <= 0.02 + 1e-12
+                    and quote_check(root_, d["call"]["bid"], d["call"]["ask"]) is None
+                    and quote_check(root_, d["put"]["bid"], d["put"]["ask"]) is None]
+            vw = sorted((k + ((d["call"]["bid"] + d["call"]["ask"]) / 2 - (d["put"]["bid"] + d["put"]["ask"]) / 2) / D_,
+                         1 / ((d["call"]["ask"] - d["call"]["bid"]) ** 2 + (d["put"]["ask"] - d["put"]["bid"]) ** 2)) for k, d in legs)
+            half, acc, med = sum(w for _, w in vw) / 2, 0.0, None
+            for i, (v, w) in enumerate(vw):
+                acc += w
+                if abs(acc - half) <= 1e-12 * 2 * half and i + 1 < len(vw):
+                    med = (v + vw[i + 1][0]) / 2
+                    break
+                if acc > half:
+                    med = v
+                    break
+            check(f"{und} forward (weighted median)", med, F_)
+        A_ = P_["atm"]
+        K_, v_ = A_["strike"], A_["iv"]
+        S_ = lambda f, t, s=v_: b76(f, K_, t, D_, s, True) + b76(f, K_, t, D_, s, False)
+        check(f"{und} straddle", 100 * S_(F_, T_), A_["price"])
+        h_ = F_ * 1e-5
+        check(f"{und} delta", 100 * (S_(F_ + h_, T_) - S_(F_ - h_, T_)) / (2 * h_), A_["delta"], 1e-6)
+        check(f"{und} gamma", 100 * (S_(F_ + h_, T_) - 2 * S_(F_, T_) + S_(F_ - h_, T_)) / h_ ** 2, A_["gamma"], 1e-4)
+        check(f"{und} theta", 100 * (S_(F_, T_ - 1 / 365) - S_(F_, T_)), A_["theta"])
+        check(f"{und} vega", 100 * (S_(F_, T_, v_ + 0.005) - S_(F_, T_, v_ - 0.005)), A_["vega"])
+        dF_ = F_ * v_ * math.sqrt(1 / 365)
+        for nm, sg in (("up", 1), ("down", -1)):
+            check(f"{und} Taylor {nm}", A_["delta"] * sg * dF_ + A_["gamma"] * dF_ ** 2 / 2 + A_["theta"], P_["taylor"][nm]["taylor"])
+            check(f"{und} repricing {nm}", 100 * (S_(F_ + sg * dF_, T_ - 1 / 365) - S_(F_, T_)), P_["taylor"][nm]["exact"])
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))

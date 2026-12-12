@@ -26,17 +26,17 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, heatmap, marketcal
-from gexsys.quant import desk, edge, garch, odds, regime, risk, strategies
+from gexsys.quant import desk, edge, garch, odds, options, regime, risk, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v6.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v7.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v6"
+VERSION = "quant-v7"
 COUNT_EVERY_S = 6 * 3600
 
 
@@ -87,7 +87,7 @@ class QuantComponent:
 
     def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
                  quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_candles,
-                 state: Optional[Path] = None):
+                 state: Optional[Path] = None, lse_dir: Optional[Path] = None):
         self.workers = workers
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
@@ -103,6 +103,9 @@ class QuantComponent:
         self._bars_at: dict = {}
         self._pair: dict = {}                # the NDX-SPX test, keyed by the newest common date
         self._regime_fits: dict = {}         # market -> the HMM fit and its training data's key (one fit a session)
+        self.lse_dir = Path(lse_dir) if lse_dir else None      # the LSE stream's saved minutes (default: its own folder)
+        self._options: dict = {}             # index -> {"sig": newest saved file, "res": the panel}
+        self.options_status: dict = {"ok": None, "error": None, "detail": None}
         self.studies_cached: Optional[dict] = None         # the last studies.json read (its strategy rows and time)
         self.pass_status = {"ok": None, "error": None, "seconds": None}
         self._lock = threading.Lock()
@@ -199,6 +202,39 @@ class QuantComponent:
             self._pair = {"key": key, "res": res}
         return self._pair["res"]
 
+    def options(self, market: str) -> dict:
+        """The Options panel from the newest Tradier chain pass the app saved, with LSE's trades before its quotes;
+        recomputed only when a newer file is saved. Local only: both sources stay on this PC."""
+        from gexsys.providers import lse, lse_stream
+        from gexsys.providers.common import risk_free_rate
+        u = INDEX[market]
+        raw = self.root / "tradier_raw"
+        try:
+            days = sorted((p for p in (raw / u).glob("2*") if p.is_dir()), reverse=True)
+            sig = (days[0].name, max((f.name for f in days[0].glob("*.gz")), default="")) if days else None
+            if sig and self._options.get(u, {}).get("sig") == sig:
+                return self._options[u]["res"]
+            c = options.newest_chain(raw, u) if sig else None
+            if not c:
+                res = {"status": "unavailable", "why": f"no saved Tradier {u} option chain on this PC yet"}
+            else:
+                res = options.panel(c["chains"], c["expiration"], c["spot"], c["spot_at"], u, risk_free_rate())
+                if res["status"] == "ok":
+                    t0 = datetime.fromisoformat(res["quotes_at"])
+                    day = t0.astimezone(marketcal.NY).date().isoformat()
+                    ticks = lse_stream.replay(self.lse_dir or lse.default_cache_dir(), day, until=t0)
+                    res = options.panel(c["chains"], c["expiration"], c["spot"], c["spot_at"], u, risk_free_rate(), ticks)
+                    res["lse"]["day"] = day
+                    res["lse"]["contracts"] = len(ticks)
+                res["chain_saved_at"] = c["fetched_at"]
+            self.options_status.update(ok=datetime.now(timezone.utc).isoformat() if res["status"] == "ok" else self.options_status["ok"],
+                                       error=None if res["status"] == "ok" else res.get("why"))
+        except (OSError, ValueError, KeyError, ZeroDivisionError) as e:
+            res, sig = {"status": "unavailable", "why": f"the options panel failed: {type(e).__name__}: {e}"[:200]}, None
+            self.options_status["error"] = res["why"]
+        self._options[u] = {"sig": sig, "res": res}             # a newer saved file starts it again
+        return res
+
     def edge_lab(self, market: str, sessions: list) -> dict:
         from gexpro import rules                        # the trial registry's count (studies/rules/tries.json)
         d = definition().get("edge")
@@ -234,6 +270,7 @@ class QuantComponent:
                 "edge": self.edge_lab(market, sessions),
                 "risk": risk.risk(self.history.closes(sym), market, f),
                 "regime": regime.regime(bars, self._regime_fits.setdefault(market, {})),
+                "options": self.options(market),
                 "history": self.history.summary()}
 
     def tick(self, now: Optional[datetime] = None) -> None:
@@ -301,6 +338,14 @@ class QuantComponent:
             rows.append({"name": f"Quant: {m} 5-minute bars", "provider": "Yahoo Finance (delayed), kept on this PC",
                          "pages": ["quant"], "last_ok": st.get("ok"), "error": st.get("error"), "fresh_h": 1,
                          "detail": f"{st.get('n', 0)} bars kept; every 5 minutes, merged, never rewritten"})
+        got = {u: v["res"] for u, v in self._options.items()}
+        et = lambda s: datetime.fromisoformat(s).astimezone(marketcal.NY).strftime("%b %d %I:%M %p ET") if s else "-"
+        det = "; ".join(f"{u} chain saved {et(r.get('chain_saved_at'))}, quotes {et(r['quotes_at'])}, "
+                        f"LSE trades on {r['lse']['matched']} of {r['lse']['of']} strikes" if r.get("status") == "ok"
+                        else f"{u}: {r.get('why')}" for u, r in sorted(got.items())) or "not run yet"
+        rows.append({"name": "Quant: options panel", "provider": "saved Tradier chain passes + LSE stream minutes (this PC only)",
+                     "pages": ["quant"], "last_ok": self.options_status["ok"], "error": self.options_status["error"],
+                     "fresh_h": 96, "detail": det + ". Read from what the app already saved: no extra call"})
         rows.append({"name": "Quant: calculation pass", "provider": "this PC", "pages": ["quant"],
                      "last_ok": self.pass_status["ok"], "error": self.pass_status["error"], "fresh_h": 0.1,
                      "detail": f"once a minute; last pass {self.pass_status['seconds']} s of CPU"})

@@ -1,0 +1,125 @@
+{
+  "name": "quant",
+  "version": 7,
+  "written": "2026-12-12",
+  "changes": "v7 adds Options (options); v6 adds the Edge lab strategies (strategies); v5 adds Regime (regime); v4 adds Risk (risk); v3 adds the Edge lab system signals (edge); v2 adds Level odds (odds); v1 (vol, dist) unchanged",
+  "what": "The Quant tab's definitions (prompt notes/prompts/quant.md v6, panel 7). A changed formula is a new version; this file's SHA-256 is shown on the tab.",
+  "vol": {
+    "implied": "a frozen pre-open plan's em (index points, the record's own method, e.g. one session at VIX1D), from the smile record (OCC open interest + LSE vols), else the OCC record",
+    "realized": "plan ref * sqrt(sum of squared 5-minute futures log returns) whose closes lie in [plan as-of, the session's close]; consecutive closes at most 600 s apart",
+    "parkinson": "plan ref * sqrt(sum (ln H/L)^2 / (4 ln 2)) over the same bars",
+    "min_cover": 0.8,
+    "gamma_pnl": "50 * net * ((realized/ref)^2 - (em/ref)^2), dollars, dealers as a group, a model",
+    "garch": {
+      "model": "GARCH(1,1), Student-t, mean fixed at the sample mean, h0 = sample variance, omega estimated",
+      "returns": "daily close-to-close log returns of the index",
+      "sessions": 1000,
+      "min_n": 500,
+      "optimizer": "Nelder-Mead with restarts, gradient < 1e-3",
+      "annualize": "252 sessions"
+    },
+    "vrp": {
+      "implied": "VIX close",
+      "realized": "100 * sqrt(252 * mean r^2) of the S&P 500's next 21 daily log returns",
+      "window": "the last 504 completed windows",
+      "note": "overlapping windows: about n/21 independent"
+    }
+  },
+  "dist": {
+    "returns": "5-minute futures log returns over the bars held (consecutive closes exactly 300 s apart: a return over a missing bar is left out)",
+    "standardize": "by the sample mean and population standard deviation",
+    "histogram": "15 bins on [-4.5, 4.5] sigma; the end bins hold the tails; normal expected counts the same way",
+    "coverage": "share with |z| <= 1, 2, 3; Wilson 95% intervals; normal 2*Phi(k) - 1",
+    "kurtosis": "excess: m4 / m2^2 - 3",
+    "move": "(graded close, or the index price now) - plan ref, over plan em"
+  },
+  "odds": {
+    "levels": "the frozen plan's ZG (zg), CW (cw), PW (pw), Ab1 (ag), index points",
+    "model": "first passage of a martingale price (ln S drift -s^2/2) over the plan's window, s = em / ref: above Phi((m-b)/s) + (S/H) Phi((-b-m)/s), below Phi((b-m)/s) + (S/H) Phi((b+m)/s), b = ln(H/S), m = -s^2/2",
+    "live": "in cash hours: S = the index now (at most 15 minutes old), s = (em/ref) * sqrt(share of the cash session left); else the plan's price and whole move",
+    "first_hit": "the nearest levels not yet reached above (U) and below (L): P(U first) = (S - L)/(U - L)",
+    "touched": "the level lies in [min(ref, low), max(ref, high)]: the cash session's high and low (graded), or the index sampled once a minute so far (live)",
+    "held": "touched and the close stayed strictly on the plan's side of the level (a close on the level is not held)",
+    "counted": "a level counts when it exists and differs from the plan's price; levels at the same price keep the order ZG, CW, PW, Ab1 (nearest and first-hit ties); the pooled row counts each price once per session",
+    "record": "per level type over graded sessions dated before the shown plan: touch rate and P(hold | touched) with Wilson 95% intervals, the model's mean chance at the plan and its Brier score; roll-week sessions counted",
+    "shift": "none: the range is the continuous cash high and low, so the Broadie-Glasserman discrete-monitoring shift does not apply"
+  },
+  "edge": {
+    "verdict": "too few (n) below min_n; edge when the hit rate's Wilson interval at the Sidak level 1 - 0.95^(1/N) excludes the baseline (above or below; the direction is named), N = the sum of grid points in studies/rules/tries.json; else no edge found. The 95% interval is shown for reading; the verdict uses the wider Sidak one",
+    "power": "n = [(z_(1-a/2) sqrt(p0 q0) + z_0.8 sqrt(p q)) / (p - p0)]^2 with a = the Sidak level, 80% power",
+    "luck": "1 - 0.95^N: exact if the N tests were independent; they are not (a rule's grid points are correlated), so it is an upper-bound style figure",
+    "bias": {
+      "file": "studies/quant/v3.json",
+      "what": "the plan's Bullish/Bearish call is right (the record's bias_hit: the cash close vs the plan's price)",
+      "records": "the whole record the plans come from (the smile record if it has plans for the market, else the OCC record), never mixed session by session",
+      "baseline": 0.5,
+      "min_n": 30,
+      "effect": 0.6
+    },
+    "walls": "CW and PW from the Backtesting tab's saved level-reaction result (studies/level_reaction/v2.json), with that study's own verdict; never recomputed here",
+    "band_width": {
+      "file": "studies/band_width/v1.json",
+      "min_n": 40
+    },
+    "pin": {
+      "file": "studies/pin_forecast/v1.json",
+      "min_n": 40
+    },
+    "counts": "band and pin sessions are counted from this PC's bands/ and snapshots/ folders, at most every 6 hours, in their own thread"
+  },
+  "risk": {
+    "what": "one long contract held one session, close to close; hypothetical, no position is ever taken",
+    "returns": "daily index log returns (Tradier history), the last 252; losses L = -r; points = decimal x the last close; dollars = points x the multiplier (NQ $20, ES $50; the index stands in for the future)",
+    "levels": [
+      0.95,
+      0.99
+    ],
+    "normal": "VaR = z sd - mean, ES = sd phi(z)/(1 - a) - mean (sample mean, sd with n - 1); z = 1.6448536269514722, 2.3263478740408408",
+    "garch": "the same with sd = the GARCH(1,1)-t next-session sd and mean 0",
+    "historical": "VaR = the a-quantile of the losses (linear interpolation, type 7); ES = the mean loss at or beyond it, with the count of those losses shown",
+    "cornish_fisher": "z_cf = z + (z^2-1)S/6 + (z^3-3z)K/24 - (2z^3-5z)S^2/36, K = excess kurtosis (population moments), used only where z_cf increases with z over [-4, 4] on a 0.01 grid; no ES",
+    "backtest": "Kupiec unconditional coverage on the last 508 sessions: each day's VaR (normal and historical) from the 252 returns before it only; a breach when the loss exceeds it; LR = -2 ln[(1-p)^(n-x) p^x] + 2 ln[(1-x/n)^(n-x) (x/n)^x], p-value erfc(sqrt(LR/2))",
+    "window_label": "first = the date of the window's first return (n returns span n sessions)",
+    "roll_week": "flagged when the last close's session is in a futures roll week (gexsys/marketcal.py)",
+    "drawdown": "the Edge lab strategies' maximum drawdown, once there are strategy rows (none yet)"
+  },
+  "regime": {
+    "what": "a 2-state Gaussian hidden Markov model on 5-minute futures log returns: calm (state 0) and stormy (state 1), ordered by variance",
+    "returns": "close-to-close log returns of the kept 5-minute bars, exactly one bar apart for the fit; a gap (a missing bar, the 17:00-18:00 ET halt, a weekend) ends a run",
+    "sessions": "a bar belongs to the Globex session (gexsys/marketcal.py globex_day) holding its close time; only the bars of the last 40 calendar days are looked at; the shown session is the newest one in the bars; 'the 20 sessions before it' are the newest 20 distinct sessions present in the bars (not calendar days); a training session with fewer than 90% of the largest training session's returns is flagged partial",
+    "fit": "Baum-Welch (EM) in logs (log-sum-exp) on at most the 20 sessions before the shown one, never the shown one; at least 500 returns; each run starts from pi0; fixed start: both means the pooled mean, sd 0.5x and 2x the pooled sd, stay 0.98, pi0 even; stop when the log-likelihood gains less than 1e-9 of itself or after 300 iterations; each sd floored at 1e-4 of the pooled sd. 'iterations' counts EM passes including the last one, where the log-likelihood is computed and the stop rule fires with no update; the parameters shown are those that log-likelihood was computed at. Refitted only when the training data change (once a session)",
+    "filter": "consecutive means consecutive across all kept bars (a bar outside every session is dropped and the next return still measures from it); the very first observation's prediction is the FITTED pi0; filtered probabilities only, P(state_t | returns up to t), never smoothed; run from the training data's start with the fitted parameters; across a gap of k bar steps A^k (k capped at 288) with no observation",
+    "big_print": "a return more than 3 calm standard deviations from the calm mean",
+    "bayes_prior": "written down before the print is seen: P(calm at t-1 | up to t-1) x a_01, the model's chance of a switch into stormy at that step",
+    "bayes_posterior": "P(calm at t-1, stormy at t | up to t) = P(calm_{t-1}) a_01 f_1(r_t) / sum_ij P(i_{t-1}) a_ij f_j(r_t)",
+    "units": "sd in % and in futures points per 5 minutes at the last close; expected stay = 1 / (1 - a_kk) bars",
+    "roll_week": "flagged when the shown session is in a futures roll week (a continuous-contract jump can look stormy)"
+  },
+  "strategies": {
+    "rules": "studies/rules/gamma_reversion_v1.json, opening_range_v1.json, variance_premium_v1.json, opex_pin_v1.json (each registered in studies/rules/tries.json with 1 grid point, so N = 14); the wall-touch rule fade_first_touch_v1.json is shown from its own Backtesting result, not run again; ndx_spx_pair_v1.json is a cointegration test",
+    "where": "the trade and call rows are computed by the Backtesting runner (gexpro/studies.py, gexsys/quant/strategies.py) on the rule tester's sessions and saved with its result; the Quant tab only reads them. The pair test runs on this PC from the Tradier daily history, once per new close",
+    "verdict": "per the rule's file: too few (n) under 30; edge only when the Sidak-level Wilson interval lies above 50% and (trades) the Deflated Sharpe ratio is above 0.95; else no edge found",
+    "needed": "trades needed for 60% against 50% with 80% power at the Sidak level",
+    "bar_gaps": "a session whose RTH bars skip more than 5 minutes, or start more than 5 minutes after the open or end more than 5 before the close, is left out of every rule (as a signal session and as the previous session of the variance premium), listed with the reason; an entry is taken only on its exact bar (opex pin: the bar starting 60 minutes before the close; opening range: minute 30; gamma reversion: the bar after the trigger), never a later one. Added 12 Dec 2026 after the independent recount found the backfilled 30 Oct bars missing 14:53-15:03 ET with the next bar opening at the previous session's close.",
+    "today": "today's rule state is shown only for a row whose verdict is edge (none yet; not built until one is)"
+  },
+  "sources": {
+    "history": "Tradier /markets/history, daily, NDX SPX VIX, from 2019-01-02, this PC only",
+    "bars": "the Heatmap's 5-minute futures candles (Yahoo), about 5 sessions",
+    "options": "the newest Tradier option-chain pass saved on this PC (gexsys/providers/tradier_raw.py, read from disk, no extra call) and LSE's live option trades saved by the stream (gexsys/providers/lse_stream.py minutes); both local only"
+  },
+  "options": {
+    "what": "one expiry's at-the-money smile, the straddle's Greeks, a one-day Taylor P&L and the put-call parity gap, from the quotes; hypothetical, one straddle (one call + one put), x100 per contract",
+    "chain": "the newest saved /markets/options/chains pass for the index (NDX for NQ, SPX for ES): every expiry saved within 15 minutes of the newest chain file; the index quote is the /markets/quotes response saved in that pass (its last, and its trade time when Tradier gives one)",
+    "expiry": "the nearest PM-settled expiry (NDXP, SPXW) whose settlement (marketcal.option_expiry_time) is at least 1 calendar day after the newest chain file's save time",
+    "quotes_time": "t0 = the newest bid_date/ask_date carrying a size (bidsize or asksize > 0) among that expiry's two-sided rows within 2% of the index quote (every strike when none is); when none carries a size (Tradier's end-of-day rows: SPXW stamped 22:00 UTC, size 0, no exchange), the newest stamp capped at the option close (the cash close + 15 minutes), labelled end of day; T = (settlement - t0) in years of 365 days",
+    "forward": "gexsys/parity.fit_chain (its docstring and code hold the details: the V6 residual test, the V7 band of 1.5 rate points around the fallback, DF between 0.80 and 1.02, at least 5 strikes, up to 3 refits, the weighted median's tie rule) on the PM root's saved expiries of the pass (the engine fits every root; with all roots the 12 Dec SPX rate would be 4.43% instead of 4.40%, F within 0.0001 points), quotes passing V5 (parity.quote_check), T from t0: the long expiries (30+ days) set the rate by regression, a short one takes DF = e^(-rT) and F = the weighted median of K + (C_mid - P_mid)/DF over strikes within 2% of F, weights 1/(call spread^2 + put spread^2); the fallback rate is the app's (GEX_RISK_FREE_RATE, 4%); a fit failing V6 is unavailable",
+    "strikes": "the 11 strikes nearest F with a two-sided call and put (bid > 0, ask > bid)",
+    "parity": "gap = (C_mid - P_mid) - DF (F - K); inside when |gap| <= (call ask - call bid)/2 + (put ask - put bid)/2; with DF fixed, the gap is DF times the strike's own forward minus F, so 'inside' measures how closely the strikes' forwards agree, not DF",
+    "smile": "per strike the out-of-the-money side (call when K >= F, else put): our Black-76 IV from its mid on (F, DF) (parity.implied_vol); Tradier's greeks.mid_iv beside it; LSE's IV of that contract's newest trade at or before t0, with its age; a trade after t0 is never used; LSE's IV is on LSE's own index price at its trade, not on our F",
+    "atm": "K* = the strike nearest F; sigma = the mean of the call's and the put's IVs at K*; Black-76 on (F, DF): delta = DF (N(d1) - N(-d1)), gamma = 2 DF n(d1)/(F sigma sqrt T), both against the forward; theta = V(T - 1/365) - V(T) with F, DF held; vega = V(sigma + 0.005) - V(sigma - 0.005), per vol point; all x100; Tradier's Greeks (call + put, x100, against their own spot, their time) beside",
+    "taylor": "dF = F sigma sqrt(1/365) up and down; Taylor = delta dF + gamma dF^2/2 + theta; exact = V(F + dF, T - 1/365) - V(F, T); error = Taylor - exact; dollars per straddle; the full repricing holds DF (rolling it a day changes it by about $6 NDX, $1 SPX on 12 Dec); over a weekend one calendar day is a third of a 3-day expiry, so the Taylor error is large and real",
+    "spot_check": "the index quote is flagged likely stale when |S/F - 1| > 0.3% (on 12 Dec Tradier's NDX last was 26,484.91 against a forward of 26,343 and NQ at 26,329); the Greeks use F, never the flagged quote",
+    "local": "Tradier and LSE data never leave this PC: the panel is computed only by the local app and never in a hosted build"
+  }
+}
