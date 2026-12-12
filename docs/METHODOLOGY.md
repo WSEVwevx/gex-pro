@@ -490,7 +490,7 @@ revises some bars after the day). Opens were not captured on the day, so they ca
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v6.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v7.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -541,6 +541,16 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   of the hit-rate interval. The wall-touch rule shows its own walk-forward result. The NDX-SPX pair is an
   Engle-Granger test (one-lag ADF on the residuals, MacKinnon 2010 critical value): no pair rule while it fails.
   Look-ahead: audit L11.
+* **Options (hypothetical, local only).** From the newest Tradier chain pass the app saved (no extra call): the
+  nearest PM expiry (NDXP, SPXW) settling at least a day after the quotes. The forward and discount factor come from
+  the levels' parity method (`gexsys/parity.fit_chain`, section 4a) over that root's expiries of the pass; each of the 11
+  strikes nearest F shows its parity gap (C_mid - P_mid) - DF (F - K) against half the call's plus half the put's
+  spread. The smile: our Black-76 IV from each out-of-the-money mid, Tradier's mid IV and the IV of LSE's last trade
+  at or before the quotes (never a later one). One at-the-money straddle, x100: delta and gamma against the forward
+  (the index quote can be stale out of hours; one more than 0.3% from F is flagged), theta over one calendar day,
+  vega per vol point. The one-day Taylor P&L delta dF + gamma dF^2/2 + theta for dF = +/- F sigma sqrt(1/365) is shown
+  beside a full repricing (DF held); the gap is the Taylor error. The quotes' time is the newest sized bid/ask; Tradier's
+  end-of-day rows (size 0) count as the 4:15 pm option close.
 * **Regime.** A 2-state Gaussian hidden Markov model (calm, stormy: ordered by variance) on 5-minute futures log
   returns. Baum-Welch in logs (log-sum-exp) on up to 20 sessions before the one shown, never that one; runs split at
   every gap, each starting from pi0; a fixed start, so no random draws. The ribbon is the filtered probability
@@ -556,4 +566,4 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies. v7 (12 Dec 2026) adds Options.
