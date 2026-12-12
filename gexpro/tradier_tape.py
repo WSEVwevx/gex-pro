@@ -11,6 +11,11 @@ SPX/SPXW also trade in Cboe's overnight session, which opens at 20:15 ET the eve
 day's volume: the window starts there (marketcal.option_trade_window). With a midnight start, 4 Dec 2026 matched for
 only 92.8% of contracts, all the misses SPX/SPXW and short; the wider window matched SPXW261207P07350000 exactly
 (4187, checked 6 Dec). Days fetched with the midnight window (no "window" key) get their mismatched contracts again.
+A day's contract list is read when its tape is first fetched (the close + 30 min) and once more after the next
+session's open, when its chain window is complete: contracts first seen later are fetched then, and the chain volumes
+the check compares with grow to their final value. Read only at the close, 7 Dec 2026 missed 455 traded contracts and
+compared 416 with a volume taken before the curb's last trades (343 of its 434 "mismatches"); 11 Dec was marked
+"no chain" for good because the app restarted at 5:14 pm ET a few seconds before its first chain was saved.
 Runs in the app's own thread on the shared rate limiter, never from 08:30 ET to 15 minutes after the close on a
 trading day; resumes where it stopped (state file). Local only, when Tradier is on. Nothing here deletes anything.
 """
@@ -85,6 +90,28 @@ def traded(raw_root: Path, day: date) -> dict:
     return out
 
 
+def refused(raw_root: Path, day: date) -> bool:
+    """Whether Tradier refused the key (HTTP 401/403) on a call saved in `day`'s chain window (traded())."""
+    start, end = marketcal.rth_open_dt(day), marketcal.rth_open_dt(next_session(day))
+    x = start.date()
+    while x <= end.date():
+        for under in sorted(p for p in raw_root.iterdir() if p.is_dir()) if raw_root.exists() else []:
+            for f in sorted((under / x.strftime("%Y%m%d")).glob("*.gz")):
+                try:
+                    head = tradier_raw.read(f)[0]
+                    if head.get("status") in (401, 403) and start <= datetime.fromisoformat(head["fetched_at"]) < end:
+                        return True
+                except Exception:         # noqa: BLE001 - an unreadable file is the archive's to flag
+                    continue
+        x += timedelta(days=1)
+    return False
+
+
+def settles(d: date) -> datetime:
+    """When day d's chain window (traded()) is complete: the next session's open."""
+    return marketcal.rth_open_dt(next_session(d))
+
+
 class _Both:
     """The tape's own cap first, then the shared budget every Tradier caller uses: the tape yields to the workers."""
     own = RateLimiter(TAPE_RATE)
@@ -132,7 +159,9 @@ class TradierTape:
         if self.quiet(now):
             return False
         final = ("done", "missed", "no chain")
-        return any(self.state["days"].get(d.isoformat(), {}).get("status") not in final for d in self.window(now))
+        days = [(d, self.state["days"].get(d.isoformat(), {})) for d in self.window(now)]
+        return any(st.get("status") not in final or ("want" in st and not st.get("settled") and now >= settles(d))
+                   for d, st in days)
 
     @staticmethod
     def window(now: datetime) -> list[date]:
@@ -162,12 +191,17 @@ class TradierTape:
                     st = self.state["days"].setdefault(key, {"status": "partial", "done": {}, "window": WINDOW})
                     if st.get("window") != WINDOW and st["status"] in ("done", "partial"):
                         self._requeue(st)
+                    if "want" in st and not st.get("settled") and now >= settles(d) and st["status"] != "missed":
+                        self._settle(st, traded(self.raw_root, d))
+                        if st["status"] == "no chain":
+                            st["why"] = self._why_none(d)
                     if st["status"] in ("done", "missed", "no chain"):
                         continue
                     if "want" not in st:
                         st["want"] = {s: [u, v] for s, (u, v) in traded(self.raw_root, d).items()}
+                        st["settled"] = now >= settles(d)
                     if not st["want"]:
-                        st.update(status="no chain", why="no Tradier chain was saved on this PC that day")
+                        st.update(status="no chain", why=self._why_none(d))
                         continue
                     for sym, (under, vol) in sorted(st["want"].items()):
                         if sym in st["done"]:
@@ -202,6 +236,28 @@ class TradierTape:
                 self.state["error"] = f"{type(e).__name__}: {e}"[:300]
             self._save()
             return dict(self.state)
+
+    def _why_none(self, d: date) -> str:
+        return ("Tradier refused the key that day (HTTP 401/403), so no chain was saved" if refused(self.raw_root, d)
+                else "no Tradier chain was saved on this PC that day")
+
+    def _settle(self, st: dict, final: dict) -> None:
+        """The day's chain window is complete: add the contracts first seen since, and raise each chain volume to its
+        final value (a fetched contract's ticks were complete already: they are fetched after the close)."""
+        for s, (u, v) in final.items():
+            old = st["want"].get(s)
+            if old is None or v > old[1]:
+                st["want"][s] = [u, v]
+                if s in st["done"] and st["done"][s][0] is not None:
+                    st["done"][s][2] = v
+        st["settled"] = True
+        new = [s for s in st["want"] if s not in st["done"]]
+        if new:
+            st.pop("why", None)
+            st.pop("check", None)
+            st.update(status="partial", added=len(new))
+        elif st["status"] == "done":
+            st["check"] = self._check(st)
 
     @staticmethod
     def _requeue(st: dict) -> None:
@@ -270,7 +326,7 @@ class TradierTape:
                                                   f"tick sizes sum to the chain's volume for {last['share']:.1%}"
                                                   if last and last["share"] is not None else "")
                   + "".join(f"; {k}: {len(v['done'])} of {len(v.get('want', {}))} fetched" for k, v in sorted(part.items()))
-                  + (f"; no chain saved (PC off): {', '.join(no_chain[-5:])}" if no_chain else "")
+                  + (f"; no chain saved: {', '.join(k + (' (Tradier refused the key)' if 'refused' in days[k].get('why', '') else '') for k in no_chain[-5:])}" if no_chain else "")
                   + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
         note = None
         if missed:
