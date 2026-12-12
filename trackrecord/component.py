@@ -474,7 +474,9 @@ class TrackRecordComponent:
                   f"({missed[0]} to {missed[-1]})") if missed and last else None
         return [{"name": "Closing prices for grading", "provider": "Yahoo Finance (daily)",
                  "pages": ["Track record"], "last_ok": max(graded, default=None), "error": "; ".join(why) or None,
-                 "detail": detail}]
+                 "detail": detail,
+                 # sessions with no plan to grade are a gap in the record, not a working source: amber, not green
+                 "note": detail}]
 
     # ---------------------------------------------------------------- component contract
     def routes(self) -> dict:

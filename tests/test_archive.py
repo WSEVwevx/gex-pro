@@ -220,25 +220,32 @@ class TestBuildDay(unittest.TestCase):
 
 
 class TestHealth(unittest.TestCase):
+    def test_a_day_missing_for_days_is_lost_not_failing(self):
+        idx = A.index_record({}, et(D, 18, 1))                       # 2026-11-18 missing
+        self.assertIsNotNone(A.health_row(idx, today=D + timedelta(days=A.LOST_AFTER_DAYS - 1))["error"])
+        row = A.health_row(idx, today=D + timedelta(days=A.LOST_AFTER_DAYS))
+        self.assertIsNone(row["error"])                                # red means a new failure only
+        self.assertIn("1 day(s) lost, can't be rebuilt: 2026-11-18", row["note"])   # amber, named
+
     def test_rows(self):
         self.assertIsNone(A.health_row(None)["last_ok"])
         idx = A.index_record({}, et(D, 18, 1))
-        self.assertIn("1 trading day(s) missing after 6:00 PM ET: 2026-11-18", A.health_row(idx)["error"])
+        self.assertIn("1 trading day(s) missing after 6:00 PM ET: 2026-11-18", A.health_row(today=D, idx=idx)["error"])
         ok = A.index_record({"2026-11-18": {"files": {"NQ-open.json": {}}, "missing": []}}, et(D, 18, 1))
-        self.assertIsNone(A.health_row(ok)["error"])
+        self.assertIsNone(A.health_row(today=D, idx=ok)["error"])
         self.assertEqual((ok["markets"]["NQ"]["sessions"], ok["markets"]["ES"]["sessions"]), (1, 0))
         waiting = A.index_record({}, et(D, 18, 1), pending={"2026-11-18": ["NQ=F 1-minute bars: HTTPError 429"]})
-        self.assertIn("2026-11-18 (NQ=F 1-minute bars: HTTPError 429)", A.health_row(waiting)["error"])
+        self.assertIn("2026-11-18 (NQ=F 1-minute bars: HTTPError 429)", A.health_row(today=D, idx=waiting)["error"])
         kept = ["ES open snapshot: no usable snapshot in the 30 hours before 9:30 AM ET" + A.KEPT + "ES-open-estimate.json",
                 "ES midday snapshot: no usable snapshot within 30 minutes of 12:00 PM ET"]
         self.assertIn("2026-11-18 (ES midday snapshot: no usable snapshot within 30 minutes of 12:00 PM ET)",
-                      A.health_row(A.index_record({}, et(D, 18, 1), pending={"2026-11-18": kept}))["error"])
+                      A.health_row(today=D, idx=A.index_record({}, et(D, 18, 1), pending={"2026-11-18": kept}))["error"])
         self.assertIn("waits for missing parts: ES midday snapshot",
-                      A.health_row(A.index_record({}, et(D, 17, 30), pending={"2026-11-18": kept}))["note"])
+                      A.health_row(today=D, idx=A.index_record({}, et(D, 17, 30), pending={"2026-11-18": kept}))["note"])
         early = A.index_record({}, et(D, 17, 30), pending={"2026-11-18": ["x"]})
-        self.assertIn("waits for missing parts", A.health_row(early)["note"])
+        self.assertIn("waits for missing parts", A.health_row(today=D, idx=early)["note"])
         failed = A.index_record({}, et(D, 17, 0), "RuntimeError: x", last_ok="2026-11-18T20:00:00+00:00")
-        self.assertEqual(A.health_row(failed)["last_ok"], "2026-11-18T20:00:00+00:00")
+        self.assertEqual(A.health_row(today=D, idx=failed)["last_ok"], "2026-11-18T20:00:00+00:00")
 
 
 class TestComponent(unittest.TestCase):

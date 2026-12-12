@@ -80,7 +80,7 @@ class TestLoadingAndStates(unittest.TestCase):
         self.assertIn("Showing the ${lastGood()} ET numbers.", JS)
         self.assertIn("Retrying by itself.", JS)
         self.assertNotIn('"Data error: "', JS)                                    # no raw error text on the page
-        self.assertIn('document.body.classList.toggle("stale-data", !!lag);', JS)  # old data is marked on each market card
+        self.assertIn('document.body.classList.toggle("stale-data", !!lag || slow);', JS)  # old data is marked on each market card
         self.assertIn("body.stale-data", CSS)
 
     def test_a_real_move_follows_the_replay_rule(self):
