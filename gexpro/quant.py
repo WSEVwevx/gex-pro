@@ -1,0 +1,214 @@
+"""The Quant tab's component (notes/prompts/quant.md): gathers the inputs, runs gexsys/quant/ in its own thread once a
+minute, and serves /api/quant?market=NQ. Local app only: its inputs include Tradier data, which never leaves this PC,
+so the hosted build writes nothing and the page there says "computed on this PC only".
+
+Inputs, per market:
+  bars      5-minute futures candles from the Heatmap's Yahoo endpoint (gexsys/heatmap.fetch_candles), fetched every
+            BARS_EVERY_S and merged into <root>/quant/bars-<M>.json, which keeps every bar ever seen (a bar is never
+            changed once its 5 minutes are over), so the sample grows day by day
+  sessions  frozen pre-open plans and their grades: the smile record's session files, else the OCC record's
+  history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
+  index     the live index price and its time, from the market's worker
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import math
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Optional
+
+from gexsys import atomic, heatmap
+from gexsys.quant import desk, garch
+from gexsys.quant.history import DailyHistory
+from gexsys.service import primary
+
+log = logging.getLogger("gexpro.quant")
+
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v1.json"
+EVERY_S = 60
+BARS_EVERY_S = 300
+INDEX = {"NQ": "NDX", "ES": "SPX"}
+VERSION = "quant-v1"
+
+
+def def_hash() -> Optional[str]:
+    try:
+        return hashlib.sha256(DEF_PATH.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def merge_bars(old: list, new: list, now_ts: float) -> list:
+    """Every bar by its open time; a bar still forming is not kept, and a bar already kept is never replaced. Yahoo's
+    futures bars run about 10 minutes behind the clock, so the newest bar of a fetch may still be forming even when
+    its 5 minutes are over: it is never kept (the next fetch brings it once a newer one follows it)."""
+    have = {b[0]: b for b in old}
+    for b in new[:-1]:
+        if b[0] not in have and b[0] + 300 <= now_ts:
+            have[b[0]] = b
+    return [have[k] for k in sorted(have)]
+
+
+def read_sessions(dirs, market: str) -> tuple[list, Optional[str]]:
+    """The first record folder that has session files for this market: (sessions oldest first, folder name)."""
+    for d in dirs:
+        folder = Path(d) / "sessions"
+        files = sorted(folder.glob(f"*_{market}.json")) if folder.is_dir() else []
+        out = []
+        for f in files:
+            try:
+                out.append(json.loads(f.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                continue
+        out = [s for s in out if s.get("plan")]
+        if out:
+            return sorted(out, key=lambda s: s.get("session") or ""), Path(d).name
+    return [], None
+
+
+class QuantComponent:
+    name = "quant"
+
+    def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
+                 quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_candles):
+        self.workers = workers
+        self.root = Path(root)
+        self.record_dirs = list(record_dirs)
+        self.local = local
+        self.fetch = fetch
+        self.history = DailyHistory(self.root, tradier, quiet)
+        self.out: dict = {}
+        self.fits: dict = {}                 # symbol -> fit (with the last date it used)
+        self.bars_status: dict = {}          # market -> {"ok", "error", "n"}
+        self._bars_at: dict = {}
+        self.pass_status = {"ok": None, "error": None, "seconds": None}
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+
+    # ------------------------------------------------------------------ inputs
+    def bars_path(self, market: str) -> Path:
+        return self.root / "quant" / f"bars-{market}.json"
+
+    def bars(self, market: str, now: datetime) -> list:
+        p = self.bars_path(market)
+        try:
+            held = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            held = []
+        if time.monotonic() - self._bars_at.get(market, -1e9) >= BARS_EVERY_S:
+            self._bars_at[market] = time.monotonic()
+            st = self.bars_status.setdefault(market, {"ok": None, "error": None})
+            try:
+                held = merge_bars(held, self.fetch(market, "5m"), now.timestamp())
+                p.parent.mkdir(parents=True, exist_ok=True)
+                atomic.write_text(p, json.dumps(held, separators=(",", ":")))
+                st.update(ok=now.isoformat(), error=None)
+            except Exception as e:                     # noqa: BLE001 - kept bars still serve; the row says why
+                st["error"] = f"{type(e).__name__}: {e}"[:200]
+            st["n"] = len(held)
+        return held
+
+    def fit(self, sym: str) -> Optional[dict]:
+        closes = self.history.closes(sym)
+        if len(closes) < 2:
+            return None
+        last = closes[-1][0]
+        got = self.fits.get(sym)
+        if got and got.get("asof") == last:
+            return got
+        use = closes[-(desk.GARCH_N + 1):]
+        r = [math.log(b[1] / a[1]) for a, b in zip(use, use[1:])]
+        f = garch.fit(r)
+        f.update(symbol=sym, asof=last, close=closes[-1][1])
+        self.fits[sym] = f
+        return f
+
+    # ------------------------------------------------------------------ the pass
+    def compute(self, market: str, w, now: datetime) -> dict:
+        bars = self.bars(market, now)
+        sessions, record = read_sessions(self.record_dirs, market)
+        s = ((getattr(w, "result", None) or {}).get("summary") or {}) if w else {}
+        index_now = {"price": s.get("ref_price"), "asof": s.get("asof")} if s.get("ref_price") else None
+        sym = INDEX[market]
+        f = self.fit(sym)
+        vol = desk.vol_desk(sessions, bars, now, index_now, f, f.get("close") if f else None,
+                            self.history.closes("VIX"), self.history.closes("SPX"))
+        return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
+                "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
+                "dist": desk.distribution(bars, sessions, now, index_now),
+                "history": self.history.summary()}
+
+    def tick(self, now: Optional[datetime] = None) -> None:
+        now = now or datetime.now(timezone.utc)
+        t0 = time.process_time()
+        try:
+            self.history.refresh(now)
+        except Exception as e:                         # noqa: BLE001
+            self.history.error = f"{type(e).__name__}: {e}"[:200]
+        try:
+            for w in primary(list(self.workers().values())):
+                m = w.cfg.market
+                if m in INDEX:
+                    got = self.compute(m, w, now)
+                    with self._lock:
+                        self.out[m] = got
+            self.pass_status.update(ok=now.isoformat(), error=None)
+        except Exception as e:                         # noqa: BLE001 - the next pass retries; the row says why
+            log.exception("quant pass failed")
+            self.pass_status["error"] = f"{type(e).__name__}: {e}"[:200]
+        self.pass_status["seconds"] = round(time.process_time() - t0, 3)
+
+    # ------------------------------------------------------------------ component
+    def routes(self) -> dict:
+        return {"/api/quant": self._get}
+
+    def _get(self, q):
+        m = ((q.get("market") or ["NQ"])[0] or "NQ").upper()
+        if not self.local:
+            return 200, {"status": "unavailable", "why": "computed on this PC only"}
+        with self._lock:
+            got = self.out.get(m)
+        if not got:
+            return 200, {"status": "unavailable", "market": m, "why": "the first pass has not run yet (once a minute)"}
+        return 200, got
+
+    def start(self) -> None:
+        if not self.local:
+            return
+
+        def loop():
+            while not self._stop.wait(5 if not self.out else EVERY_S):
+                try:
+                    self.tick()
+                except Exception:                      # noqa: BLE001 - the loop must outlive any error
+                    log.exception("quant loop")
+        threading.Thread(target=loop, daemon=True, name="quant").start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def build_static(self, data, state) -> dict:
+        return {}                                      # Tradier data never leaves this PC: no hosted file
+
+    def sources(self) -> list:
+        if not self.local:
+            return []
+        h = self.history.summary()
+        hist = "; ".join(f"{k} {v['n']} days to {v['last']}" for k, v in h.items() if v["n"]) or "nothing yet"
+        rows = [{"name": "Quant: daily index history", "provider": "Tradier /markets/history (your key, this PC only)",
+                 "pages": ["quant"], "last_ok": self.history.last_ok, "error": self.history.error, "fresh_h": 96,
+                 "detail": hist + ". Fetched after each close, only the days not held yet; GARCH and the variance "
+                                  "premium use it"}]
+        for m, st in sorted(self.bars_status.items()):
+            rows.append({"name": f"Quant: {m} 5-minute bars", "provider": "Yahoo Finance (delayed), kept on this PC",
+                         "pages": ["quant"], "last_ok": st.get("ok"), "error": st.get("error"), "fresh_h": 1,
+                         "detail": f"{st.get('n', 0)} bars kept; every 5 minutes, merged, never rewritten"})
+        rows.append({"name": "Quant: calculation pass", "provider": "this PC", "pages": ["quant"],
+                     "last_ok": self.pass_status["ok"], "error": self.pass_status["error"], "fresh_h": 0.1,
+                     "detail": f"once a minute; last pass {self.pass_status['seconds']} s of CPU"})
+        return rows

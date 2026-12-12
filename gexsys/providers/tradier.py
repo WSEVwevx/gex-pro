@@ -221,6 +221,21 @@ class TradierProvider:
                                     "time": _ms(q.get("trade_date"))}
         return out
 
+    def history(self, symbol: str, start: str, end: str) -> list[dict]:
+        """Daily bars from /markets/history, oldest first: [{"date": "YYYY-MM-DD", "open", "high", "low", "close"}].
+        Shape (made-up numbers): history.day = [{"date": "2026-01-02", "open": 100.0, "high": 101.5, "low": 99.25,
+        "close": 100.75, "volume": 0}, ...]; one day comes as a dict, none as "history": null.
+        Rows with a missing or non-positive price are left out."""
+        data = self._get("/markets/history", symbol=symbol, interval="daily", start=start, end=end)
+        out = []
+        for d in _list((data.get("history") or {}).get("day") if isinstance(data.get("history"), dict) else None):
+            row = {"date": str(d.get("date") or "")}
+            for k in ("open", "high", "low", "close"):
+                row[k] = _f(d.get(k))
+            if len(row["date"]) == 10 and all(row[k] and row[k] > 0 for k in ("open", "high", "low", "close")):
+                out.append(row)
+        return sorted(out, key=lambda x: x["date"])
+
     def expirations(self, symbol: str, now: Optional[datetime] = None) -> list[str]:
         """The listed expirations, fetched once per ET day (a list that came back empty is asked again)."""
         day = (now or datetime.fromtimestamp(self.clock(), timezone.utc)).astimezone(marketcal.NY).date()

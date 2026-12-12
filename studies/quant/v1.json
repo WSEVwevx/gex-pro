@@ -1,0 +1,24 @@
+{
+  "name": "quant",
+  "version": 1,
+  "written": "2026-12-12",
+  "what": "The Quant tab's definitions (prompt notes/prompts/quant.md v6). A changed formula is a new version; this file's SHA-256 is shown on the tab.",
+  "vol": {
+    "implied": "a frozen pre-open plan's em (index points, the record's own method, e.g. one session at VIX1D), from the smile record (OCC open interest + LSE vols), else the OCC record",
+    "realized": "plan ref * sqrt(sum of squared 5-minute futures log returns) whose closes lie in [plan as-of, the session's close]; consecutive closes at most 600 s apart",
+    "parkinson": "plan ref * sqrt(sum (ln H/L)^2 / (4 ln 2)) over the same bars",
+    "min_cover": 0.8,
+    "gamma_pnl": "50 * net * ((realized/ref)^2 - (em/ref)^2), dollars, dealers as a group, a model",
+    "garch": {"model": "GARCH(1,1), Student-t, mean fixed at the sample mean, h0 = sample variance, omega estimated", "returns": "daily close-to-close log returns of the index", "sessions": 1000, "min_n": 500, "optimizer": "Nelder-Mead with restarts, gradient < 1e-3", "annualize": "252 sessions"},
+    "vrp": {"implied": "VIX close", "realized": "100 * sqrt(252 * mean r^2) of the S&P 500's next 21 daily log returns", "window": "the last 504 completed windows", "note": "overlapping windows: about n/21 independent"}
+  },
+  "dist": {
+    "returns": "5-minute futures log returns over the bars held (consecutive closes exactly 300 s apart: a return over a missing bar is left out)",
+    "standardize": "by the sample mean and population standard deviation",
+    "histogram": "15 bins on [-4.5, 4.5] sigma; the end bins hold the tails; normal expected counts the same way",
+    "coverage": "share with |z| <= 1, 2, 3; Wilson 95% intervals; normal 2*Phi(k) - 1",
+    "kurtosis": "excess: m4 / m2^2 - 3",
+    "move": "(graded close, or the index price now) - plan ref, over plan em"
+  },
+  "sources": {"history": "Tradier /markets/history, daily, NDX SPX VIX, from 2019-01-02, this PC only", "bars": "the Heatmap's 5-minute futures candles (Yahoo), about 5 sessions"}
+}
