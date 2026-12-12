@@ -143,6 +143,59 @@ class Fetch(Base):
         self.assertNotIn("SPXW261207C3", got)                             # Monday's session: not Friday's
         self.assertIn("SPXW261207C3", tt.traded(self.tmp / "tradier_raw", date(2026, 12, 7)))
 
+    def test_after_the_next_open_the_day_is_read_again(self):
+        # 7 Dec 2026: read only at the close, 455 traded contracts were never fetched and 416 volumes were short
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-08"}, 200, {},
+                json.dumps({"options": {"option": [opt("NDXP261208C4", "NDXP", 5)]}}).encode(),
+                now=FRI + timedelta(minutes=1))                                  # a new store: a new file name
+        day = self.tape.run_once(SUN)["days"]["2026-12-04"]
+        self.assertEqual((day["status"], day["settled"], day["done"]["NDXP261208C4"]), ("done", False, [4, 8, 5]))
+        mon = datetime(2026, 12, 7, 5, 30, tzinfo=timezone.utc)                  # Mon 00:30 ET: still Friday's volume
+        later = [opt("NDXP261208C4", "NDXP", 8), opt("NDXP261208C5", "NDXP", 10), opt("NDXP261207C2", "NDXP", 3)]
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-08"}, 200, {},
+                json.dumps({"options": {"option": later}}).encode(), now=mon)
+        self.fake.calls.clear()
+        self.assertEqual(self.tape.run_once(SUN)["days"]["2026-12-04"]["settled"], False)   # before Monday's open
+        self.assertEqual(self.fake.calls, [])
+        tue = datetime(2026, 12, 8, 22, 0, tzinfo=timezone.utc)                  # Tue 17:00 ET: past Monday's open
+        day = self.make(clock=tue.timestamp).run_once(tue)["days"]["2026-12-04"]
+        self.assertEqual([c["symbol"] for c in self.fake.calls], ["NDXP261208C5"])          # only the new contract
+        self.assertEqual((day["status"], day["settled"], day["added"]), ("done", True, 1))
+        self.assertEqual(day["done"]["NDXP261208C4"], [4, 8, 8])                 # the final volume: now it matches
+        self.assertEqual(day["done"]["NDXP261207C2"], [2, 4, 4])                 # a smaller later volume never lowers it
+        self.assertEqual(day["check"]["equal"], 4)
+        self.fake.calls.clear()
+        self.make(clock=tue.timestamp).run_once(tue)
+        self.assertEqual(self.fake.calls, [])                                    # read again once only
+
+    def test_a_no_chain_day_reopens_when_its_chains_arrive_late(self):
+        # 11 Dec 2026: the app restarted at 5:14 pm ET; the tape ran seconds before the first chain was saved
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 401, {}, b"Invalid Access Token",
+                now=datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc))
+        mon = datetime(2026, 12, 7, 21, 40, tzinfo=timezone.utc)                 # Mon 16:40 ET
+        day = self.make(clock=mon.timestamp).run_once(mon)["days"]["2026-12-07"]
+        self.assertEqual(day["status"], "no chain")
+        self.assertIn("refused the key", day["why"])
+        st.save("SPX", "/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-08"}, 200, {},
+                json.dumps({"options": {"option": [opt("SPXW261208C3", "SPXW", 6)]}}).encode(),
+                now=datetime(2026, 12, 7, 22, 14, tzinfo=timezone.utc))
+        tue = datetime(2026, 12, 8, 21, 40, tzinfo=timezone.utc)
+        self.fake.calls.clear()
+        day = self.make(clock=tue.timestamp).run_once(tue)["days"]["2026-12-07"]
+        self.assertEqual([c["symbol"] for c in self.fake.calls], ["SPXW261208C3"])
+        self.assertEqual((day["status"], day["done"]["SPXW261208C3"]), ("done", [3, 6, 6]))
+        self.assertNotIn("why", day)
+        st.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 401, {}, b"Invalid Access Token",
+                now=datetime(2026, 12, 8, 15, 0, tzinfo=timezone.utc))
+        old = self.make(clock=tue.timestamp)
+        old.state["days"]["2026-12-08"] = {"status": "no chain", "done": {}, "want": {}, "window": tt.WINDOW,
+                                           "why": "no Tradier chain was saved on this PC that day"}   # an older reason
+        wed = datetime(2026, 12, 9, 21, 40, tzinfo=timezone.utc)
+        old.clock = wed.timestamp
+        self.assertIn("refused the key", old.run_once(wed)["days"]["2026-12-08"]["why"])     # said at the recount
+
     def test_it_stops_at_max_calls_and_resumes_after_a_restart(self):
         self.tape.run_once(SUN, max_calls=1)
         self.assertEqual(len(self.fake.calls), 1)
@@ -218,7 +271,7 @@ class Health(Base):
         row = self.tape.sources()[0]
         self.assertIsNone(row["error"])
         self.assertIn("1 days complete", row["detail"])
-        self.assertIn("no chain saved (PC off)", row["detail"])
+        self.assertIn("no chain saved: 2026-11-30", row["detail"])
         self.assertIn("only 66.7%", row["note"])
 
 
