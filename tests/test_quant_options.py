@@ -132,6 +132,38 @@ class Panel(unittest.TestCase):
         self.assertEqual(len(c["chains"]["2026-12-21"]), len(chain()))                 # this pass's file, not the older one
         self.assertEqual((c["expiration"], c["spot"], c["fetched_at"]), ("2026-12-21", 7075.0, (late + timedelta(seconds=20)).isoformat()))
 
+    def test_outside_cash_hours_a_restamped_quote_is_capped_at_the_close(self):
+        # Mon 7 Dec 2026: Tradier stamped Friday's NDXP quotes 3:00 am ET; the levels cap a non-GTH root at close + 15 min
+        fri = datetime(2026, 12, 11, 21, 0, tzinfo=timezone.utc)                     # Friday's 4:00 pm ET close
+        mon = datetime(2026, 12, 14, 8, 0, tzinfo=timezone.utc)                      # 3:00 am ET, Monday
+        rows = chain(exp="2026-12-21", root="NDXP", t0=mon, f=26000.0, step=25.0)
+        for r in rows:
+            r.update(root_symbol="NDXP")
+        P = O.panel({"2026-12-21": rows}, "2026-12-21", 26000.0, None, "NDX", R, fetched_at=mon + timedelta(hours=4))
+        self.assertEqual((P["quotes_at"], P["quote_kind"]), ((fri + timedelta(minutes=15)).isoformat(), "end of day"))
+        live = O.panel({"2026-12-21": rows}, "2026-12-21", 26000.0, None, "NDX", R, fetched_at=mon)
+        self.assertEqual(live["quotes_at"], (fri + timedelta(minutes=15)).isoformat())   # 3:00 am is outside hours too
+        rth = datetime(2026, 12, 14, 15, 0, tzinfo=timezone.utc)                     # 10:00 am ET: a live session
+        P = O.panel({"2026-12-21": rows}, "2026-12-21", 26000.0, None, "NDX", R, fetched_at=rth)
+        self.assertEqual((P["quotes_at"], P["quote_kind"]), (mon.isoformat(), "quoted"))
+
+    def test_outside_cash_hours_the_derived_index_is_the_last_close(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from gexsys.providers.tradier_raw import RawStore
+        sat = datetime(2026, 12, 12, 19, 45, tzinfo=timezone.utc)
+        rows = chain(exp="2026-12-21", root="NDXP", f=26000.0, step=25.0)
+        q = {"symbol": "NDX", "last": 26484.91, "close": 26312.85, "prevclose": 26000.0, "trade_date": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            s = RawStore(Path(tmp))
+            s.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-21"}, 200, {},
+                   json.dumps({"options": {"option": rows}}).encode(), now=sat)
+            s.save("NDX", "/markets/quotes", {"symbols": "NDX,QQQ"}, 200, {}, json.dumps({"quotes": {"quote": [q]}}).encode(), now=sat)
+            c = O.newest_chain(tmp, "NDX")
+        self.assertEqual((c["spot"], c["spot_at"]), (26312.85, marketcal.last_close(sat).astimezone(timezone.utc).isoformat()))
+        self.assertIn("derived value 26,484.91 not used", c["spot_note"])
+
     def test_stale_spot_flagged_and_unavailable_cases(self):
         p = O.panel({EXP: chain()}, EXP, F * 1.0054, None, "SPX", R)    # 12 Dec's NDX: 0.54% from the forward
         self.assertTrue(p["spot_stale"])

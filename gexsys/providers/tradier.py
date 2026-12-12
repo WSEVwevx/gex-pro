@@ -213,13 +213,7 @@ class TradierProvider:
 
     def quotes(self, *symbols: str) -> dict[str, dict]:
         data = self._get("/markets/quotes", symbols=",".join(symbols))
-        out = {}
-        for q in _list((data.get("quotes") or {}).get("quote")):
-            last, bid, ask = _f(q.get("last")), _f(q.get("bid")), _f(q.get("ask"))
-            price = last if last and last > 0 else (0.5 * (bid + ask) if bid and ask else None)
-            out[q.get("symbol")] = {"price": price, "prev": _f(q.get("prevclose")), "close": _f(q.get("close")),
-                                    "time": _ms(q.get("trade_date"))}
-        return out
+        return {q.get("symbol"): quote_fields(q) for q in _list((data.get("quotes") or {}).get("quote"))}
 
     def history(self, symbol: str, start: str, end: str) -> list[dict]:
         """Daily bars from /markets/history, oldest first: [{"date": "YYYY-MM-DD", "open", "high", "low", "close"}].
@@ -372,21 +366,7 @@ class TradierProvider:
         src, etf = SOURCES[source_key], ETF_FOR[source_key]
         q = self.quotes(source_key, etf)
         spot_q = q.get(source_key) or {}
-        spot = spot_q.get("price")
-        derived_note, spot_t = None, spot_q.get("time")
-        if spot and spot_q.get("time") is None and marketcal.session_state(now) != "RTH":
-            # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: 26602.68 while Friday
-            # closed at 26895.39 and NQ futures implied about 26710). The levels say "reference is the last close", so
-            # use it: today's close when Tradier has one, else the previous close before today's session.
-            closed_today = marketcal.last_close(now).astimezone(marketcal.NY).date() == now.astimezone(marketcal.NY).date()
-            ref = spot_q.get("close") if closed_today else (spot_q.get("close") or spot_q.get("prev"))
-            if ref:
-                derived_note = (f"{source_key} outside cash hours: the last close {ref:,.2f} (Tradier's derived value "
-                                f"{spot:,.2f} not used)")
-                spot, spot_t = ref, marketcal.last_close(now)
-        if spot_t and marketcal.session_state(now) != "RTH" and spot_t > marketcal.last_close(now):
-            spot_t = marketcal.last_close(now)   # an index prints nothing after its close: a later stamp (SPX read
-            # Sunday 23:44 ET on 6 Dec) is not a new price, and the day range must count from the close as for NDX
+        spot, spot_t, derived_note = index_reference(source_key, spot_q, now)
         if not spot:
             raise ProviderUnavailable(f"no Tradier price for {source_key}")
         rows = self._chain(source_key, src.multiplier, now, max_dte, include_0dte)
@@ -577,6 +557,32 @@ def yahoo_price(sym: str) -> Optional[tuple]:
 
 GTH_ROOTS = marketcal.GTH_ROOTS           # Cboe Global Trading Hours: these quotes can be new overnight
 CURB = timedelta(minutes=15)               # index and broad-ETF options trade 15 minutes past the cash close
+
+
+def quote_fields(q: dict) -> dict:
+    """One /markets/quotes entry: {"price" (last, else the bid/ask mid), "prev", "close", "time" (trade_date)}."""
+    last, bid, ask = _f(q.get("last")), _f(q.get("bid")), _f(q.get("ask"))
+    price = last if last and last > 0 else (0.5 * (bid + ask) if bid and ask else None)
+    return {"price": price, "prev": _f(q.get("prevclose")), "close": _f(q.get("close")), "time": _ms(q.get("trade_date"))}
+
+
+def index_reference(symbol: str, spot_q: dict, now: datetime) -> tuple[Optional[float], Optional[datetime], Optional[str]]:
+    """(price, its time, note) of an index quote (quote_fields) read at `now`; the levels and the Quant tab's Options
+    panel use the same rule."""
+    spot, spot_t, note = spot_q.get("price"), spot_q.get("time"), None
+    if spot and spot_t is None and marketcal.session_state(now) != "RTH":
+        # Tradier's derived NDX keeps moving outside cash hours (Sun 6 Dec 2026, 22:31 ET: 26602.68 while Friday
+        # closed at 26895.39 and NQ futures implied about 26710). The levels say "reference is the last close", so
+        # use it: today's close when Tradier has one, else the previous close before today's session.
+        closed_today = marketcal.last_close(now).astimezone(marketcal.NY).date() == now.astimezone(marketcal.NY).date()
+        ref = spot_q.get("close") if closed_today else (spot_q.get("close") or spot_q.get("prev"))
+        if ref:
+            note = f"{symbol} outside cash hours: the last close {ref:,.2f} (Tradier's derived value {spot:,.2f} not used)"
+            spot, spot_t = ref, marketcal.last_close(now)
+    if spot_t and marketcal.session_state(now) != "RTH" and spot_t > marketcal.last_close(now):
+        spot_t = marketcal.last_close(now)   # an index prints nothing after its close: a later stamp (SPX read
+        # Sunday 23:44 ET on 6 Dec) is not a new price, and the day range must count from the close as for NDX
+    return spot, spot_t, note
 
 
 def quote_clock(root: str, quoted: Optional[datetime], closed: datetime, now: datetime) -> datetime:
