@@ -490,7 +490,7 @@ revises some bars after the day). Opens were not captured on the day, so they ca
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v5.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v6.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -531,6 +531,16 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   The ring is sessions collected against sessions needed: the minimum, or the 80%-power sample for the effect named
   (bias: 60% against 50% needs 323 at N = 9, at the verdict's Sidak level). The chance at least one result is luck
   is `1 - 0.95^N` (an upper-bound style figure: the tries are correlated).
+* **Edge lab strategies (hypothetical).** Four rules, each written in `studies/rules/<name>_v1.json` before its
+  first run and registered with one try (N = 14): gamma-regime reversion (positive gamma: fade a 1-sigma stretch from
+  the running average price), opening-range trend (a wide first 30 minutes: trade the break to the close), variance
+  premium (a call: rich implied move, range day; 50% by the model's own median) and expiry-day pin drift (the last
+  hour toward the largest gamma strike). They run in the Backtesting runner on the rule tester's sessions (one trade
+  a session, next-bar entries, 1 tick each way, $4 fees). A trade row's verdict needs 30 trades, a Sidak-level hit
+  rate above 50% and a Deflated Sharpe above 0.95; means carry Newey-West errors; half-Kelly comes from the lower end
+  of the hit-rate interval. The wall-touch rule shows its own walk-forward result. The NDX-SPX pair is an
+  Engle-Granger test (one-lag ADF on the residuals, MacKinnon 2010 critical value): no pair rule while it fails.
+  Look-ahead: audit L11.
 * **Regime.** A 2-state Gaussian hidden Markov model (calm, stormy: ordered by variance) on 5-minute futures log
   returns. Baum-Welch in logs (log-sum-exp) on up to 20 sessions before the one shown, never that one; runs split at
   every gap, each starting from pi0; a fixed start, so no random draws. The ribbon is the filtered probability
@@ -546,4 +556,4 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk. v5 (12 Dec 2026) adds Regime. v6 (12 Dec 2026) adds the Edge lab strategies.

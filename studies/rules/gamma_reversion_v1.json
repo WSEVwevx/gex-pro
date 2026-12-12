@@ -1,0 +1,36 @@
+{
+  "study": "rules",
+  "rule": "gamma_reversion",
+  "version": 1,
+  "written": "2026-12-12, before any result of this rule was computed",
+  "hypothetical": "every trade is hypothetical: no order is ever placed; not advice",
+  "sessions": "the rule tester's sessions (gexpro/rules.py join): graded main track-record plans with the archive's futures 1-minute bars of that day, RTH only; levels and the expected move in futures points through the plan's 09:30 ratio",
+  "units": {
+    "tick": 0.25,
+    "point_value_usd": {
+      "NQ": 20,
+      "ES": 50
+    },
+    "fees_round_turn_usd": 4.0,
+    "slippage": "1 tick against us on entry and on exit"
+  },
+  "one_trade": "at most one trade per session and market",
+  "hit": "a trade whose dollars after slippage and fees are above 0",
+  "verdict": "too few (n) under min_n trades; edge only when the hit rate's Wilson interval at the Sidak level 1 - 0.95^(1/N) lies above the baseline AND the Deflated Sharpe ratio is above 0.95 (N = the sum of grid points in studies/rules/tries.json); else no edge found",
+  "min_n": 30,
+  "baseline": 0.5,
+  "effect": 0.6,
+  "statistics": "per trade: points and dollars with Newey-West standard errors (lag floor(4 (n/100)^(2/9))); Sharpe = mean / sd of dollars per trade with its Newey-West t-stat; maximum drawdown of cumulative dollars; Deflated Sharpe (Bailey and Lopez de Prado) with sigma(SR) the spread of the Sharpe ratios of the strategy rows that have one (unavailable with fewer than 2); half-Kelly from the lower end of the 95% Wilson interval and the average win over the average loss (0 when negative)",
+  "roll_weeks": "trades in a futures roll week are counted and flagged",
+  "look_ahead": "every input is the frozen plan (before 09:30) or a bar at or before the signal; entries at the next bar's open; tools/stress/lookahead_audit.py L11",
+  "question": "In positive dealer gamma, does a 1-sigma stretch from the session's average price fade back toward it (and not in negative gamma)?",
+  "trades": "sessions whose plan regime is POSITIVE; NEGATIVE sessions run the same rule as the comparison group (shown, never the verdict)",
+  "anchor": "the running equal-weight average of (high + low + close) / 3 of the session's 1-minute bars so far (stands in for VWAP; correction 12 Dec, after the first run, rule unchanged: this file said the bars carry no volume, but the archive's 1-minute bars do; a volume-weighted anchor would be a new registered version, never an edit of this one)",
+  "sigma": "the plan's expected move in futures points x sqrt(minutes from 09:30 to the bar's close / the session's minutes)",
+  "trigger": "the first bar from minute 30 (10:00) to 60 minutes before the close whose close is at least 1 sigma from the anchor",
+  "side": "fade: short above the anchor, long below",
+  "entry": "the next bar's open, 1 tick against us",
+  "target": "the anchor at the trigger bar",
+  "stop": "1 sigma (at the trigger) beyond the entry",
+  "exits": "bar by bar from the entry bar: the time exit (the first bar starting 60 minutes after entry, at its open), then the stop (the worse of the stop and the bar's open), then the target; stop first inside one bar; flat at the last RTH bar's close; 1 tick against us"
+}

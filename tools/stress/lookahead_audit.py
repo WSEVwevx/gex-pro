@@ -29,6 +29,9 @@ Study replays (gexpro/reaction_lab.py):
       snapshot both before the open); its other inputs are the L7 sessions and vol closes of the previous trading day
   L9  the rule tester (gexpro/rules.py) reads only archive bar days that pass A2 and A3, and every out-of-sample
       session's parameters are recomputed here from the sessions dated strictly before it: they must match
+  L11 the Edge lab strategies (gexsys/quant/strategies.py) read only the L9 sessions; every trade's entry and side
+      come out the same when every bar from its entry bar on is replaced by noise (the entry bar's open kept), and
+      the variance-premium call reads only the previous trading day's bars
 Tolerance: zero violations.
 """
 from __future__ import annotations
@@ -70,6 +73,7 @@ def main() -> int:
     bad += audit_splits(bad)
     bad += audit_rules(bad)
     bad += audit_weekend_move()
+    bad += audit_strategies(bad)
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
     occ_days = sorted({s["session"] for s in occ.values()})
     print(f"occ: sessions {len(occ)}, pastes {len(occ_pastes)}, minute records {len(occ_minutes)}"
@@ -205,6 +209,37 @@ def audit_rules(bad: list[str]) -> list[str]:
             if G[rules.choose(earlier)] != o["grid"] or len(earlier) != o["trained_on"]:
                 out.append(f"L9 rules {o['session']}_{m}: parameters not reproduced from earlier sessions only")
     print(f"rules: {len(sessions)} session(s) with 1-minute bars (archive or backfill), {n} out-of-sample choice(s), {len(out)} with a violation")
+    return out
+
+
+def audit_strategies(bad: list[str]) -> list[str]:
+    """L11: the strategies' sessions are the rule tester's (clean archive days), and nothing after an entry moves it."""
+    import random
+    from gexpro import reaction_lab, rules
+    from gexsys import marketcal
+    from gexsys.quant import strategies as S
+    sessions = rules.join(reaction_lab.load(), rules.read_bars())
+    out = [f"L11 strategies read {s['session']}, which failed: {b}" for s in sessions for b in bad
+           if b.startswith(("A2", "A3")) and s["session"] in b]
+    rnd, n = random.Random(20261212), 0
+    for s in sessions:
+        for f in (S.gamma_reversion, S.opening_range, S.opex_pin):
+            t = f(s)
+            if not t:
+                continue
+            n += 1
+            noisy = dict(s, ohlc=[b if b[0] < t["entry_min"] else
+                                  [b[0], b[1] if b[0] == t["entry_min"] else b[1] * (1 + rnd.gauss(0, 0.01)),
+                                   *(v * (1 + rnd.gauss(0, 0.01)) for v in b[2:5])] for b in s["ohlc"]])
+            u = f(noisy)
+            if not u or (u["entry_min"], u["side"], u["entry"]) != (t["entry_min"], t["side"], t["entry"]):
+                out.append(f"L11 {f.__name__} {s['session']}_{s['market']}: the entry moved when later bars changed")
+    by = {(s["session"], s["market"]): s for s in sessions}
+    for (d, m), s in by.items():
+        prev = by.get((marketcal.previous_trading_day(date.fromisoformat(d)).isoformat(), m))
+        if prev and not prev["session"] < d:
+            out.append(f"L11 variance_premium {d}_{m}: its previous session is not earlier")
+    print(f"strategies: {len(sessions)} session(s), {n} trade(s) re-run on noise, {len(out)} with a violation")
     return out
 
 

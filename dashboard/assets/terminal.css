@@ -1013,7 +1013,8 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .qt-ring{width:22px;height:22px;flex:none}.qt-ring circle{fill:none;stroke-width:3}.qt-ring .bg{stroke:var(--line2)}.qt-ring .fg{stroke:var(--pos)}
 .qt-etbl td.qt-rg{display:flex;align-items:center;justify-content:flex-end;gap:var(--sp-2)}
 .qt-etbl .qt-v{font-weight:600}.qt-etbl .qt-v.pos{color:var(--pos)}.qt-etbl .qt-v.warn{color:var(--warn)}.qt-etbl .qt-v.dim{color:var(--ink3)}
-.qt-etbl{margin-top:var(--sp-1)}
+.qt-etbl{margin-top:var(--sp-1)}.qt-etbl td{white-space:normal}
+@media(max-width:1100px){.qt-hero .qt-big{font-size:var(--fs-x2)}}
 @media(max-width:1100px){.qt-otbl{font-size:var(--fs-xs)}.qt-otbl .qt-nm{display:none}.qt-otbl td .qt-dim{display:block}.qt-otbl th,.qt-otbl td{white-space:normal}}
 .qt-bars rect{fill:color-mix(in srgb,var(--pos) 55%,transparent)}
 .qt-norm{fill:none;stroke:var(--warn);stroke-width:1.5;stroke-dasharray:4 3}

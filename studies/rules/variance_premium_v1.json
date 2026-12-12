@@ -1,0 +1,18 @@
+{
+  "study": "rules",
+  "rule": "variance_premium",
+  "version": 1,
+  "written": "2026-12-12, before any result of this rule was computed",
+  "hypothetical": "every trade is hypothetical: no order is ever placed; not advice",
+  "sessions": "the rule tester's sessions (gexpro/rules.py join): graded main track-record plans with the archive's futures 1-minute bars of that day, RTH only; levels and the expected move in futures points through the plan's 09:30 ratio",
+  "verdict": "too few (n) under min_n trades; edge only when the hit rate's Wilson interval at the Sidak level 1 - 0.95^(1/N) lies above the baseline (N = the sum of grid points in studies/rules/tries.json); else no edge found",
+  "min_n": 30,
+  "baseline": 0.5,
+  "effect": 0.6,
+  "roll_weeks": "trades in a futures roll week are counted and flagged",
+  "look_ahead": "every input is the frozen plan (before 09:30) or a bar at or before the signal; entries at the next bar's open; tools/stress/lookahead_audit.py L11",
+  "question": "When the implied move is rich against the move the market just made, is the day a range day more often than the model says?",
+  "kind": "a call, not a trade: no points or dollars; hit rate only",
+  "signal": "the plan's expected move / the previous session's realized move is at least 1.25; realized = the previous session's first RTH bar's close x sqrt(sum of squared 5-minute log returns of its RTH 1-minute closes taken every 5 minutes), both in futures points; no previous session in the data: not counted",
+  "hit": "a range day: |the last RTH bar's close / the 09:30 ratio - the plan's reference price| < 0.6745 x the plan's expected move (index points); 0.6745 is the median of |N(0,1)|, so the model's own chance is 50%"
+}

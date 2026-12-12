@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Optional
 
 from gexsys import atomic, marketcal
+from gexsys.quant import strategies as Q
 
 from . import reaction_lab as L
 from . import rules as R
@@ -49,6 +50,9 @@ from . import splits as S
 log = logging.getLogger("gexpro.studies")
 CODE = ["reaction_lab.py", "splits.py", "rules.py", "uncertainty.py", "studies.py"]
 DEFS = {"level_reaction": L.DEFINITION, "splits": S.DEFINITION, "rules": R.DEFINITION}
+STRATEGIES = ("gamma_reversion", "opening_range", "variance_premium", "opex_pin")    # the Quant tab's Edge lab rows
+STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGIES}
+STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
 SHIFT_UP, SHIFT_DOWN = {"NQ": 5.0, "ES": 1.0}, {"NQ": -5.0, "ES": -1.0}
 PAUSE_AFTER = 5                                  # closed sessions with no grade before a series counts as stopped
 SERIES = "main track record"                     # every study reads it today (Phase 0c moves them to a growing one)
@@ -65,7 +69,7 @@ def key() -> str:
     h = hashlib.sha256()
     for part in (git("rev-parse", "origin/track-record"), git("rev-parse", "origin/archive"), git("rev-parse", "HEAD")):
         h.update(part.encode())
-    for p in [*DEFS.values(), R.TRIES, *(Path(__file__).parent / f for f in CODE)]:
+    for p in [*DEFS.values(), *STRAT_DEFS.values(), *STRAT_CODE, R.TRIES, *(Path(__file__).parent / f for f in CODE)]:
         h.update(p.read_bytes())
     for p in sorted(R.BACKFILL.glob("*/*.json")):                 # backfilled bars (committed, so also in HEAD)
         h.update(p.name.encode() + p.read_bytes())
@@ -177,7 +181,8 @@ def _lab_row(r: dict, up: dict, down: dict) -> dict:
 
 
 def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_days: dict[str, int],
-            series: Optional[dict[str, dict]] = None, now: Optional[datetime] = None) -> dict:
+            series: Optional[dict[str, dict]] = None, now: Optional[datetime] = None,
+            strategies: Optional[dict] = None) -> dict:
     """`series`: series_state() of the track record the studies read; `now`: the build time (made here once)."""
     main, d_rules = lab["main"], R.definition()[0]
     now = now or datetime.now(timezone.utc)
@@ -214,7 +219,9 @@ def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_
             "level_reaction": lab_rows,
             "splits": [{k: t[k] for k in ("split", "status", "groups", "unavailable", "p_value", "survives", "verdict",
                                            "named_events") if k in t} for t in tests],
-            "rules": rm}
+            "rules": rm,
+            "strategies": (strategies or {}).get(m)}
+    out["strategy_definitions"] = {n: hashlib.sha256(p.read_bytes()).hexdigest() for n, p in STRAT_DEFS.items()}
     out["studies"] = {
         "level_reaction": {"version": main["version"], "sha256": main["definition_sha256"], "data_through": main["data_through"],
                            "baseline_per_type": main["baseline_per_type"], "reps": main["bootstrap_reps"]},
@@ -244,7 +251,8 @@ def compute() -> dict:
     bars = R.read_bars()
     ru = R.run(sessions, bars)
     days = {m: sum(1 for (_, mm) in bars if mm == m) for m in R.MARKETS}
-    return payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")))
+    st = Q.run(R.join(sessions, bars), {n: json.loads(p.read_bytes()) for n, p in STRAT_DEFS.items()}, R.tries())
+    return payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")), strategies=st)
 
 
 def current(state: Path) -> dict:

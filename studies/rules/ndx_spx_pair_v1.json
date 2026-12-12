@@ -1,0 +1,14 @@
+{
+  "study": "rules",
+  "rule": "ndx_spx_pair",
+  "version": 1,
+  "written": "2026-12-12, before any result of this rule was computed",
+  "hypothetical": "every trade is hypothetical: no order is ever placed; not advice",
+  "question": "Are NDX and SPX cointegrated (a condition for any pair rule)?",
+  "kind": "a test, not a trade; computed on this PC only (Tradier daily history)",
+  "data": "the last 504 daily closes of NDX and SPX (Tradier), the same dates in both",
+  "test": "Engle-Granger: OLS ln NDX = a + b ln SPX; ADF on the residuals e: delta e_t = lambda e_(t-1) + phi delta e_(t-1) + error (one lag, no constant); t = lambda / its standard error",
+  "critical_value": "MacKinnon (2010), two variables, constant, 5%: -3.33613 - 6.1101 / T - 6.823 / T^2, T = the ADF regression's observations",
+  "half_life": "-ln 2 / ln(1 + lambda) sessions, when lambda < 0",
+  "look_ahead": "the test reads closed sessions only"
+}

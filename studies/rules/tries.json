@@ -2,6 +2,11 @@
   "note": "every rule version ever run, appended, never edited; the total grid points is the number of tries the p-values are adjusted for",
   "tries": [
     {"rule": "fade_first_touch", "version": 1, "file": "studies/rules/fade_first_touch_v1.json", "grid_points": 8, "registered": "2026-11-19"},
-    {"rule": "bias_direction", "version": 1, "file": "studies/quant/v3.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab: the plan's bias call vs 50%"}
+    {"rule": "bias_direction", "version": 1, "file": "studies/quant/v3.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab: the plan's bias call vs 50%"},
+    {"rule": "gamma_reversion", "version": 1, "file": "studies/rules/gamma_reversion_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab strategy: positive-gamma fade of a 1-sigma stretch"},
+    {"rule": "opening_range", "version": 1, "file": "studies/rules/opening_range_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab strategy: wide opening range, trade the break to the close"},
+    {"rule": "variance_premium", "version": 1, "file": "studies/rules/variance_premium_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab call: rich implied move, range day"},
+    {"rule": "opex_pin", "version": 1, "file": "studies/rules/opex_pin_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab strategy: last-hour drift toward the largest gamma strike"},
+    {"rule": "ndx_spx_pair", "version": 1, "file": "studies/rules/ndx_spx_pair_v1.json", "grid_points": 1, "registered": "2026-12-12", "note": "Quant Edge lab test: NDX-SPX cointegration (Engle-Granger)"}
   ]
 }
