@@ -490,7 +490,7 @@ revises some bars after the day). Opens were not captured on the day, so they ca
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v3.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v4.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -531,7 +531,13 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   The ring is sessions collected against sessions needed: the minimum, or the 80%-power sample for the effect named
   (bias: 60% against 50% needs 323 at N = 9, at the verdict's Sidak level). The chance at least one result is luck
   is `1 - 0.95^N` (an upper-bound style figure: the tries are correlated).
+* **Risk (hypothetical).** One long contract held one session, close to close, from the index's last 252 daily log
+  returns (the index stands in for the future; NQ $20, ES $50 a point). VaR and ES at 95% and 99%: historical (the
+  type-7 quantile of the losses; ES the mean loss at or beyond it), normal (`z sd - mean`, `sd phi(z)/(1-a) - mean`),
+  GARCH (the next-session sd, mean 0) and Cornish-Fisher `z + (z^2-1)S/6 + (z^3-3z)K/24 - (2z^3-5z)S^2/36` (K excess),
+  shown only while it increases with z over [-4, 4]. The Kupiec test on the last 508 sessions uses, for each day, the
+  VaR from the 252 returns before it only.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals. v4 (12 Dec 2026) adds Risk.

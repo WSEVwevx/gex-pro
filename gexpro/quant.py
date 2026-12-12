@@ -26,17 +26,17 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, heatmap, marketcal
-from gexsys.quant import desk, edge, garch, odds
+from gexsys.quant import desk, edge, garch, odds, risk
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v3.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v4.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v3"
+VERSION = "quant-v4"
 COUNT_EVERY_S = 6 * 3600
 
 
@@ -212,6 +212,7 @@ class QuantComponent:
                 "dist": desk.distribution(bars, sessions, now, index_now),
                 "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now)),
                 "edge": self.edge_lab(market, sessions),
+                "risk": risk.risk(self.history.closes(sym), market, f),
                 "history": self.history.summary()}
 
     def tick(self, now: Optional[datetime] = None) -> None:

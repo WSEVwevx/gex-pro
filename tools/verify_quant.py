@@ -9,6 +9,7 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   dist     the 5-minute returns' excess kurtosis, skew and 1/2/3 sigma coverage
   odds     the newest plan's touch chances (first passage) and the graded record's touch and hold counts
   edge     the bias row's graded calls and its Wilson interval
+  risk     the 99% normal and historical VaR and the normal VaR's backtest breaches
 Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
 SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
 """
@@ -188,6 +189,29 @@ def main() -> int:
             half = z * math.sqrt(ph * (1 - ph) / n_ + z * z / (4 * n_ * n_)) / (1 + z * z / n_)
             check(f"{m} bias Wilson low", max(0.0, mid - half), row["ci"][0])
             check(f"{m} bias Wilson high", min(1.0, mid + half), row["ci"][1])
+        # risk: the 99% normal and historical VaR and the backtest's breach counts, by this file's own code
+        if sym in hist and len(hist[sym]) > 800:
+            from gexsys.quant import risk as risk_mod
+            cl_ = hist[sym]
+            rr_ = [math.log(y[1] / x[1]) for x, y in zip(cl_, cl_[1:])]
+            got = risk_mod.risk(cl_, m, None)
+            w_ = rr_[-252:]
+            mu_ = sum(w_) / 252
+            sd_ = math.sqrt(sum((x - mu_) ** 2 for x in w_) / 251)
+            check(f"{m} normal VaR 99%", 2.3263478740408408 * sd_ - mu_, got["rows"][1]["normal"]["var"])
+            ls = sorted(-x for x in w_)
+            h_ = 251 * 0.99
+            q_ = ls[int(h_)] + (h_ - int(h_)) * (ls[int(h_) + 1] - ls[int(h_)])
+            check(f"{m} historical VaR 99%", q_, got["rows"][1]["historical"]["var"])
+            nt = got["backtest"]["n"]
+            for lv, z in ((0.95, 1.6448536269514722), (0.99, 2.3263478740408408)):
+                x_ = 0
+                for tt in range(len(rr_) - nt, len(rr_)):
+                    ww = rr_[tt - 252:tt]
+                    mm = sum(ww) / 252
+                    ss = math.sqrt(sum((x - mm) ** 2 for x in ww) / 251)
+                    x_ += -rr_[tt] > z * ss - mm
+                check(f"{m} normal VaR {lv} breaches", x_, got["backtest"]["levels"][str(lv)]["normal"]["x"])
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))

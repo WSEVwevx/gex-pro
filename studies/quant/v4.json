@@ -1,0 +1,59 @@
+{
+  "name": "quant",
+  "version": 4,
+  "written": "2026-12-12",
+  "changes": "v4 adds Risk (risk); v3 adds the Edge lab system signals (edge); v2 adds Level odds (odds); v1 (vol, dist) unchanged",
+  "what": "The Quant tab's definitions (prompt notes/prompts/quant.md v6). A changed formula is a new version; this file's SHA-256 is shown on the tab.",
+  "vol": {
+    "implied": "a frozen pre-open plan's em (index points, the record's own method, e.g. one session at VIX1D), from the smile record (OCC open interest + LSE vols), else the OCC record",
+    "realized": "plan ref * sqrt(sum of squared 5-minute futures log returns) whose closes lie in [plan as-of, the session's close]; consecutive closes at most 600 s apart",
+    "parkinson": "plan ref * sqrt(sum (ln H/L)^2 / (4 ln 2)) over the same bars",
+    "min_cover": 0.8,
+    "gamma_pnl": "50 * net * ((realized/ref)^2 - (em/ref)^2), dollars, dealers as a group, a model",
+    "garch": {"model": "GARCH(1,1), Student-t, mean fixed at the sample mean, h0 = sample variance, omega estimated", "returns": "daily close-to-close log returns of the index", "sessions": 1000, "min_n": 500, "optimizer": "Nelder-Mead with restarts, gradient < 1e-3", "annualize": "252 sessions"},
+    "vrp": {"implied": "VIX close", "realized": "100 * sqrt(252 * mean r^2) of the S&P 500's next 21 daily log returns", "window": "the last 504 completed windows", "note": "overlapping windows: about n/21 independent"}
+  },
+  "dist": {
+    "returns": "5-minute futures log returns over the bars held (consecutive closes exactly 300 s apart: a return over a missing bar is left out)",
+    "standardize": "by the sample mean and population standard deviation",
+    "histogram": "15 bins on [-4.5, 4.5] sigma; the end bins hold the tails; normal expected counts the same way",
+    "coverage": "share with |z| <= 1, 2, 3; Wilson 95% intervals; normal 2*Phi(k) - 1",
+    "kurtosis": "excess: m4 / m2^2 - 3",
+    "move": "(graded close, or the index price now) - plan ref, over plan em"
+  },
+  "odds": {
+    "levels": "the frozen plan's ZG (zg), CW (cw), PW (pw), Ab1 (ag), index points",
+    "model": "first passage of a martingale price (ln S drift -s^2/2) over the plan's window, s = em / ref: above Phi((m-b)/s) + (S/H) Phi((-b-m)/s), below Phi((b-m)/s) + (S/H) Phi((b+m)/s), b = ln(H/S), m = -s^2/2",
+    "live": "in cash hours: S = the index now (at most 15 minutes old), s = (em/ref) * sqrt(share of the cash session left); else the plan's price and whole move",
+    "first_hit": "the nearest levels not yet reached above (U) and below (L): P(U first) = (S - L)/(U - L)",
+    "touched": "the level lies in [min(ref, low), max(ref, high)]: the cash session's high and low (graded), or the index sampled once a minute so far (live)",
+    "held": "touched and the close stayed strictly on the plan's side of the level (a close on the level is not held)",
+    "counted": "a level counts when it exists and differs from the plan's price; levels at the same price keep the order ZG, CW, PW, Ab1 (nearest and first-hit ties); the pooled row counts each price once per session",
+    "record": "per level type over graded sessions dated before the shown plan: touch rate and P(hold | touched) with Wilson 95% intervals, the model's mean chance at the plan and its Brier score; roll-week sessions counted",
+    "shift": "none: the range is the continuous cash high and low, so the Broadie-Glasserman discrete-monitoring shift does not apply"
+  },
+  "edge": {
+    "verdict": "too few (n) below min_n; edge when the hit rate's Wilson interval at the Sidak level 1 - 0.95^(1/N) excludes the baseline (above or below; the direction is named), N = the sum of grid points in studies/rules/tries.json; else no edge found. The 95% interval is shown for reading; the verdict uses the wider Sidak one",
+    "power": "n = [(z_(1-a/2) sqrt(p0 q0) + z_0.8 sqrt(p q)) / (p - p0)]^2 with a = the Sidak level, 80% power",
+    "luck": "1 - 0.95^N: exact if the N tests were independent; they are not (a rule's grid points are correlated), so it is an upper-bound style figure",
+    "bias": {"file": "studies/quant/v3.json", "what": "the plan's Bullish/Bearish call is right (the record's bias_hit: the cash close vs the plan's price)", "records": "the whole record the plans come from (the smile record if it has plans for the market, else the OCC record), never mixed session by session", "baseline": 0.5, "min_n": 30, "effect": 0.6},
+    "walls": "CW and PW from the Backtesting tab's saved level-reaction result (studies/level_reaction/v2.json), with that study's own verdict; never recomputed here",
+    "band_width": {"file": "studies/band_width/v1.json", "min_n": 40},
+    "pin": {"file": "studies/pin_forecast/v1.json", "min_n": 40},
+    "counts": "band and pin sessions are counted from this PC's bands/ and snapshots/ folders, at most every 6 hours, in their own thread"
+  },
+  "risk": {
+    "what": "one long contract held one session, close to close; hypothetical, no position is ever taken",
+    "returns": "daily index log returns (Tradier history), the last 252; losses L = -r; points = decimal x the last close; dollars = points x the multiplier (NQ $20, ES $50; the index stands in for the future)",
+    "levels": [0.95, 0.99],
+    "normal": "VaR = z sd - mean, ES = sd phi(z)/(1 - a) - mean (sample mean, sd with n - 1); z = 1.6448536269514722, 2.3263478740408408",
+    "garch": "the same with sd = the GARCH(1,1)-t next-session sd and mean 0",
+    "historical": "VaR = the a-quantile of the losses (linear interpolation, type 7); ES = the mean loss at or beyond it, with the count of those losses shown",
+    "cornish_fisher": "z_cf = z + (z^2-1)S/6 + (z^3-3z)K/24 - (2z^3-5z)S^2/36, K = excess kurtosis (population moments), used only where z_cf increases with z over [-4, 4] on a 0.01 grid; no ES",
+    "backtest": "Kupiec unconditional coverage on the last 508 sessions: each day's VaR (normal and historical) from the 252 returns before it only; a breach when the loss exceeds it; LR = -2 ln[(1-p)^(n-x) p^x] + 2 ln[(1-x/n)^(n-x) (x/n)^x], p-value erfc(sqrt(LR/2))",
+    "window_label": "first = the date of the window's first return (n returns span n sessions)",
+    "roll_week": "flagged when the last close's session is in a futures roll week (gexsys/marketcal.py)",
+    "drawdown": "the Edge lab strategies' maximum drawdown, once there are strategy rows (none yet)"
+  },
+  "sources": {"history": "Tradier /markets/history, daily, NDX SPX VIX, from 2019-01-02, this PC only", "bars": "the Heatmap's 5-minute futures candles (Yahoo), about 5 sessions"}
+}
