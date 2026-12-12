@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1538,6 +1538,11 @@ document.querySelectorAll("[data-help]").forEach(el => {
 
 // ---------- light / dark mode (the page sets the saved theme before it paints; see index.html)
 // the look of the whole site (owner, 9 Dec 2026): Holo terminal (default), Classic, Gamma field or σ-space, on <html data-ui>
+// the chart's own settings (Settings > Chart, owner 11 Dec 2026): empty means the look's colour; saved in this browser
+const CHART_DEF = {up: "", down: "", bg: "", vwap: "", grid: "faint"};
+let chartSet = (() => { try { return Object.assign({}, CHART_DEF, JSON.parse(store.get("gex.chart", "{}"))); } catch(e){ return {...CHART_DEF}; } })();
+const chUp = () => chartSet.up || lcVar("--good"), chDn = () => chartSet.down || lcVar("--bad");
+const chBg = () => chartSet.bg || lcVar("--panel"), chVw = () => chartSet.vwap || lcVar("--warn");
 const UI_LOOKS = ["holo", "classic", "field", "space"];
 function setUi(u){
   if(!UI_LOOKS.includes(u)) u = "holo";
@@ -1563,6 +1568,7 @@ function setTheme(t){
   document.documentElement.dataset.theme = t; store.set("gex.theme", t); uiMark();
   $("themeBtn").title = `Switch to ${t === "light" ? "dark" : "light"} mode (T)`;
   if(window.__hmTheme) window.__hmTheme();          // the heatmap chart takes its colours from the theme
+  if(window.__chartMark) window.__chartMark();      // the Chart settings show the new look's colours
   // the window's title bar takes the page's own background (the app window and phones colour it from this)
   const tc = document.querySelector('meta[name="theme-color"]');
   if(tc) tc.content = hexOf(getComputedStyle(document.body).backgroundColor);
@@ -1575,6 +1581,18 @@ function hexOf(css){
     return "#" + [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, "0")).join("");
   } catch(e) { return css; }
 }
+function chartSetApply(){
+  store.set("gex.chart", JSON.stringify(chartSet));
+  if(window.__hmTheme) window.__hmTheme();
+  if($("cockpitView") && !$("cockpitView").hidden) renderCockpit();
+}
+function chartSetMark(){
+  for(const k of ["up", "down", "bg", "vwap"]){ const el = $("chs-" + k); if(el) el.value = hexOf(k === "up" ? chUp() : k === "down" ? chDn() : k === "bg" ? chBg() : chVw()); }
+  const gs = $("chs-grid"); if(gs) gs.value = chartSet.grid;
+}
+for(const k of ["up", "down", "bg", "vwap"]){ const el = $("chs-" + k); if(el) el.addEventListener("input", () => { chartSet[k] = el.value; chartSetApply(); }); }
+if($("chs-grid")) $("chs-grid").onchange = () => { chartSet.grid = $("chs-grid").value; chartSetApply(); };
+if($("chs-reset")) $("chs-reset").onclick = () => { chartSet = {...CHART_DEF}; chartSetApply(); chartSetMark(); };
 $("themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
 
@@ -2625,9 +2643,11 @@ class HeatPrimitive {
     });
   }
 }
+window.__chartMark = chartSetMark; chartSetMark();     // set once lcVar exists (the theme is set earlier in this file)
 function hmColors(){
-  return {layout: {background: {type: "solid", color: lcVar("--panel")}, textColor: lcVar("--ink3"), fontFamily: cssVar("--mono"), fontSize: parseFloat(cssVar("--fs-xs")) || 10.5},
-    grid: {vertLines: {visible: false}, horzLines: {visible: false}},
+  const g = chartSet.grid, gl = a => ({visible: true, color: `rgba(${cssVar("--fg-rgb")},${a})`});
+  return {layout: {background: {type: "solid", color: chBg()}, textColor: lcVar("--ink3"), fontFamily: cssVar("--mono"), fontSize: parseFloat(cssVar("--fs-xs")) || 10.5},
+    grid: {vertLines: g === "lines" ? gl(.05) : {visible: false}, horzLines: g === "off" ? {visible: false} : gl(g === "lines" ? .06 : .035)},
     rightPriceScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`}, timeScale: {borderColor: `rgba(${cssVar("--fg-rgb")},.1)`, timeVisible: true, secondsVisible: false},
     crosshair: {mode: 0, vertLine: {color: `rgba(${cssVar("--fg-rgb")},.3)`}, horzLine: {color: `rgba(${cssVar("--fg-rgb")},.3)`}}};
 }
@@ -2692,6 +2712,7 @@ function heatChart(el, tip, msg, cfg){
         if(Math.abs(want - hmChart.timeScale().options().rightOffset) > 2) hmChart.timeScale().applyOptions({rightOffset: want}); }, 150); });
       el.appendChild(tip); el.appendChild(msg);   // keep them above the chart's canvases
     } else { hmChart.applyOptions(hmColors()); hmChart.applyOptions(hmTimeOpts()); }
+    hmCandles.applyOptions({upColor: chUp(), downColor: chDn(), wickUpColor: chUp(), wickDownColor: chDn()});
     // room right of the last candle for the latest profile: about 190 px (less on a phone), whatever the zoom
     const ro = Math.max(16, Math.ceil(hmGexW() / (hmChart.timeScale().options().barSpacing || 6)));
     hmChart.timeScale().applyOptions({rightOffset: ro});
@@ -2699,7 +2720,7 @@ function heatChart(el, tip, msg, cfg){
     // another timeframe loads applies when that data arrives)
     const keep = !hmReset && hmMarket === hm._key ? hmChart.timeScale().getVisibleLogicalRange() : null;
     hmCandles.setData(hm.candles.map(c => ({time: c[0], open: c[1], high: c[2], low: c[3], close: c[4]})));
-    hmVw.applyOptions({color: lcVar("--warn"), visible: cfg.showVw()});
+    hmVw.applyOptions({color: chVw(), visible: cfg.showVw()});
     hmVw.setData(hmVwap(hm.candles, hm._starts || [0]));
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
@@ -2916,7 +2937,7 @@ function renderStockChart(c){
     scSeries = scChart.addCandlestickSeries({borderVisible: false, priceLineVisible: true});
     $("scBox").appendChild($("scMsg"));
   } else scChart.applyOptions(hmColors());
-  const up = lcVar("--good"), dn = lcVar("--bad"), ext = `rgba(${cssVar("--fg-rgb")},.35)`, [s0, s1] = c.session || [];
+  const up = chUp(), dn = chDn(), ext = `rgba(${cssVar("--fg-rgb")},.35)`, [s0, s1] = c.session || [];
   scSeries.applyOptions({upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn});
   // pre-market and after-hours candles in grey, so the cash session stands out
   scSeries.setData(bars.map(([t, o, h, l, cl]) => {
@@ -3299,7 +3320,7 @@ const tmET = ms => new Date(ms).toLocaleTimeString("en-US", {...ET, hour: "numer
 const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d);
 let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
-const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckView || ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
+const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
   redraw: () => renderCockpit(), lens: (price, col) => ckLens(price)});
 async function loadCockpit(){
   if(data) renderCockpit();
@@ -3398,16 +3419,18 @@ function ckWire(){
   const rp = $("ckRp"); if(rp){
     // while dragging only the thumb and its time label move; the full redraw waits for a pause or the release, so
     // the drag stays smooth (a whole Cockpit render per step made it stutter: owner, 11 Dec 2026)
-    const full = () => { clearTimeout(ckRpRaf); ckRpRaf = 0; CKC.reset(); renderCockpit(); };
+    // each frame of a drag re-renders the cards and moves the chart's curtain (no chart rebuild, no zoom change)
+    const full = () => { cancelAnimationFrame(ckRpRaf); ckRpRaf = 0; ckDrag = false; if(ckReplay == null) CKC.reset(); renderCockpit(); };
     rp.oninput = () => { ckReplay = Number(rp.value) >= Number(rp.max) - 60 ? null : Number(rp.value);
       // the button keeps its space: showing or hiding it resized the slider under the pointer at the live end
       const lv = $("ckLive"); if(lv) lv.classList.toggle("ck-off", ckReplay == null);
       const tl = $("ckRpT"); if(tl) tl.textContent = ckReplay == null ? "" : tmET(ckReplay * 1000) + " ET";
-      clearTimeout(ckRpRaf); ckRpRaf = setTimeout(full, 180); };
+      $("ckTip").classList.remove("on");
+      if(!ckRpRaf) ckRpRaf = requestAnimationFrame(() => { ckRpRaf = 0; ckDrag = true; renderCockpit(); ckDrag = false; }); };
     rp.onchange = full;
     rp.onblur = () => renderCockpit();
   }
-  const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };
+  const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };   // back to the latest candles
 }
 // what changed since the session start, newest first (the engine's session.changes)
 function ckChanges(S){
@@ -3509,6 +3532,47 @@ function ckBandStripe(bands, rows){
   if(ckStripe.requestUpdate) ckStripe.requestUpdate();
 }
 
+// the replay curtain: covers the chart right of the replay time, with a line at that time
+class ReplayCurtain {
+  constructor(){ this.t = null; this._view = {zOrder: () => "top", renderer: () => ({draw: x => this.draw(x)})}; }
+  attached(p){ this.chart = p.chart; this.series = p.series; this.requestUpdate = p.requestUpdate; }
+  detached(){ this.series = null; }
+  updateAllViews(){}
+  paneViews(){ return [this._view]; }
+  draw(target){
+    const hm = ckHm;
+    if(this.t == null || !this.chart || !hm || !hm._times || !hm._times.length) return;
+    const ts = this.chart.timeScale(), xb = ts.logicalToCoordinate(ckBarAt(this.t));   // whole bars only: half-bar positions read 0
+    const x = xb == null ? null : xb - (ts.options().barSpacing || 6) / 2;
+    if(x == null) return;
+    target.useBitmapCoordinateSpace(sc => {
+      const ctx = sc.context, hr = sc.horizontalPixelRatio, W = sc.bitmapSize.width, H = sc.bitmapSize.height, X = Math.max(0, Math.round(x * hr));
+      if(X >= W) return;
+      ctx.fillStyle = chBg(); ctx.globalAlpha = .88; ctx.fillRect(X, 0, W - X, H);
+      ctx.globalAlpha = 1; ctx.fillStyle = lcVar("--zg"); ctx.fillRect(X, 0, Math.max(1, Math.round(hr)), H);
+    });
+  }
+}
+let ckCurtain = null, ckDrag = false;
+function ckBarAt(t){                                   // the first bar that ends after time t
+  const T = ckHm._times; let lo = 0, hi = T.length;
+  while(lo < hi){ const m = (lo + hi) >> 1; if(T[m] + 60 <= t) lo = m + 1; else hi = m; }
+  return lo;
+}
+function ckCurtainAt(t){
+  const se = CKC.series;
+  if(!se) return;
+  if(!ckCurtain || ckCurtain.series !== se){ ckCurtain = new ReplayCurtain(); se.attachPrimitive(ckCurtain); }
+  ckCurtain.t = t;
+  // keep the replay time in view: a time left of the chart's window scrolls it, the zoom stays
+  const ts = CKC.chart && CKC.chart.timeScale(), r = ts && ts.getVisibleLogicalRange();
+  if(t != null && r && ckHm && ckHm._times && ckHm._times.length){
+    const i = ckBarAt(t), w = r.to - r.from;
+    if(i < r.from + w * 0.1 || i > r.to - w * 0.1) ts.setVisibleLogicalRange({from: i - w * 0.7, to: i + w * 0.3});
+  }
+  if(ckCurtain.requestUpdate) ckCurtain.requestUpdate();
+}
+
 function renderCockpit(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
   const k = ckState(), ph = k.ph;
@@ -3532,7 +3596,8 @@ function renderCockpit(){
   // the banner: regime, σ to ZG, price, the state, the next high-impact US release; then the regime line and the σ strip
   // from the current futures session's start, found in the candles (hmSessions), not a fixed time
   const ok = ckView && ckView._key === market && ckView.candles.length;
-  if(ok && !ckView._starts) hmPrep(ckView);
+  // a replayed view needs only its bar times and session starts here (the chart draws the whole day under a curtain)
+  if(ok && !ckView._starts){ if(ckView === ckHm) hmPrep(ckView); else { ckView._times = ckView.candles.map(c => c[0]); ckView._starts = hmSessions(ckView._times).starts; } }
   const from = ok && ckView._starts && ckView._starts.length ? ckView._times[ckView._starts[ckView._starts.length - 1]] : null;
   const line = ok && from != null ? ckRegimeLine(ckView.candles, ckView.columns, ckView.factor, ckView.offset, k.sigma, 60, from, Date.now() / 1000) : [];
   $("ckBan").innerHTML = `<div class="ck-ro ck-reg"><span class="eyebrow">Regime (model)</span><b class="ck-big ${R[2]}">${R[0]} ${R[1]}</b><span class="ck-tag">all expiries · as of ${esc(asof)} ET${dayOld}</span></div>
@@ -3587,10 +3652,14 @@ function renderCockpit(){
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
   $("ckChSub").textContent = ckView && ckView._key === market ? `${market} futures · 1-minute candles, delayed · ${hmAsOf(ckView, "1m")}` : "";
-  if(ckView && ckView._key === market && window.LightweightCharts){
-    if(!ckView.candles.length && !ckView.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
-    $("ckMsg").hidden = true; hmPrep(ckView); CKC.draw(); CKC.update();
-    const se = CKC.series; ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
+  if(ckHm && ckHm._key === market && window.LightweightCharts){
+    if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
+    // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
+    // dragging the ribbon redraws nothing heavy (owner, 11 Dec 2026: the chart lagged and jumped while dragging)
+    if(!ckDrag){ $("ckMsg").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update(); }
+    const se = CKC.series;
+    ckCurtainAt(ckReplay);
+    se.applyOptions({priceLineVisible: ckReplay == null, lastValueVisible: ckReplay == null});   // the live price is not shown on a past time ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
     if(k.price != null && k.sigma) for(const q of [-2, -1, 1, 2]) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},.10)`, lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: ""}));
     for(const r of rows) if(r.sig == null || Math.abs(r.sig) <= 3) ckLines.push(se.createPriceLine({price: r.p, color: lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg"), lineWidth: r.state === "near" ? 2 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: true, title: r.names[0]}));
     ckBandStripe(bands, rows);
