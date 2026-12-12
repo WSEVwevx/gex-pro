@@ -222,6 +222,7 @@ class TestSchedule(unittest.TestCase):
             row = c.sources()[0]
             self.assertEqual(row["detail"], "nothing to grade since 2026-10-22: 1 session(s) after it have no plan (2026-10-23 to 2026-10-23)")
             self.assertIsNone(row["error"])
+            self.assertEqual(row["note"], row["detail"])                 # amber on Data health, never green
 
     def test_open_paste_saved_once(self):
         inp = {"market": "NQ", "underlying": "NDX", "ref": 100.0, "em": 10.0, "paste": "GEX1;mkt=NQ;bt=20261022;END"}

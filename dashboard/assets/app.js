@@ -384,7 +384,7 @@ function renderBriefings(){
     <div class="blv">${(m.levels || []).map(l => `<div><span>${esc(l.name)}</span><b>${num(l.price)} <span class="c-ink3 fw-500">${signed(l.price - m.price, 1)}</span></b></div>`).join("")}</div>
     ${m.range ? `<div class="bsec"><div class="eyebrow">Expected range</div><p>${esc(m.range.text)}</p></div>` : ""}
     ${m.odte ? `<div class="bsec"><div class="eyebrow">0DTE levels</div><p>${esc(m.odte)}</p></div>` : ""}
-    ${m.bias ? `<div class="bsec"><div class="eyebrow">Bias</div><p>${esc(m.bias)}</p></div>` : ""}
+    ${m.bias ? `<div class="bsec"><div class="eyebrow">Bias</div><p>${esc(m.bias)}</p>${(r => r ? `<p class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</p>` : "")(biasRecord())}</div>` : ""}
     <div class="bsec"><div class="eyebrow">Game plan</div><p>${esc(m.plan)}</p></div>
     ${(m.changes || []).length ? `<div class="bsec"><div class="eyebrow">What changed</div>${m.changes.map(c => `<p>${esc(c)}</p>`).join("")}</div>` : ""}
     ${m.data ? `<div class="expl">${esc(m.data)}</div>` : ""}</section>`).join("");
@@ -636,7 +636,11 @@ function render(){
   const built = STATIC ? (Date.now() - Date.parse(data.now)) / 60000 : 0;
   const open = sessionLabel(new Date())[0] !== "Futures closed";          // builds every 3-6 min while open, hourly otherwise
   const lag = STATIC && built > (open ? 20 : 90);
-  const svc = h.status === "ok" && !lag ? "ok" : h.status === "starting" ? "" : "warn";
+  // this PC, in the cash session: levels refresh every minute or two, so ones much older than that are behind and say
+  // so (project review, 12 Dec 2026: the service called itself stale only after 45 minutes)
+  const ageS = s ? (Date.now() - Date.parse(s.asof)) / 1000 : 0;
+  const slow = !STATIC && !!s && sessionPhase(new Date(), data && data.calendar).phase === "cash session" && ageS > (s.chain === "tradier" ? 180 : 360);
+  const svc = h.status === "ok" && !lag && !slow ? "ok" : h.status === "starting" ? "" : "warn";
   const prov = (s && s.provider) || w.provider, used = !STATIC && prov === "OCCLSE" ? "OCC + LSE" : provName(prov), rt = s && s.ref_quality === "RT", bk = s && s.backup;
   const opts = s ? esc(s.options_source || w.source) + (s.etf ? "+" + esc(s.etf) : "") : esc(w.source);
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
@@ -649,11 +653,12 @@ function render(){
     : s && s.backup ? ""          // the estimate is named by the Data chip and the price's "Estimate ·" tag (owner, 3 Dec 2026: no banner)
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
     : h.last_error && !h.holds_latest ? `<div class="banner" title="${esc(h.last_error)}">The options data source failed on its last try. Showing the last good numbers; retrying by itself. Details are on the Data health page.</div>`
+    : slow ? `<div class="banner">These levels are from ${esc(tmET(Date.parse(s.asof)))} ET (${ago(s.asof)}): the refresh is behind during the session. Data health says why.</div>`
     : lag ? `<div class="banner">The hosted data was built ${ago(data.now)}. GitHub runs the refresh on a schedule that sometimes runs late; this page picks up the next build by itself.</div>` : "";
   // old data says so on each market card, not only in the banner
-  document.body.classList.toggle("stale-data", !!lag);
+  document.body.classList.toggle("stale-data", !!lag || slow);
   document.body.classList.remove("backup-data");
-  document.body.style.setProperty("--stale-text", lag ? `"data from ${lastGood()} ET"` : '""');
+  document.body.style.setProperty("--stale-text", lag ? `"data from ${lastGood()} ET"` : slow ? `"data from ${tmET(Date.parse(s.asof))} ET"` : '""');
   if(!w.result) return;
   const L = w.result.mapped || s, X = L.extras || {};
   const ref = L.futures_equiv_of_ref ?? s.ref_price;
@@ -932,6 +937,14 @@ function renderCot(){
 }
 // no cash session today (weekend, holiday): the card shows the latest bias and says so
 const biasDay = () => ({"no cash session today": "Latest bias, no session today", "after the close": "Latest bias, after the close"})[sessionPhase(new Date(), data && data.calendar).phase] || "Today's bias";
+// the bias's own graded record beside every call (project review, 12 Dec 2026: it was right 26% of 19 calls against a
+// 68% always-the-common-direction baseline, yet shown as plain guidance)
+function biasRecord(){
+  const S = trk && trk.stats && (trk.stats[market] || trk.stats.ALL), bi = S && S.bias;
+  if(!bi || !bi.n || bi.rate == null) return null;
+  const below = bi.baseline != null && bi.rate <= bi.baseline;
+  return {below, text: `${below ? "No edge so far: " : "Track record: "}right ${pct(bi.rate)} (${bi.k} of ${bi.n} calls) · always picking the more common direction: ${pct(bi.baseline)}`};
+}
 function renderBias(w){
   loadCot(); renderCot();
   const b = w.result.bias, old = oldDay(w.result.summary.asof), dayLab = old ? `Bias from ${old}, an earlier session` : biasDay();
@@ -946,6 +959,7 @@ function renderBias(w){
   $("biasCard").innerHTML = `<div class="eyebrow">${dayLab} (positioning model)${esc(refAt(w.result.summary.asof))}</div>
     <div class="bv-top">
       <div class="bv-call"><div class="regime"><span class="tag" style="border-color:${col}">${b.bias === "Bullish" ? "▲" : b.bias === "Bearish" ? "▼" : "◆"}</span><span style="color:${col}">${b.bias}</span><span class="chip">${b.confidence} confidence</span></div>
+        ${(r => r ? `<div class="bv-rec${r.below ? " c-warn" : ""}">${esc(r.text)}</div>` : "")(biasRecord())}
         <div class="bv-day"><span>Day type</span><b>${esc(b.day_type)}</b></div></div>
       <div class="bv-gauge" role="img" aria-label="Score ${sg(b.score)}. Bearish at ${sg(-BIAS_FLIP)} or less, bullish at ${sg(BIAS_FLIP)} or more.">
         <div class="bv-ends"><span>Bearish</span><b>Score <em style="color:${col}">${sg(b.score)}</em></b><span>Bullish</span></div>
@@ -2977,7 +2991,7 @@ let lhAt = 0;
 function loadLevelHistory(){
   if(trk && trk.sessions && Date.now() - lhAt < 10 * 60e3) return renderLevelHistory();
   lhAt = Date.now();
-  fetchFresh(API.track).then(r => r.json()).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); })
+  fetchFresh(API.track).then(r => r.json()).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias" || page === "briefings") render(); })
     .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; });
 }
 function renderLevelHistory(){

@@ -286,7 +286,10 @@ def index_record(days: dict[str, dict], now: datetime, error: Optional[str] = No
                         for m, v in depth.items()}}
 
 
-def health_row(idx: Optional[dict]) -> dict:
+LOST_AFTER_DAYS = 3                                    # a day still missing this many days later can't be rebuilt: lost
+
+
+def health_row(idx: Optional[dict], today: Optional[date] = None) -> dict:
     row = {"name": "History archive", "provider": "this site's own build (archive branch)", "pages": ["Backtesting"],
            "last_ok": None, "error": None, "note": None, "fresh_h": 2}
     if not idx:
@@ -297,10 +300,16 @@ def health_row(idx: Optional[dict]) -> dict:
     # snapshot: ... the OCC estimate is kept" while the day waited for its midday snapshots)
     first = lambda gaps: next((g for g in gaps if KEPT not in g), gaps[0])
     why = lambda d: f" ({first(pend[d])})" if pend.get(d) else ""
+    # a day missing for LOST_AFTER_DAYS can no longer be rebuilt: it is named as lost (amber) so that red keeps
+    # meaning a new failure (project review, 12 Dec 2026: the 10 Dec gap kept the sidebar red for good)
+    today = today or datetime.now(marketcal.NY).date()
+    miss = idx.get("missing") or []
+    new = [d for d in miss if (today - date.fromisoformat(d)).days < LOST_AFTER_DAYS]
+    old = [d for d in miss if d not in new]
     errs = ([idx["error"]] if idx.get("error") else []) + \
-           ([f"{len(idx['missing'])} trading day(s) missing after 6:00 PM ET: {', '.join(d + why(d) for d in idx['missing'][-3:])}"]
-            if idx.get("missing") else [])
+           ([f"{len(new)} trading day(s) missing after 6:00 PM ET: {', '.join(d + why(d) for d in new[-3:])}"] if new else [])
     row["error"] = "; ".join(errs) or None
+    lost = f"{len(old)} day(s) lost, can't be rebuilt: {', '.join(old[-3:])}" if old else None
     if pend and not row["error"]:
         d = sorted(pend)[-1]
         row["note"] = f"{d} waits for missing parts: {first(pend[d])}"
@@ -308,6 +317,8 @@ def health_row(idx: Optional[dict]) -> dict:
         last = sorted(idx["gaps"])[-1]                # past days the PC slept through: history, shown in the detail
         gap = f"{len(idx['gaps'])} past day(s) saved with gaps, newest {last}: {idx['gaps'][last][0]}"
         row["detail"] = "; ".join(x for x in (row.get("detail"), gap) if x)
+    if lost and not row["error"]:
+        row["note"] = "; ".join(x for x in (row["note"], lost) if x)
     return row
 
 
