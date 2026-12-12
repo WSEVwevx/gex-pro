@@ -1,0 +1,36 @@
+{
+  "name": "quant",
+  "version": 2,
+  "written": "2026-12-12",
+  "changes": "v2 adds Level odds (odds); v1 (vol, dist) unchanged",
+  "what": "The Quant tab's definitions (prompt notes/prompts/quant.md v6). A changed formula is a new version; this file's SHA-256 is shown on the tab.",
+  "vol": {
+    "implied": "a frozen pre-open plan's em (index points, the record's own method, e.g. one session at VIX1D), from the smile record (OCC open interest + LSE vols), else the OCC record",
+    "realized": "plan ref * sqrt(sum of squared 5-minute futures log returns) whose closes lie in [plan as-of, the session's close]; consecutive closes at most 600 s apart",
+    "parkinson": "plan ref * sqrt(sum (ln H/L)^2 / (4 ln 2)) over the same bars",
+    "min_cover": 0.8,
+    "gamma_pnl": "50 * net * ((realized/ref)^2 - (em/ref)^2), dollars, dealers as a group, a model",
+    "garch": {"model": "GARCH(1,1), Student-t, mean fixed at the sample mean, h0 = sample variance, omega estimated", "returns": "daily close-to-close log returns of the index", "sessions": 1000, "min_n": 500, "optimizer": "Nelder-Mead with restarts, gradient < 1e-3", "annualize": "252 sessions"},
+    "vrp": {"implied": "VIX close", "realized": "100 * sqrt(252 * mean r^2) of the S&P 500's next 21 daily log returns", "window": "the last 504 completed windows", "note": "overlapping windows: about n/21 independent"}
+  },
+  "dist": {
+    "returns": "5-minute futures log returns over the bars held (consecutive closes exactly 300 s apart: a return over a missing bar is left out)",
+    "standardize": "by the sample mean and population standard deviation",
+    "histogram": "15 bins on [-4.5, 4.5] sigma; the end bins hold the tails; normal expected counts the same way",
+    "coverage": "share with |z| <= 1, 2, 3; Wilson 95% intervals; normal 2*Phi(k) - 1",
+    "kurtosis": "excess: m4 / m2^2 - 3",
+    "move": "(graded close, or the index price now) - plan ref, over plan em"
+  },
+  "odds": {
+    "levels": "the frozen plan's ZG (zg), CW (cw), PW (pw), Ab1 (ag), index points",
+    "model": "first passage of a martingale price (ln S drift -s^2/2) over the plan's window, s = em / ref: above Phi((m-b)/s) + (S/H) Phi((-b-m)/s), below Phi((b-m)/s) + (S/H) Phi((b+m)/s), b = ln(H/S), m = -s^2/2",
+    "live": "in cash hours: S = the index now (at most 15 minutes old), s = (em/ref) * sqrt(share of the cash session left); else the plan's price and whole move",
+    "first_hit": "the nearest levels not yet reached above (U) and below (L): P(U first) = (S - L)/(U - L)",
+    "touched": "the level lies in [min(ref, low), max(ref, high)]: the cash session's high and low (graded), or the index sampled once a minute so far (live)",
+    "held": "touched and the close stayed strictly on the plan's side of the level (a close on the level is not held)",
+    "counted": "a level counts when it exists and differs from the plan's price; levels at the same price keep the order ZG, CW, PW, Ab1 (nearest and first-hit ties); the pooled row counts each price once per session",
+    "record": "per level type over graded sessions dated before the shown plan: touch rate and P(hold | touched) with Wilson 95% intervals, the model's mean chance at the plan and its Brier score; roll-week sessions counted",
+    "shift": "none: the range is the continuous cash high and low, so the Broadie-Glasserman discrete-monitoring shift does not apply"
+  },
+  "sources": {"history": "Tradier /markets/history, daily, NDX SPX VIX, from 2019-01-02, this PC only", "bars": "the Heatmap's 5-minute futures candles (Yahoo), about 5 sessions"}
+}
