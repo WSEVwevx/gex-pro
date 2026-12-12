@@ -10,6 +10,7 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   odds     the newest plan's touch chances (first passage) and the graded record's touch and hold counts
   edge     the bias row's graded calls and its Wilson interval
   risk     the 99% normal and historical VaR and the normal VaR's backtest breaches
+  regime   the filtered chance of stormy at the last bar, given the fitted parameters
 Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
 SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
 """
@@ -212,6 +213,32 @@ def main() -> int:
                     ss = math.sqrt(sum((x - mm) ** 2 for x in ww) / 251)
                     x_ += -rr_[tt] > z * ss - mm
                 check(f"{m} normal VaR {lv} breaches", x_, got["backtest"]["levels"][str(lv)]["normal"]["x"])
+        # regime: given the fitted parameters, the filtered chance of stormy at the last bar, by this file's own loop
+        if bars:
+            from gexsys.quant import regime as reg_mod
+            got = reg_mod.regime(bars)
+            if got.get("status") == "ok":
+                P_ = got["params"]
+                cl_ = sorted((b_[0] + 300, float(b_[4])) for b_ in bars)
+                begin = reg_mod.marketcal.globex_day(__import__("datetime").date.fromisoformat(got["train"]["first"]))[0].timestamp()
+                f_, first_ = None, True
+                for (t0, c0), (t1, c1) in zip(cl_, cl_[1:]):
+                    if t1 <= begin or reg_mod.session_of(t1) is None or c0 <= 0 or c1 <= 0:
+                        continue
+                    r_ = math.log(c1 / c0)
+                    k_ = max(1, round((t1 - t0) / 300))
+                    if first_:
+                        pr = list(P_["pi0"])
+                        first_ = False
+                    else:
+                        M_ = P_["A"]
+                        for _ in range(min(k_, 288) - 1):
+                            M_ = [[sum(M_[i][q] * P_["A"][q][j] for q in range(2)) for j in range(2)] for i in range(2)]
+                        pr = [f_[0] * M_[0][0] + f_[1] * M_[1][0], f_[0] * M_[0][1] + f_[1] * M_[1][1]]
+                    dens = [math.exp(-0.5 * ((r_ - P_["mu"][j]) / P_["sd"][j]) ** 2) / P_["sd"][j] for j in range(2)]
+                    j_ = [pr[0] * dens[0], pr[1] * dens[1]]
+                    f_ = [j_[0] / sum(j_), j_[1] / sum(j_)]
+                check(f"{m} regime P(stormy) now", f_[1], got["now"]["p_stormy"])
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))
