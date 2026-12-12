@@ -218,15 +218,17 @@ class QuantComponent:
             if not c:
                 res = {"status": "unavailable", "why": f"no saved Tradier {u} option chain on this PC yet"}
             else:
-                res = options.panel(c["chains"], c["expiration"], c["spot"], c["spot_at"], u, risk_free_rate())
+                res = options.panel(c["chains"], c["expiration"], c["spot"], c["spot_at"], u, risk_free_rate(),
+                                    fetched_at=datetime.fromisoformat(c["fetched_at"]))
                 if res["status"] == "ok":
                     t0 = datetime.fromisoformat(res["quotes_at"])
                     day = t0.astimezone(marketcal.NY).date().isoformat()
                     ticks = lse_stream.replay(self.lse_dir or lse.default_cache_dir(), day, until=t0)
-                    res = options.panel(c["chains"], c["expiration"], c["spot"], c["spot_at"], u, risk_free_rate(), ticks)
+                    res = options.panel(c["chains"], c["expiration"], c["spot"], c["spot_at"], u, risk_free_rate(), ticks,
+                                        fetched_at=datetime.fromisoformat(c["fetched_at"]))
                     res["lse"]["day"] = day
                     res["lse"]["contracts"] = len(ticks)
-                res["chain_saved_at"] = c["fetched_at"]
+                res["chain_saved_at"], res["spot_note"] = c["fetched_at"], c.get("spot_note")
             self.options_status.update(ok=datetime.now(timezone.utc).isoformat() if res["status"] == "ok" else self.options_status["ok"],
                                        error=None if res["status"] == "ok" else res.get("why"))
         except (OSError, ValueError, KeyError, ZeroDivisionError) as e:

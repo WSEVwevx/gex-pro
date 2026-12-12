@@ -86,9 +86,11 @@ def straddle(f: float, k: float, t: float, df: float, vol: float) -> float:
 
 
 def panel(chains: dict, expiry: str, spot: float, spot_at: Optional[str], underlying: str, rate: float,
-          lse: Optional[dict] = None) -> dict:
+          lse: Optional[dict] = None, fetched_at: Optional[datetime] = None) -> dict:
     """chains: {expiry date: Tradier rows (as Tradier sends them, greeks included)} of one pass; expiry: the one shown;
-    rate: the fallback rate of the parity fit (the app's, gexsys/providers/common.risk_free_rate); lse: {symbol: tick}."""
+    rate: the fallback rate of the parity fit (the app's, gexsys/providers/common.risk_free_rate); lse: {symbol: tick};
+    fetched_at: when the pass was saved (outside cash hours the quote time is capped as the levels cap it)."""
+    from gexsys.providers.tradier import quote_clock
     root = PM_ROOTS.get(underlying, underlying)
     if not spot:
         return {"status": "unavailable", "why": f"no {underlying} quote saved with the chain"}
@@ -113,6 +115,13 @@ def panel(chains: dict, expiry: str, spot: float, spot_at: Optional[str], underl
         day = max(bare).astimezone(marketcal.NY).date()
         cap = (marketcal.rth_close_dt(day) + timedelta(minutes=15)).astimezone(timezone.utc)
         t0, quote_kind = min(max(bare), cap), "end of day"
+    if fetched_at and marketcal.session_state(fetched_at) != "RTH":
+        # outside cash hours Tradier restamps the last session's quotes (Mon 7 Dec 2026: Friday's NDXP quotes stamped
+        # 3:00 am ET); a root that does not trade overnight is capped at its close + 15 minutes, as the levels do
+        capped = quote_clock(root, t0, marketcal.last_close(fetched_at), fetched_at).astimezone(timezone.utc)
+        if capped < t0:
+            quote_kind = "end of day"
+        t0 = capped
     exp = datetime.fromisoformat(expiry).date()
     E = marketcal.option_expiry_time(exp, root)
     T = (E - t0).total_seconds() / (365 * 86400)
@@ -208,7 +217,7 @@ def newest_chain(raw_root, underlying: str) -> Optional[dict]:
     2026). Reads only what the app already saved: no call."""
     import json
     from pathlib import Path
-    from gexsys.providers import tradier_raw
+    from gexsys.providers import tradier, tradier_raw
     root = PM_ROOTS.get(underlying, underlying)
     folders = sorted((p for p in (Path(raw_root) / underlying).glob("2*") if p.is_dir()), reverse=True)[:3]
 
@@ -216,15 +225,16 @@ def newest_chain(raw_root, underlying: str) -> Optional[dict]:
         exp = pick_expiry(list(chains), root, newest) if chains else None
         if not exp:
             return None
-        spot = spot_at = None
+        spot = spot_at = note = None
         near = [(abs((at - newest).total_seconds()), body) for at, body in quotes if abs(at - newest) <= PASS]
         if near:
             qs = (json.loads(min(near, key=lambda x: x[0])[1]).get("quotes") or {}).get("quote") or []
             for q in qs if isinstance(qs, list) else [qs]:
-                if q.get("symbol") == underlying and q.get("last"):
-                    spot, st = float(q["last"]), ms_time(q.get("trade_date"))
-                    spot_at = st.isoformat() if st else None             # no trade time: shown as unknown
-        return {"chains": {e: _rows(b) for e, b in chains.items()}, "spot": spot, "spot_at": spot_at,
+                if q.get("symbol") == underlying:
+                    # the levels' rule: outside cash hours a derived index (NDX, no trade time) is the last close
+                    spot, st, note = tradier.index_reference(underlying, tradier.quote_fields(q), newest)
+                    spot_at = st.astimezone(timezone.utc).isoformat() if st else None     # none: shown as unknown
+        return {"chains": {e: _rows(b) for e, b in chains.items()}, "spot": spot, "spot_at": spot_at, "spot_note": note,
                 "fetched_at": newest.isoformat(), "expiration": exp, "folder": newest.astimezone(marketcal.NY).strftime("%Y%m%d")}
 
     chains, quotes, newest = {}, [], None
