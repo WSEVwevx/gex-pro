@@ -202,45 +202,51 @@ def _rows(body: bytes) -> list:
 
 def newest_chain(raw_root, underlying: str) -> Optional[dict]:
     """The newest saved /markets/options/chains pass for `underlying` (every expiry saved within PASS of the newest
-    chain file, the newest file per expiry) and the /markets/quotes response saved in that pass, with the expiry
-    pick_expiry chooses. Reads only what the app already saved: no call."""
+    chain file, the newest file per expiry) and the /markets/quotes response saved nearest it within PASS, with the
+    expiry pick_expiry chooses; an older pass when the newest offers no expiry. The raw store files a response under
+    its ET day, so a pass that crosses midnight ET spans two folders: they are read as one sequence (verifier, 12 Dec
+    2026). Reads only what the app already saved: no call."""
     import json
     from pathlib import Path
     from gexsys.providers import tradier_raw
     root = PM_ROOTS.get(underlying, underlying)
-    folders = sorted((p for p in (Path(raw_root) / underlying).glob("2*") if p.is_dir()), reverse=True)
-    for d in folders[:3]:
-        chains, quote, newest = {}, None, None
-        for f in sorted(d.glob("*.gz"), reverse=True):
-            try:
-                h, body = tradier_raw.read(f)
-                if body is None and h.get("same_as"):
-                    body = tradier_raw.read(f.parent / h["same_as"])[1]
-                at = datetime.fromisoformat(h["fetched_at"])
-            except (OSError, ValueError, KeyError):
-                continue
-            if newest is not None and at < newest - PASS:
-                break
-            if body is None or h.get("status") != 200:
-                continue
-            prm = h.get("params") or {}
-            if h["path"] == "/markets/options/chains" and prm.get("symbol") == underlying:
-                newest = newest or at
-                chains.setdefault(prm.get("expiration"), body)
-            elif h["path"] == "/markets/quotes" and quote is None and underlying in str(prm.get("symbols", "")).split(","):
-                quote = body
-        if not chains:
-            continue
-        exp = pick_expiry(list(chains), root, newest)
+    folders = sorted((p for p in (Path(raw_root) / underlying).glob("2*") if p.is_dir()), reverse=True)[:3]
+
+    def finish(chains, quotes, newest):
+        exp = pick_expiry(list(chains), root, newest) if chains else None
         if not exp:
-            continue
+            return None
         spot = spot_at = None
-        if quote:
-            qs = (json.loads(quote).get("quotes") or {}).get("quote") or []
+        near = [(abs((at - newest).total_seconds()), body) for at, body in quotes if abs(at - newest) <= PASS]
+        if near:
+            qs = (json.loads(min(near, key=lambda x: x[0])[1]).get("quotes") or {}).get("quote") or []
             for q in qs if isinstance(qs, list) else [qs]:
                 if q.get("symbol") == underlying and q.get("last"):
                     spot, st = float(q["last"]), ms_time(q.get("trade_date"))
                     spot_at = st.isoformat() if st else None             # no trade time: shown as unknown
         return {"chains": {e: _rows(b) for e, b in chains.items()}, "spot": spot, "spot_at": spot_at,
-                "fetched_at": newest.isoformat(), "expiration": exp, "folder": d.name}
-    return None
+                "fetched_at": newest.isoformat(), "expiration": exp, "folder": newest.astimezone(marketcal.NY).strftime("%Y%m%d")}
+
+    chains, quotes, newest = {}, [], None
+    for f in (f for d in folders for f in sorted(d.glob("*.gz"), reverse=True)):      # newest first, across days
+        try:
+            h, body = tradier_raw.read(f)
+            if body is None and h.get("same_as"):
+                body = tradier_raw.read(f.parent / h["same_as"])[1]
+            at = datetime.fromisoformat(h["fetched_at"])
+        except (OSError, ValueError, KeyError):
+            continue
+        if newest is not None and at < newest - PASS:          # the pass is complete
+            got = finish(chains, quotes, newest)
+            if got:
+                return got
+            chains, newest = {}, None                          # quotes stay: finish() takes the nearest
+        if body is None or h.get("status") != 200:
+            continue
+        prm = h.get("params") or {}
+        if h["path"] == "/markets/options/chains" and prm.get("symbol") == underlying:
+            newest = newest or at
+            chains.setdefault(prm.get("expiration"), body)
+        elif h["path"] == "/markets/quotes" and underlying in str(prm.get("symbols", "")).split(","):
+            quotes.append((at, body))
+    return finish(chains, quotes, newest) if newest else None
