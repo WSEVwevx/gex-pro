@@ -30,8 +30,9 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
-| `gexsys/quant/desk.py` | Quant tab: the Vol desk and Distribution panels from plain inputs (`studies/quant/v3.json`) |
+| `gexsys/quant/desk.py` | Quant tab: the Vol desk and Distribution panels from plain inputs (`studies/quant/v4.json`) |
 | `gexsys/quant/edge.py` | Quant tab: the Edge lab's system-signal rows (bias, walls, band width, pin): verdicts at the Sidak level over every registered try; the band and pin session counters (also used by `tools/band_studies.py`) |
+| `gexsys/quant/risk.py` | Quant tab: Risk: one contract's 1-day VaR and ES (historical, normal, GARCH, Cornish-Fisher where valid) and the Kupiec backtest |
 | `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
 | `gexsys/bands.py` | level bands: each level's 80% range when open interest, IV and the ETF ratio move; the background runner (docs/METHODOLOGY.md 4f) |
 | `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; docs/METHODOLOGY.md 4e) |
