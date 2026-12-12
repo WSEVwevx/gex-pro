@@ -7,6 +7,7 @@
   smile      the smile path (occ+lse) re-derived with independent code: live OCC + Yahoo, LSE rows from a known smile
   audit      live data, levels and the TradingView paste end to end, NQ and ES
   track      every track-record plan and grade re-derived by hand; the backtest recounted from raw files
+  quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
   site       the hosted website's data files: present, filled in, and recent
 
 --quick skips the live checks (math, smile, audit, track, site). Exits 1 if anything failed.
@@ -136,6 +137,15 @@ def tradier():
     return ok, out
 
 
+def quant():
+    """The Quant tab re-derived from this PC's saved Quant files with independent code (tools/verify_quant.py). No
+    saved files (GitHub, a fresh install) is a SKIP, never a pass."""
+    ok, out = run(["tools/verify_quant.py"], "ALL MATCH")
+    if out.strip().splitlines()[-1:] and out.strip().splitlines()[-1].startswith("SKIP"):
+        return None, out.strip().splitlines()[-1]
+    return ok, out
+
+
 def main() -> int:
     sys.stdout.reconfigure(errors="replace")          # a failure message with an unusual character must still print
     quick = "--quick" in sys.argv
@@ -152,6 +162,7 @@ def main() -> int:
                   ("track", lambda: run(["tools/verify_track.py"], "ALL MATCH")),
                   ("livevol", livevol),
                   ("tradier", tradier),
+                  ("quant", quant),
                   ("site", site)]
     failed, skipped = [], []
     for name, fn in steps:

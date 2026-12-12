@@ -1,0 +1,150 @@
+"""The Quant tab re-derived with independent code from the files saved on this PC: python tools/verify_quant.py [quant folder]
+
+Shares only the raw inputs with gexsys/quant/: the 5-minute bars (<root>/quant/bars-<M>.json), the Tradier daily
+history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. Recomputes, with its own code:
+  golden   the formula sheet's worked numbers the tab uses (5.1, the normal coverage constants)
+  windows  every complete Vol desk window: realized, Parkinson, implied - realized, the gamma P&L model
+  garch    the log-likelihood at the fitted parameters, and that no nearby point beats it
+  vrp      the VIX premium over the last 504 complete 21-session windows
+  dist     the 5-minute returns' excess kurtosis, skew and 1/2/3 sigma coverage
+Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
+SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+NY = ZoneInfo("America/New_York")
+TOL, TOL_LL = 1e-9, 1e-6
+
+
+def base() -> Path:
+    unc = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")      # the app's real folder (the Claude app's is redirected)
+    return unc if unc.is_dir() else Path(os.environ.get("LOCALAPPDATA", "")) / "gexsys"
+
+
+def close_of(session: str) -> float:
+    from gexsys import marketcal                                     # the calendar only: early closes
+    return marketcal.rth_close_dt(date.fromisoformat(session)).timestamp()
+
+
+def my_returns(bars, start=-math.inf, end=math.inf, gap=600):
+    cl = [(b[0] + 300, b[4], b[2], b[3]) for b in bars if start <= b[0] + 300 <= end]
+    r = [math.log(b[1] / a[1]) for a, b in zip(cl, cl[1:]) if 0 < b[0] - a[0] <= gap]
+    return cl, r
+
+
+def same(a, b, tol=TOL) -> bool:
+    if a is None or b is None:
+        return a is b
+    return abs(a - b) <= tol * max(1.0, abs(a), abs(b))
+
+
+def main() -> int:
+    from gexsys.quant import desk, garch
+    from gexpro.quant import read_sessions
+    b = base()
+    q = Path(sys.argv[1]) if len(sys.argv) > 1 else b / "quant"          # optional: another Quant folder (records stay the app's)
+    if not (q / "bars-NQ.json").exists():
+        print("SKIP no saved Quant files on this PC yet")
+        return 0
+    bad, n = [], 0
+
+    def check(name, mine, claim, tol=TOL):
+        nonlocal n
+        n += 1
+        if not same(mine, claim, tol):
+            bad.append(f"{name}: independent {mine} vs tab {claim}")
+
+    # golden
+    check("5.1 1% daily = 15.87% a year", round(0.01 * math.sqrt(252) * 100, 2), 15.87)
+    for k, v in ((1, 0.6826894921370859), (2, 0.9544997361036416), (3, 0.9973002039367398)):
+        check(f"normal within {k} sigma", math.erf(k / math.sqrt(2)), v)
+    hist = {s: [(d[0], d[4]) for d in json.loads((q / f"history-{s}.json").read_text())["days"]]
+            for s in ("NDX", "SPX", "VIX") if (q / f"history-{s}.json").exists()}
+    now = datetime.now(NY)
+    for m, sym in (("NQ", "NDX"), ("ES", "SPX")):
+        bars = json.loads((q / f"bars-{m}.json").read_text())
+        sessions, _ = read_sessions([b / "trackrecord-smile", b / "trackrecord-occ"], m)
+        fit = None
+        if sym in hist and len(hist[sym]) > 501:
+            use = hist[sym][-(desk.GARCH_N + 1):]
+            rr = [math.log(y[1] / x[1]) for x, y in zip(use, use[1:])]
+            fit = garch.fit(rr)
+            fit.update(symbol=sym, asof=use[-1][0], close=use[-1][1])
+        v = desk.vol_desk(sessions, bars, now, None, fit, fit.get("close") if fit else None,
+                          hist.get("VIX", []), hist.get("SPX", []))
+        # windows
+        for w in v["windows"]:
+            p = next(s["plan"] for s in sessions if s["plan"]["session"] == w["session"])
+            start, end = datetime.fromisoformat(p["asof"]).timestamp(), close_of(p["session"])
+            cl, r = my_returns(bars, start, end)
+            rv = p["ref"] * math.sqrt(sum(x * x for x in r))
+            pk = p["ref"] * math.sqrt(sum(math.log(h / l) ** 2 for _, _, h, l in cl[1:]) / (4 * math.log(2)))
+            check(f"{m} {w['session']} realized", rv, w["realized"])
+            check(f"{m} {w['session']} parkinson", pk, w["parkinson"])
+            check(f"{m} {w['session']} implied - realized", p["em"] - rv, w["diff"])
+            if p.get("net") is not None:
+                check(f"{m} {w['session']} gamma P&L", 50 * p["net"] * ((rv / p["ref"]) ** 2 - (p["em"] / p["ref"]) ** 2), w["gamma_pnl"], 1e-9)
+        # garch: the likelihood at the fitted point, by this file's own formula, and no better neighbour
+        if fit and fit.get("status") == "ok":
+            mu = sum(rr) / len(rr)
+            eps = [x - mu for x in rr]
+
+            def ll(w, a, be, nu):
+                h, tot, prev = sum(e * e for e in eps) / len(eps), 0.0, None
+                c = math.lgamma((nu + 1) / 2) - math.lgamma(nu / 2) - 0.5 * math.log(math.pi * (nu - 2))
+                for e in eps:
+                    if prev is not None:
+                        h = w + a * prev * prev + be * h
+                    tot += c - 0.5 * math.log(h) - (nu + 1) / 2 * math.log(1 + e * e / (h * (nu - 2)))
+                    prev = e
+                return tot
+            at = ll(fit["omega"], fit["alpha"], fit["beta"], fit["nu"])
+            check(f"{m} garch log-likelihood", at, fit["ll"], TOL_LL)
+            for k, d in (("alpha", 0.005), ("beta", 0.005), ("nu", 0.25)):
+                for s in (-1, 1):
+                    pp = {x: fit[x] for x in ("omega", "alpha", "beta", "nu")}
+                    pp[k] += s * d
+                    if pp["alpha"] + pp["beta"] < 1 and pp["nu"] > 2:
+                        n += 1
+                        if ll(pp["omega"], pp["alpha"], pp["beta"], pp["nu"]) > at + 1e-9:
+                            bad.append(f"{m} garch: moving {k} by {s * d} raises the likelihood (not the maximum)")
+        # vrp
+        if v["vrp"].get("status") == "ok":
+            spx, vix = hist["SPX"], hist["VIX"]
+            pos = {d: i for i, (d, _) in enumerate(spx)}
+            rows = []
+            for d, x in vix:
+                i = pos.get(d)
+                if i is not None and i + 21 < len(spx):
+                    seg = [math.log(spx[j + 1][1] / spx[j][1]) for j in range(i, i + 21)]
+                    rows.append(x - 100 * math.sqrt(252 * sum(y * y for y in seg) / 21))
+            rows = rows[-504:]
+            check(f"{m} VIX premium mean", sum(rows) / len(rows), v["vrp"]["mean"])
+        # distribution
+        _, r = my_returns(bars, gap=300)                 # the Distribution: exactly one bar apart
+        mu = sum(r) / len(r)
+        m2 = sum((x - mu) ** 2 for x in r) / len(r)
+        d = desk.distribution(bars, sessions, now, None)
+        check(f"{m} excess kurtosis", sum((x - mu) ** 4 for x in r) / len(r) / m2 ** 2 - 3, d["kurt"])
+        check(f"{m} skew", sum((x - mu) ** 3 for x in r) / len(r) / m2 ** 1.5, d["skew"])
+        for c in d["coverage"]:
+            share = sum(1 for x in r if abs(x - mu) <= c["k"] * math.sqrt(m2)) / len(r)
+            check(f"{m} within {c['k']} sigma", share, c["share"])
+    for line in bad:
+        print("MISMATCH", line)
+    print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -33,6 +33,7 @@ from .catchup import CatchUpComponent
 from . import occ_seed
 from .context import estimates_only, pre_open, snapshot, week_data
 from .health import HealthComponent
+from .quant import QuantComponent
 from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture
@@ -83,8 +84,30 @@ def default_components(gex_configs) -> list:
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *vix, MathCheckComponent(), AboutComponent(),
-            HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *vix])]
+    quant = quant_component(gex)            # the Quant tab: local app only (it reads Tradier data, which stays here)
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *vix, quant, MathCheckComponent(),
+            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *vix, quant])]
+
+
+def quant_component(gex) -> QuantComponent:
+    """Plans from the smile record, else the OCC record; daily history through the Tradier client (its raw store keeps
+    every response, archived with the rest); quiet in the same hours as the other Tradier background work."""
+    from gexsys.providers import tradier, tradier_raw
+    from trackrecord.occ_series import _default_dir as occ_dir
+    from trackrecord.smile_series import _default_dir as smile_dir
+    from .tradier_archive import quiet_hours
+    base = tradier_root(gex.configs)
+    made: dict = {}
+
+    def provider():
+        why = tradier.why_not_here() or (None if tradier.enabled() else "Tradier is off (GEX_TRADIER=1 turns it on)")
+        if why:
+            raise RuntimeError(why)
+        if "p" not in made:
+            made["p"] = tradier.TradierProvider(raw=tradier_raw.RawStore(base / "tradier_raw"))
+        return made["p"]
+    return QuantComponent(workers=lambda: gex.workers, root=base, record_dirs=[smile_dir(), occ_dir()], tradier=provider,
+                          quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true")
 
 
 PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens

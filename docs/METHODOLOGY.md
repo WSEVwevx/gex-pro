@@ -489,3 +489,31 @@ on 99.54% of minutes (15,510 of 15,582), 98.46% in the worst session; the rest d
 revises some bars after the day). Opens were not captured on the day, so they cannot be checked this way.
 
 The system makes no predictive claim; a study that finds nothing says so.
+
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v1.json`)
+Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
+sample size and time; the definition file's SHA-256 is shown under the cards.
+
+* **Implied vs realized, one window.** Implied = a frozen pre-open plan's `em` (index points, the record's own
+  method, e.g. one session at VIX1D, `em_iv / sqrt(252)`). Realized = `ref * sqrt(sum r^2)` of 5-minute futures log
+  returns whose closes lie between the plan's as-of time and that session's close (consecutive closes at most 600 s
+  apart; at least 80% of the window's 5-minute steps). The engine's IVs are annualized on calendar time, so
+  annualized vols on a 252-session clock would differ by up to sqrt(8760 / 5796) = 1.23x: only the identical window
+  is compared. Parkinson on the same bars: `sum (ln H/L)^2 / (4 ln 2)`.
+* **Dealer gamma P&L (a model).** The engine's net exposure is `G = sum s * OI * M * Gamma * S^2 * 0.01`, so
+  `1/2 Gamma S^2 = 50 G` and the P&L over the window is `50 G ((realized/ref)^2 - (em/ref)^2)`. It assumes one vol for
+  every strike. Checked against a Black-76 repricing of a delta-hedged book, the up and down moves averaged
+  (`tests/test_quant.py`).
+* **GARCH(1,1), Student-t.** Daily index log returns (Tradier `/markets/history`, the last 1,000), mean fixed at the
+  sample mean, `h_0` = the sample variance, `omega` estimated (no variance targeting); maximum likelihood by
+  Nelder-Mead with restarts until the gradient is below 1e-3. Forecast `h_{T+1} = omega + alpha eps_T^2 + beta h_T`;
+  long-run `omega / (1 - alpha - beta)`, annualized over 252 sessions. NDX on 11 Dec 2026: alpha 0.088, beta 0.868,
+  nu 6.7, next session 1.95% (514 points).
+* **VIX premium.** VIX at a close against `100 sqrt(252 mean r^2)` of the S&P 500's next 21 daily log returns, the
+  last 504 completed windows (overlapping: about 24 independent). Tradier has no VXN, so NQ shows the S&P 500's.
+* **Distribution.** 5-minute futures log returns kept on this PC, standardized by their mean and population standard
+  deviation; coverage within 1/2/3 sigma with Wilson intervals; excess kurtosis `m4 / m2^2 - 3`.
+* **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
+  `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
+
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution.

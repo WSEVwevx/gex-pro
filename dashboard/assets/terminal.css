@@ -981,3 +981,32 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .ck-off{visibility:hidden}
 .chs{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}.chs-i{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);cursor:pointer}.chs-i input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--line2);border-radius:var(--r-1);background:none;cursor:pointer}.chs-i select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-1);padding:0 var(--sp-1)}
 .bv-rec{font-size:var(--fs-xs);color:var(--ink3);margin-top:var(--sp-1)}.bv-rec.c-warn{color:var(--warn)}
+/* Quant desk (notes/prompts/quant.md §8): key numbers first; glow and motion only in the Holo look, never while idle */
+.qt-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:var(--sp-3)}
+.qt-k{min-width:0;padding:var(--sp-2) 0}
+.qt-lab{font:600 var(--fs-xs) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
+.qt-big{font:600 var(--fs-x3) var(--mono);letter-spacing:-.01em;line-height:1.2;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qt-big.warn{color:var(--warn)}.qt-big.dim{color:var(--ink3)}
+:root[data-ui="holo"] .qt-big:not(.dim){color:color-mix(in oklch,var(--pos) 65%,var(--ink));text-shadow:0 0 14px color-mix(in srgb,var(--pos) 45%,transparent)}
+:root[data-ui="holo"] .qt-big.warn{color:var(--warn);text-shadow:0 0 14px color-mix(in srgb,var(--warn) 40%,transparent)}
+.qt-meta{font-size:var(--fs-xs);color:var(--ink3);margin-top:var(--sp-1)}
+.qt-dim{color:var(--ink3);font-weight:400}
+.qt-na{color:var(--ink3);padding:var(--sp-2) 0}
+:root[data-ui="holo"] .qt-new{animation:fade-in var(--t-slow) var(--ease-out)}      /* a changed number only; the tokens go to 0 with reduced motion */
+.qt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3);margin-top:var(--sp-3);align-items:start}
+@media(min-width:1300px){.qt-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+.qt-tbl{width:100%;border-collapse:collapse;font:var(--fs-sm) var(--mono);font-variant-numeric:tabular-nums}
+.qt-tbl th{font:600 var(--fs-xs) var(--mono);color:var(--ink3);text-align:right;padding:var(--sp-1);border-bottom:1px solid var(--line2);white-space:nowrap}
+.qt-tbl td{text-align:right;padding:var(--sp-1);border-bottom:1px solid var(--line);white-space:nowrap}
+.qt-tbl th:first-child,.qt-tbl td:first-child{text-align:left}
+.qt-tbl td.pos{color:color-mix(in oklch,var(--pos) 82%,var(--ink))}.qt-tbl td.neg{color:color-mix(in oklch,var(--neg) 82%,var(--ink))}
+.qt-tbl tr.qt-live td{color:var(--ink);font-weight:600}
+.qt-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);margin:var(--sp-3) 0 0;font-size:var(--fs-sm)}
+.qt-facts dt{color:var(--ink3)}.qt-facts dd{margin:0;color:var(--ink);font-family:var(--mono)}
+.qt-hist{width:100%;height:auto;display:block;margin-top:var(--sp-2)}
+.qt-bars rect{fill:color-mix(in srgb,var(--pos) 55%,transparent)}
+.qt-norm{fill:none;stroke:var(--warn);stroke-width:1.5;stroke-dasharray:4 3}
+.qt-ax text{fill:var(--ink3);font:var(--fs-xs) var(--mono);text-anchor:middle}
+.qt-covs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2);margin-top:var(--sp-3)}
+.qt-cov{border:1px solid var(--line2);border-radius:var(--r-1);padding:var(--sp-2)}
+.qt-mid{font:600 var(--fs-lg) var(--mono);color:var(--ink)}

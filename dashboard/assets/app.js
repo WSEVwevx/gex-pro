@@ -13,7 +13,7 @@ const store = { get(k, d){ try { return localStorage.getItem(k) ?? d; } catch(e)
 // instead of the local service's /api endpoints.
 const STATIC = !!window.GEX_STATIC;
 const API = STATIC ? {all: "data/all.json", news: "data/news.json", posts: "data/posts.json", indicator: "data/indicator.json", briefings: "data/briefings.json", track: "data/trackrecord.json", trackOcc: "data/trackrecord-occ.json", quotes: "data/quotes.json", positioning: "data/positioning.json", sources: "data/sources.json", pastes: "data/pastes.json", archive: "data/archive.json", studies: "data/studies.json", about: "data/about.json", vixspx: "data/vix-spx.json"}
-                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about"};
+                   : {all: "/api/all", news: "/api/news", posts: "/api/posts", indicator: "/api/indicator", briefings: "/api/briefings", track: "/api/trackrecord", trackOcc: "/api/trackrecord-occ", quotes: "/api/quotes", positioning: "/api/positioning", sources: "/api/sources", pastes: "/api/pastes", archive: "/api/archive", studies: "/api/studies", about: "/api/about", quant: "/api/quant"};
 const pineUrl = m => STATIC ? `data/pine-published${m ? "-" + m : ""}.txt`
                             : `/api/pine/all?which=published${m ? "&market=" + encodeURIComponent(m) : ""}`;
 // every data request skips the browser cache; on the hosted copy a unique query also skips GitHub's
@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,356,403]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[296,339,378]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -203,7 +203,7 @@ try { localStorage.removeItem("gex.page"); } catch(e) {}
 let impactF = store.get("gex.impact", "med");       // high | med | all
 let curF = store.get("gex.cur", "USD");             // USD | all
 let news = null;
-const VIEW_IDS = ["levels", "ladder", "heatmap", "cockpit", "screener", "bias", "track", "backtest", "briefings", "news", "indicator", "library", "glossary", "health", "settings"];
+const VIEW_IDS = ["levels", "ladder", "heatmap", "cockpit", "screener", "bias", "track", "backtest", "quant", "briefings", "news", "indicator", "library", "glossary", "health", "settings"];
 // the backup chain is OCC open interest only: no traded volume, so the volume figures say why they are missing
 const NO_VOLUME = "unavailable: OCC open interest has no volume";
 function setPage(p){
@@ -230,6 +230,7 @@ function setPage(p){
   if(p === "library") renderLibrary();
   if(p === "glossary") renderGlossary();
   if(p === "track") pageLoad(p, loadTrack());
+  if(p === "quant") pageLoad(p, loadQuant());
   if(p === "health"){ loadSources(); loadMathCheck(); loadAbout(); }
   if(p === "screener") loadScreener();
   if(p === "heatmap" && window.__hmOpen) window.__hmOpen();
@@ -1283,7 +1284,7 @@ const PAGES = [
   ["levels", "Levels", "LVL"], ["ladder", "Live table", "LIVE"], ["heatmap", "Heatmap", "HEAT"], ["screener", "Screener", "SCRN"],
   ["bias", "Bias", "BIAS"], ["track", "Track record", "TRK"], ["briefings", "Briefings", "BRF"], ["news", "News", "NEWS"], ["indicator", "Indicator", "IND"],
   ["library", "Library", "LIB"], ["glossary", "Glossary", "GLOS"], ["health", "Data health", "DATA"],
-  ["backtest", "Backtesting", "BT"], ["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"]];          // last, so number keys 1-9, 0 keep opening the same pages as before it existed
+  ["backtest", "Backtesting", "BT"], ["quant", "Quant", "QNT"], ["cockpit", "Cockpit", "CKPT"], ["settings", "Settings", "SET"]];          // last, so number keys 1-9, 0 keep opening the same pages as before it existed
 const NO_MARKET_PAGES = ["news", "indicator", "briefings", "library", "glossary", "track", "backtest", "health"];
 const pickP = v => v && typeof v === "object" ? v.price : v;
 const curW = () => data && (data.workers.find(x => x.market === market && x.result) || data.workers.find(x => x.market === market));
@@ -1367,6 +1368,7 @@ function setMarket(m){
   render();
   if(trk && page === "track") renderTrack();          // a closed page redraws when it is opened (setPage)
   if(studies && page === "backtest") renderStudies();
+  if(page === "quant") loadQuant();
 }
 
 // ---------- explain drawer: plain-English help for every module
@@ -1412,6 +1414,15 @@ const HELP = {
   pastes: {title: "9:30 AM pastes for backtesting", tldr: "The exact levels from each past session's open, ready to paste into the indicator.",
     body: `<p>Every session, the paste from the last calculation before 9:30 AM ET is saved, the same one the Track record grades. Copy a day, paste it into the indicator's <b>Levels payload</b>, then scroll your chart back to that day: every level, tag, zone and IV band is drawn as it was at that open, plus the closing levels of the sessions before it.</p><p>The indicator marks it "Backtest" with the date instead of "stale", and its alerts stay off. Click <b>Copy for TradingView</b> at the top of any page and paste that to go back to live levels.</p><p>The website keeps these permanently from now on; days before this feature go back as far as the saved snapshots did (about a week).</p>`,
     watch: ["Compare where price reacted with the C / P tags and the walls that day", "Use Copy both on a layout with NQ and ES charts"]},
+  quant: {title: "Quant desk", tldr: "The few numbers a quant desk checks first, from your own data: how wide the market priced the move against how far it really went, tomorrow's vol forecast, and how fat the tails are.",
+    body: `<p>Every number names its window, its unit, its sample size and when it was computed. Definitions are fixed in <b>studies/quant/v1.json</b>; its hash is under the cards, so any number can be rerun exactly.</p><p>This page is computed on this PC only: it reads Tradier data, which never leaves it.</p><p>Nothing here is advice. Model numbers are labelled as models.</p>`,
+    watch: ["Implied − realized above zero: the market priced a wider move than it delivered", "A session move beyond ±1σ: a day the plan's expected move did not cover"]},
+  quant_vol: {title: "Vol desk", tldr: "The move the pre-open plan priced, against the move that happened over the same window.",
+    body: `<p><b>Implied</b>: the frozen pre-open plan's expected move (index points; its method, e.g. one session at VIX1D). <b>Realized</b>: reference price × √Σr² of 5-minute futures log returns from the plan's time to the close. Comparing over the identical window matters: the engine's vols are on calendar time, so annualized numbers on another clock would be off by up to 23%.</p><p><b>Parkinson</b>: the same window from each bar's high and low, √(Σ(ln H/L)² / 4 ln 2).</p><p><b>Dealer γ P&amp;L (model)</b>: ½ΓS²(σ²<sub>real</sub> − σ²<sub>impl</sub>) = 50 × net gamma exposure × ((realized/ref)² − (implied/ref)²), dealers as a group. It assumes one vol for every strike.</p><p><b>GARCH(1,1)</b>: h<sub>t</sub> = ω + αε²<sub>t−1</sub> + βh<sub>t−1</sub> with Student-t errors, fitted by maximum likelihood on the last 1,000 daily index returns (Tradier). Long-run variance ω/(1−α−β), annualized over 252 sessions.</p><p><b>VIX premium</b>: VIX at a close against the S&amp;P 500's realized vol over the next 21 sessions; overlapping windows, so about n/21 are independent.</p>`,
+    watch: ["A run of windows where realized beats implied: the market is under-pricing movement", "Persistence near 1: a vol shock fades slowly"]},
+  quant_dist: {title: "Distribution", tldr: "How 5-minute returns are really shaped, against the normal curve the models assume.",
+    body: `<p>5-minute futures log returns over the bars kept on this PC, standardized by their own mean and standard deviation. <b>Coverage</b>: the share within 1, 2 and 3σ, with 95% Wilson intervals, against the normal 68.3 / 95.4 / 99.7%. <b>Excess kurtosis</b> m₄/m₂² − 3: 0 for a normal; above 0, more quiet bars and more big ones.</p><p><b>Session move</b>: (close, or the index now) minus the plan's reference price, over the plan's expected move.</p>`,
+    watch: ["Coverage above 68% at 1σ with kurtosis above 0: a peaked centre and fat tails", "Big tails mean normal-based risk numbers understate the bad days"]},
   studies: {title: "Backtesting studies", tldr: "Do the 9:30 AM levels give an edge? Tested against random levels, split by conditions, and as a rule, with the sample each still needs.",
     body: `<p>Four studies, each fixed in a written definition file before any result (its hash is on each card, so any result can be rerun exactly). They use only what was known before each session's 9:30 open, checked by a look-ahead audit on every build.</p><p><b>No proven edge yet</b> means no study has an interval that excludes zero, or a split or rule that survives its correction for the number of tests. That is a valid result: with few sessions, real edges and noise look alike.</p><p>Every trade on this page is hypothetical. Nothing here is advice.</p>`,
     watch: ["The verdict stays \"no proven edge yet\" until a study has enough sessions", "A study with too few sessions shows its count only, never a rate"]},
@@ -1511,7 +1522,7 @@ const HELP = {
   paste: {title: "The scheduled paste", tldr: "One text block that carries all levels to TradingView.",
     body: `<p>Published every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, from the same calculation as the Levels page (the paste names its chain, Tradier on this PC or the OCC estimate, and the indicator shows it). One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
 };
-const PAGE_HELP = {cockpit: "cockpit", levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", health: "health", settings: "settings"};
+const PAGE_HELP = {cockpit: "cockpit", levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", quant: "quant", health: "health", settings: "settings"};
 let exKey = null;
 function openExplain(key){
   const h = HELP[key]; if(!h) return;
@@ -1628,6 +1639,7 @@ const COMMANDS = [
   {code: "PASTES", desc: "Past days' 9:30 level pastes, for backtesting", run: showPastes},
   {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space) and the theme", run: () => setPage("settings")},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
+  {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
   {code: "FOCUS", desc: "Cockpit focus: the chart, the three nearest levels, the regime and the price (F)", run: () => ckSetMode("focus")},
   {code: "MC", desc: "Cockpit mission control: NQ and ES side by side (M)", run: () => ckSetMode("mc")},
   {code: "GLANCE", desc: "Levels at a glance: price, key levels, plan, map", run: () => { setDensity("glance"); setPage("levels"); }},
@@ -1930,6 +1942,76 @@ function drawVix(){
 addEventListener("resize", () => { if(vix && !vix.unavailable && page === "backtest") drawVix(); });
 // ---------- Backtesting studies (phases 3-6): data/studies.json, recomputed only when their inputs change
 let studies = null, stM = store.get("gex.stm") || "NQ";
+// ---------- Quant desk (local app only; gexpro/quant.py)
+let quant = null, quantPrev = {};
+async function loadQuant(){
+  if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}; return renderQuant(); }
+  try { quant = await (await fetchFresh(`${API.quant}?market=${encodeURIComponent(market)}`)).json(); }
+  catch(e){ quant = {status: "unavailable", why: offline()}; }
+  renderQuant();
+}
+setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 60000);
+const qtWhen = iso => iso ? `${sday(new Date(iso).toLocaleDateString("en-CA", ET))} ${etTime(iso)} ET` : "-";
+function qtK(key, label, val, meta, tone){
+  key = market + ":" + key;                          // a market switch is not a change
+  const fresh = quantPrev[key] !== undefined && quantPrev[key] !== val;
+  quantPrev[key] = val;
+  return `<div class="qt-k"><div class="qt-lab">${esc(label)}</div><div class="qt-big${tone ? " " + tone : ""}${fresh ? " qt-new" : ""}">${val}</div><div class="qt-meta">${meta}</div></div>`;
+}
+function qtHist(h){
+  const W = 480, H = 140, b = 6, n = h.counts.length, bw = (W - 2 * b) / n, mx = Math.max(...h.counts, ...h.normal) || 1;
+  const y = v => (H - 18) - v / mx * (H - 30);
+  const bars = h.counts.map((c, i) => `<rect x="${(b + i * bw + 1).toFixed(1)}" y="${y(c).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${((H - 18) - y(c)).toFixed(1)}"/>`).join("");
+  const line = h.normal.map((c, i) => `${(b + (i + .5) * bw).toFixed(1)},${y(c).toFixed(1)}`).join(" ");
+  const ticks = [-4, -2, 0, 2, 4].map(z => `<text x="${(b + (z - h.edges[0]) / (h.edges[n] - h.edges[0]) * (W - 2 * b)).toFixed(1)}" y="${H - 4}">${z}σ</text>`).join("");
+  return `<svg class="qt-hist" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram of standardized 5-minute returns with the normal curve"><g class="qt-bars">${bars}</g><polyline class="qt-norm" points="${line}"/><g class="qt-ax">${ticks}</g></svg>`;
+}
+function renderQuant(){
+  const Q = quant, hero = $("qtHero");
+  if(!Q || !hero) return;
+  if(Q.status !== "ok"){
+    hero.innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`;
+    ["qtVol", "qtDist"].forEach(id => $(id).innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`);
+    ["qtSub", "qtVolSub", "qtDistSub", "qtFoot"].forEach(id => $(id).textContent = "");
+    return settle();
+  }
+  const V = Q.vol || {}, D = Q.dist || {}, G = V.garch || {}, R = V.vrp || {}, ws = V.windows || [], last = ws[ws.length - 1], mv = D.move;
+  $("qtSub").textContent = `${Q.market} · ${Q.index} · computed ${qtWhen(Q.asof)}`;
+  const k = [];
+  k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: priced ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
+               : qtK("diff", "Implied − realized", "-", "no complete window yet", "dim"));
+  k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${sgn(mv.points, 1)} pts vs ±${num(mv.em, 1)} priced${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
+             : qtK("move", "Session move", "-", "no plan yet", "dim"));
+  k.push(G.status === "ok" ? qtK("garch", "GARCH next session", `±${num(G.next_points, 0)} pts`, `${num(G.next_pct, 2)}% · ${G.symbol} · ${num(G.n, 0)} sessions to ${sday(G.asof)}`, "")
+                           : qtK("garch", "GARCH next session", "-", esc(G.why || G.status || "unavailable"), "dim"));
+  k.push(D.status === "ok" ? qtK("kurt", "Fat tails", num(D.kurt, 2), `excess kurtosis · 5-min · n ${num(D.n, 0)} · normal 0`, D.kurt > 1 ? "warn" : "")
+                           : qtK("kurt", "Fat tails", "-", esc(D.why || "unavailable"), "dim"));
+  k.push(R.status === "ok" ? qtK("vrp", "VIX premium", `${sgn(R.mean, 1)} vol pts`, `VIX − S&amp;P 500 realized after · ${R.positive} of ${R.n} windows above 0 (about ${R.independent_n} independent)`, "")
+                           : qtK("vrp", "VIX premium", "-", esc(R.why || "unavailable"), "dim"));
+  hero.innerHTML = k.join("");
+  // Vol desk
+  $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "trackrecord-smile" ? "smile record" : "OCC record"} · bars: futures 5-min` : "no plan record";
+  const lv = V.live;
+  const row = (w, live) => `<tr${live ? ' class="qt-live"' : ""}><td>${live ? "Now" : sday(w.session)}</td><td>±${num(w.implied, 1)}</td><td>${num(w.realized, 1)}</td><td>${num(w.parkinson, 1)}</td><td class="${w.diff >= 0 ? "pos" : "neg"}">${sgn(w.diff, 1)}</td><td>${w.gamma_pnl == null ? "-" : (w.gamma_pnl >= 0 ? "+" : "−") + "$" + num(Math.abs(w.gamma_pnl) / 1e6, 0) + "M"}</td></tr>`;
+  const tbl = `<table class="qt-tbl"><thead><tr><th>Session</th><th>Implied</th><th>Realized</th><th>Parkinson</th><th>Impl − real</th><th>Dealer γ P&amp;L <span class="qt-dim">model</span></th></tr></thead><tbody>${lv ? row(lv, true) : ""}${ws.slice().reverse().map(w => row(w, false)).join("") || `<tr><td colspan="6" class="qt-na">no complete window yet</td></tr>`}</tbody></table>`;
+  const note = `<div class="qt-meta">Index points, each plan's as-of time to that session's close; realized from ${lv ? "the bars so far (" + num(100 * lv.elapsed, 0) + "% of today's window)" : "every 5-minute bar in the window"}.</div>`;
+  const facts = [];
+  if(G.status === "ok"){
+    facts.push([`GARCH(1,1)-t · ${G.symbol}`, `±${num(G.next_points, 0)} pts next session (${num(G.next_pct, 2)}%)`]);
+    facts.push(["Long-run vol", `${num(G.longrun_ann_pct, 1)}% a year (252 sessions)`]);
+    facts.push(["Persistence α + β", `${num(G.persistence, 3)} · a shock halves in ${num(G.half_life_days, 0)} sessions · t tails ν ${num(G.nu, 1)}`]);
+  } else facts.push(["GARCH(1,1)-t", esc(G.why || G.status || "unavailable")]);
+  facts.push(R.status === "ok" ? [`VIX − realized after (${R.days} sessions)`, `${sgn(R.mean, 2)} vol pts · ${R.first} to ${R.last}${Q.market === "NQ" ? " · S&amp;P 500 (VXN is not on Tradier)" : ""}`] : ["VIX premium", esc(R.why || "unavailable")]);
+  $("qtVol").innerHTML = tbl + note + `<dl class="qt-facts">${facts.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
+  // Distribution
+  if(D.status === "ok"){
+    $("qtDistSub").textContent = `5-min futures returns · n ${num(D.n, 0)} · ${qtWhen(new Date(D.first * 1000).toISOString())} to ${qtWhen(new Date(D.last * 1000).toISOString())}`;
+    const cov = D.coverage.map(c => `<div class="qt-cov"><div class="qt-lab">Inside ${c.k}σ</div><div class="qt-mid">${num(100 * c.share, 1)}%</div><div class="qt-meta">${num(100 * c.ci[0], 1)}–${num(100 * c.ci[1], 1)} · normal ${num(100 * c.normal, 1)}</div></div>`).join("");
+    $("qtDist").innerHTML = qtHist(D.hist) + `<div class="qt-meta">bars: real counts, −4.5σ to +4.5σ (the end bins hold the tails) · line: the normal curve, same n</div><div class="qt-covs">${cov}</div><div class="qt-meta">skew ${num(D.skew, 2)} · excess kurtosis ${num(D.kurt, 2)} · σ ${num(D.sd_pct, 3)}% per 5 minutes</div>`;
+  } else { $("qtDistSub").textContent = ""; $("qtDist").innerHTML = `<div class="qt-na">${esc(D.why || "unavailable")}</div>`; }
+  $("qtFoot").textContent = `Definition studies/quant/v1.json · sha256 ${sha8(Q.def_sha256)} · ${Q.version} · daily history: ${Object.entries(Q.history || {}).map(([s, h]) => `${s} ${h.n} days to ${h.last || "-"}`).join(", ")} (Tradier, this PC only) · hypothetical, not advice`;
+  settle();
+}
 async function loadStudies(){
   try { studies = await (await fetchFresh(API.studies)).json(); } catch(e){ studies = {unavailable: offline()}; }
   renderStudies();
