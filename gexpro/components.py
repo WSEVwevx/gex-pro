@@ -84,12 +84,12 @@ def default_components(gex_configs) -> list:
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
-    quant = quant_component(gex)            # the Quant tab: local app only (it reads Tradier data, which stays here)
+    quant = quant_component(gex, st.state)            # the Quant tab: local app only (it reads Tradier data, which stays here)
     return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *vix, quant, MathCheckComponent(),
             AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *vix, quant])]
 
 
-def quant_component(gex) -> QuantComponent:
+def quant_component(gex, state=None) -> QuantComponent:
     """Plans from the smile record, else the OCC record; daily history through the Tradier client (its raw store keeps
     every response, archived with the rest); quiet in the same hours as the other Tradier background work."""
     from gexsys.providers import tradier, tradier_raw
@@ -107,7 +107,7 @@ def quant_component(gex) -> QuantComponent:
             made["p"] = tradier.TradierProvider(raw=tradier_raw.RawStore(base / "tradier_raw"))
         return made["p"]
     return QuantComponent(workers=lambda: gex.workers, root=base, record_dirs=[smile_dir(), occ_dir()], tradier=provider,
-                          quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true")
+                          quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state)
 
 
 PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens

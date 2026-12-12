@@ -8,6 +8,8 @@ Inputs, per market:
             changed once its 5 minutes are over), so the sample grows day by day
   sessions  frozen pre-open plans and their grades: the smile record's session files, else the OCC record's
   history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
+  studies   the Backtesting tab's saved result (<state>/studies.json; never recomputed here) and the band and pin
+            studies' session counts (<state>/bands, <state>/snapshots; counted in their own thread every COUNT_EVERY_S)
   index     the live index price and its time, from the market's worker; in cash hours its range is sampled each
             pass and kept in <root>/quant/seen-<M>.json (Level odds: which levels the session has touched)
 """
@@ -24,17 +26,18 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, heatmap, marketcal
-from gexsys.quant import desk, garch, odds
+from gexsys.quant import desk, edge, garch, odds
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v2.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v3.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v2"
+VERSION = "quant-v3"
+COUNT_EVERY_S = 6 * 3600
 
 
 def def_hash() -> Optional[str]:
@@ -42,6 +45,13 @@ def def_hash() -> Optional[str]:
         return hashlib.sha256(DEF_PATH.read_bytes()).hexdigest()
     except OSError:
         return None
+
+
+def definition() -> dict:
+    try:
+        return json.loads(DEF_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def merge_bars(old: list, new: list, now_ts: float) -> list:
@@ -76,13 +86,17 @@ class QuantComponent:
     name = "quant"
 
     def __init__(self, workers: Callable[[], dict], root: Path, record_dirs: list, tradier: Callable[[], object],
-                 quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_candles):
+                 quiet: Callable[[datetime], bool], local: bool, fetch: Callable = heatmap.fetch_candles,
+                 state: Optional[Path] = None):
         self.workers = workers
         self.root = Path(root)
         self.record_dirs = list(record_dirs)
         self.local = local
         self.fetch = fetch
         self.history = DailyHistory(self.root, tradier, quiet)
+        self.state = Path(state) if state else None      # the app's data folder: studies.json, bands/, snapshots/
+        self.counts: dict = {"bands": {}, "pins": {}, "at": None, "error": None}
+        self._count_started = -1e18
         self.out: dict = {}
         self.fits: dict = {}                 # symbol -> fit (with the last date it used)
         self.bars_status: dict = {}          # market -> {"ok", "error", "n"}
@@ -149,6 +163,40 @@ class QuantComponent:
         atomic.write_text(p, json.dumps(held))
         return held
 
+    def recount(self) -> None:
+        """The band and pin studies' sessions (slow: every snapshot is read), in their own thread."""
+        try:
+            b, p = edge.band_sessions(self.state), edge.pin_sessions(self.state)
+            self.counts.update(bands=b, pins=p, at=datetime.now(timezone.utc).isoformat(), error=None)
+        except Exception as e:                         # noqa: BLE001 - the rows say why
+            self.counts["error"] = f"{type(e).__name__}: {e}"[:200]
+
+    def studies(self) -> Optional[dict]:
+        if not self.state:
+            return None
+        if time.monotonic() - self._count_started >= COUNT_EVERY_S:
+            self._count_started = time.monotonic()
+            threading.Thread(target=self.recount, daemon=True, name="quant-counts").start()
+        try:
+            return json.loads((self.state / "studies.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def edge_lab(self, market: str, sessions: list) -> dict:
+        from gexpro import rules                        # the trial registry's count (studies/rules/tries.json)
+        d = definition().get("edge")
+        if not d:
+            return {"status": "unavailable", "why": "no Edge lab definition"}
+        out = edge.system_signals(market, sessions, self.studies(), self.counts["bands"], self.counts["pins"], d,
+                                  rules.tries())
+        for r in out["rows"]:
+            if r["key"] in ("band_width", "pin"):
+                r["counted_at"] = self.counts["at"]
+                if self.counts["error"] or not self.counts["at"]:
+                    r.update(status="unavailable", verdict="unavailable",
+                             why=self.counts["error"] or "not counted yet (a thread counts them after the start)")
+        return out
+
     # ------------------------------------------------------------------ the pass
     def compute(self, market: str, w, now: datetime) -> dict:
         bars = self.bars(market, now)
@@ -163,6 +211,7 @@ class QuantComponent:
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "dist": desk.distribution(bars, sessions, now, index_now),
                 "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now)),
+                "edge": self.edge_lab(market, sessions),
                 "history": self.history.summary()}
 
     def tick(self, now: Optional[datetime] = None) -> None:

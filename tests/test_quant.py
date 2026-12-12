@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from gexsys import engine, marketcal, pricing
-from gexsys.quant import desk, garch, odds, stats
+from gexsys.quant import desk, edge, garch, odds, stats
 from gexsys.quant.history import DailyHistory, last_complete_day
 from gexpro.quant import QuantComponent, def_hash, merge_bars, read_sessions
 
@@ -485,6 +485,76 @@ class Odds(unittest.TestCase):
             self.assertEqual(again.seen("NQ", {"price": 200.0, "asof": nxt.isoformat()}, nxt)["low"], 200.0)   # a new day
 
 
+EDGE = json.loads((ROOT / "studies" / "quant" / "v3.json").read_text(encoding="utf-8"))["edge"]
+
+
+class Edge(unittest.TestCase):
+    def test_inverse_normal_sidak_and_power(self):
+        for p in (0.5, 0.8, 0.975, 0.999, 1e-6):
+            self.assertAlmostEqual(stats.ncdf(edge.ninv(p)), p, delta=1e-12)
+        self.assertAlmostEqual(edge.ninv(0.975), 1.959963984540054, places=10)
+        self.assertAlmostEqual(edge.sidak_alpha(1), 0.05, places=15)
+        self.assertAlmostEqual(1 - (1 - edge.sidak_alpha(9)) ** 9, 0.05, places=15)
+        # by hand: [(1.95996 * 0.5 + 0.84162 * sqrt(0.24)) / 0.1]^2 = 193.8 -> 194
+        self.assertEqual(edge.power_n(0.5, 0.6), 194)
+        # at the verdict's own level with 9 tries (Sidak z = 2.7655): 323
+        self.assertAlmostEqual(edge.ninv(1 - edge.sidak_alpha(9) / 2), 2.7655295843397534, places=9)
+        self.assertEqual(edge.power_n(0.5, 0.6, edge.sidak_alpha(9)), 323)
+        self.assertIsNone(edge.power_n(0.5, 0.5))
+
+    def test_verdicts(self):
+        self.assertEqual(edge.verdict(5, 10, 0.5, 30, 9)["verdict"], "too few (10)")
+        hit = edge.verdict(80, 100, 0.5, 30, 9)
+        self.assertEqual((hit["verdict"], hit["direction"]), ("edge", "above"))
+        self.assertGreater(hit["z_sidak"], 1.96)                                    # wider than 95% with 9 tries
+        self.assertEqual(hit["ci_sidak"], stats.wilson(80, 100, hit["z_sidak"]))
+        self.assertEqual(edge.verdict(20, 100, 0.5, 30, 9)["direction"], "below")
+        self.assertEqual(edge.verdict(58, 100, 0.5, 30, 9)["verdict"], "no edge found")
+        self.assertAlmostEqual(edge.verdict(58, 100, 0.5, 30, 9)["luck"], 1 - 0.95 ** 9)
+
+    def test_bias_row_counts_only_graded_calls(self):
+        ss = [{"plan": {"session": f"2026-12-0{i}"}, "outcome": {"bias_hit": h}} for i, h in
+              ((1, True), (2, None), (3, False), (4, True))]
+        r = edge.bias_row(ss, EDGE["bias"], 9)
+        self.assertEqual((r["k"], r["n"], r["first"], r["last"], r["needed"]), (2, 3, "2026-12-01", "2026-12-04", 323))
+
+    def test_wall_rows_from_the_saved_studies(self):
+        self.assertEqual(edge.wall_rows(None, "NQ")[0]["status"], "unavailable")
+        st = {"markets": {"NQ": {"verdict": {"edge": ["level CW: more rejections than random levels"]}, "data_through": "2026-12-11",
+                                 "needs": [{"study": "level_reaction", "have": 15, "need": 100, "paused_since": "2026-11-20"}],
+                                 "level_reaction": [{"type": "CW", "touches": 40, "reject": 0.7, "baseline": 0.5, "difference": 0.2,
+                                                     "interval": [0.05, 0.35], "p_value": 0.01, "sessions_needed_80pct": 30},
+                                                    {"type": "PW", "touches": 3, "small": True}]}}}
+        cw, pw = edge.wall_rows(st, "NQ")
+        self.assertEqual((cw["verdict"], cw["n"], cw["have_sessions"], cw["need_sessions"], cw["paused_since"]),
+                         ("edge", 40, 15, 100, "2026-11-20"))
+        self.assertEqual(pw["verdict"], "too few (3)")
+
+    def test_signals_and_the_definition(self):
+        out = edge.system_signals("NQ", [], None, {("NQ", "tradier"): ["2026-12-10"] * 40}, {}, EDGE, 9)
+        rows = {r["key"]: r for r in out["rows"]}
+        self.assertEqual(rows["band_width"]["verdict"], "ready to grade: not graded yet")
+        self.assertEqual(rows["pin"]["verdict"], "too few (0)")
+        for k, f in (("band_width", "band_width"), ("pin", "pin_forecast")):           # the minimum is the study's own
+            own = json.loads((ROOT / "studies" / f / "v1.json").read_text(encoding="utf-8"))["statistics"]["min_n"]
+            self.assertEqual(EDGE[k]["min_n"], own)
+        tries = json.loads((ROOT / "studies" / "rules" / "tries.json").read_text(encoding="utf-8"))["tries"]
+        self.assertIn(("bias_direction", 1), [(x["rule"], x["version"]) for x in tries])
+
+    def test_the_component_reads_the_saved_studies_and_counts_in_a_thread(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "studies.json").write_text(json.dumps({"unavailable": "test"}))
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
+                               local=True, fetch=lambda m, tf: [], state=Path(tmp))
+            first = c.edge_lab("NQ", [])
+            self.assertEqual(first["status"], "ok")
+            c.recount()                                                     # what the thread runs
+            rows = {r["key"]: r for r in c.edge_lab("NQ", [])["rows"]}
+            self.assertEqual(rows["pin"]["verdict"], "too few (0)")
+            self.assertIsNotNone(rows["pin"]["counted_at"])
+            self.assertEqual(rows["cw"]["why"], "test")
+
+
 class Page(unittest.TestCase):
     HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
     JS = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
@@ -493,7 +563,7 @@ class Page(unittest.TestCase):
         self.assertIn('data-p="quant"', self.HTML)
         self.assertIn('<div id="quantView" hidden>', self.HTML)
         self.assertIn('"quant", "Quant", "QNT"', self.JS)
-        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+\]")
+        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+,\d+\]")
 
     def test_the_hosted_site_says_local_only(self):
         self.assertIn('if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}', self.JS)
@@ -508,7 +578,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v2.json", "quant-v2"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v3.json", "quant-v3"))
 
 
 if __name__ == "__main__":
