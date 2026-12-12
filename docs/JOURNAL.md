@@ -675,3 +675,17 @@ The entry above and its PR text got these wrong. Rechecked the same evening:
 - Also in this change: the two hard-coded 09:30s in gexpro/context.py now come from marketcal (the same value).
   trackrecord/component.py and trackrecord/reactions.py keep their own 09:30: trackrecord may not import gexsys
   (tests/test_architecture.py). Joining them through gexpro is a later change.
+
+## 2026-12-12 the smile record counted late freezes as live
+- The local smile record (trackrecord/smile_series.py) freezes a plan about 10:00 AM ET from the last calculation
+  before 9:30. When the PC was off that morning, the app froze it hours later from the same pre-open data, as it
+  should, but did not label it rebuilt: the OCC record has had that rule since 30 Nov (frozen over an hour after
+  10:00 = rebuilt, graded apart), and the smile record, its parent class, never got it.
+- Effect: 6 of its 8 graded days per market were frozen between 11:05 AM and 3:56 PM ET (the app log shows it
+  starting at 2:04 PM on 11 Dec). The headline mixed them with 2 live days. Now: NQ 2 live (close in band 2 of 2) and
+  6 rebuilt (4 of 6); ES the same counts. No look-ahead either way: every plan's data is from before the open
+  (lookahead_audit L1).
+- Fix: the late rule (`late`) moved into SmileTrackRecord, which labels new late freezes; days saved before it are
+  classed from their frozen_at when the page is built, so no graded file is rewritten. The OCC record and the
+  look-ahead audit's L2b use the same function. The page note said "frozen before 9:30 AM", which was wrong: frozen
+  at about 10:00 AM from data before 9:30 AM.

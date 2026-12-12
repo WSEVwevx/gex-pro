@@ -11,13 +11,22 @@ Unlocked by the owner on 2026-11-28 after study occ_lse_accuracy v2 part A ("bet
 from __future__ import annotations
 
 import os
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Optional
 
-from .component import TrackRecordComponent
+from .component import FREEZE_AFTER, NY, OPEN, TrackRecordComponent
 from .score import summarize
 
 CREDIT = "Data: London Strategic Edge"     # = gexsys.providers.lse.CREDIT (tests/test_smile_series.py); local only
 SINCE = "2026-11-28"          # the owner's word; sessions before it were never planned from the smile
+LIVE_WINDOW = timedelta(minutes=60)     # frozen within an hour of its freeze time: live; later: rebuilt
+
+
+def late(d: date, frozen_at: Optional[str]) -> bool:
+    """Frozen after session d's open + FREEZE_AFTER + LIVE_WINDOW: the PC was off that morning, so the plan was frozen
+    later from snapshots saved before the open (its data is still pre-open, but it is not a live freeze)."""
+    return bool(frozen_at) and datetime.fromisoformat(frozen_at) > datetime.combine(d, OPEN, NY) + FREEZE_AFTER + LIVE_WINDOW
 
 
 def _default_dir() -> Path:
@@ -51,11 +60,24 @@ class SmileTrackRecord(TrackRecordComponent):
     def _started(self):
         return max(super()._started() or SINCE, SINCE)
 
+    def _pre_open(self, d) -> dict:
+        """A plan frozen after the live window is labelled rebuilt when it is frozen (the OCC record's rule since 30 Nov;
+        this series lacked it until 12 Dec 2026, when 6 of its 8 graded days were frozen as late as 3:56 PM ET)."""
+        got = super()._pre_open(d) or {}
+        now = self.clock()
+        if not late(d, now.isoformat()):
+            return got
+        tag = {"built_at": now.isoformat(), "late": True}          # inputs from before the open, frozen afterwards
+        return {m: (dict(inp, rebuilt=inp.get("rebuilt") or tag) if inp else inp) for m, inp in got.items()}
+
     def payload(self) -> dict:
         ss = self.sessions()
         graded = [s for s in ss if s.get("status") == "graded"]
         # days rebuilt from GitHub's morning save (gexpro/catchup.py) are kept apart: never one hit rate with live days
-        rebuilt = lambda s: bool((s.get("plan") or {}).get("rebuilt"))
+        # and so are plans frozen late, read from frozen_at for the days saved before the label existed (graded files
+        # are never rewritten)
+        rebuilt = lambda s: bool((s.get("plan") or {}).get("rebuilt")) or \
+            late(date.fromisoformat(s["session"]), (s.get("plan") or {}).get("frozen_at"))
 
         def by_market(rows):
             out = {m: summarize([s for s in rows if s["market"] == m]) for m in sorted({s["market"] for s in ss})}

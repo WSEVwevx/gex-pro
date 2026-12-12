@@ -101,7 +101,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `trackrecord/prices.py` | daily bars and vol closes for grading (Yahoo) |
 | `trackrecord/reactions.py` | first-touch reactions vs random strikes |
 | `trackrecord/score.py` | the plan and its grade |
-| `trackrecord/smile_series.py` | the smile estimate's own record, route `/api/trackrecord-smile`, local only |
+| `trackrecord/smile_series.py` | the smile estimate's own record, route `/api/trackrecord-smile`, local only; a plan frozen over an hour after its 10:00 freeze is rebuilt (`late`, shared with the OCC record and the look-ahead audit) |
 | `trackrecord/occ_series.py` | the OCC estimate's own record: written on GitHub (`OccPublicRecord`, in the folder occ of branch `track-record`, hosted `trackrecord-occ.json` `pastes-occ.json`, from 25 Nov, backfilled from the archive); this PC's read-only copy from git (`OccMirror`, route `/api/trackrecord-occ`); late freezes are rebuilt |
 | `trackrecord/weeks.py` | a week of 09:30 pastes as one paste |
 

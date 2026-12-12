@@ -16,19 +16,17 @@ import json
 import logging
 import os
 import threading
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
 from . import reactions
-from .component import FREEZE_AFTER, NY, OPEN
 from .score import grade, make_plan
-from .smile_series import SmileTrackRecord
+from .smile_series import SmileTrackRecord      # its _pre_open labels a late freeze rebuilt (LIVE_WINDOW)
 
 log = logging.getLogger("trackrecord.occ")
 
 SINCE = "2026-11-19"          # the first session on the OCC estimate (Cboe's free chains stopped answering on 19 Nov)
-LIVE_WINDOW = timedelta(minutes=60)     # frozen within an hour of its freeze time: live; later: rebuilt
 
 
 def _default_dir() -> Path:
@@ -46,14 +44,6 @@ class OccTrackRecord(SmileTrackRecord):
             self.tick()
             return 200, self.payload()
         return {"/api/trackrecord-occ": get}
-
-    def _pre_open(self, d) -> dict:
-        got = super()._pre_open(d) or {}
-        now = self.clock()
-        if now <= datetime.combine(d, OPEN, NY) + FREEZE_AFTER + LIVE_WINDOW:
-            return got
-        late = {"built_at": now.isoformat(), "late": True}          # inputs from before the open, frozen afterwards
-        return {m: (dict(inp, rebuilt=inp.get("rebuilt") or late) if inp else inp) for m, inp in got.items()}
 
     def _started(self):
         firsts = [s["session"] for s in self.sessions() if s.get("plan")]
