@@ -12,11 +12,10 @@ import hashlib
 import json
 import os
 import sys
-from datetime import datetime, time, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gexsys import marketcal  # noqa: E402
+from gexsys.quant.edge import band_sessions, pin_sessions  # noqa: E402  (the Quant tab counts the same way)
 
 HERE = Path(__file__).resolve().parents[1]
 
@@ -24,54 +23,6 @@ HERE = Path(__file__).resolve().parents[1]
 def definition(name: str) -> tuple[dict, str]:
     raw = (HERE / "studies" / name / "v1.json").read_bytes()
     return json.loads(raw), hashlib.sha256(raw).hexdigest()[:12]
-
-
-def band_sessions(root: Path) -> dict:
-    """{(market, chain): [ET days with a bands pass whose calculation is before 09:30 ET]}."""
-    out: dict = {}
-    for folder in sorted((root / "bands").glob("*-*")) if (root / "bands").is_dir() else []:
-        if not folder.is_dir():
-            continue
-        market, chain = folder.name.split("-", 1)
-        for f in sorted(folder.glob("*.jsonl")):
-            day = datetime.strptime(f.stem, "%Y%m%d").date()
-            if not marketcal.is_trading_day(day):
-                continue
-            opened = marketcal.rth_open_dt(day)
-            for line in f.read_text(encoding="utf-8").splitlines():
-                try:
-                    if datetime.fromisoformat(json.loads(line)["asof"]) < opened:
-                        out.setdefault((market, chain), []).append(day.isoformat())
-                        break
-                except (ValueError, KeyError):
-                    continue
-    return out
-
-
-def pin_sessions(root: Path) -> dict:
-    """{(market, provider): [ET days with a pin candidate in a snapshot from 9:55 to 10:00 AM ET]}."""
-    out: dict = {}
-    snaps = root / "snapshots"
-    for folder in sorted(snaps.glob("*-*")) if snaps.is_dir() else []:
-        if not folder.is_dir():
-            continue
-        market, prov = folder.name.split("-", 1)
-        days = set()
-        for day_dir in sorted(folder.glob("????????")):
-            for f in sorted(day_dir.glob("*.json")):
-                if f.name.endswith(".chain.json"):
-                    continue
-                try:
-                    s = json.loads(f.read_text(encoding="utf-8"))
-                    t = datetime.fromisoformat(s["asof"]).astimezone(marketcal.NY)
-                except (OSError, ValueError, KeyError):
-                    continue
-                ten = datetime.combine(t.date(), time(10, 0), marketcal.NY)
-                if ten - timedelta(minutes=5) <= t <= ten and (s.get("clock") or {}).get("pin_candidate") is not None:
-                    days.add(t.date().isoformat())
-        if days:
-            out[(market, prov)] = sorted(days)
-    return out
 
 
 def main(argv=None) -> int:

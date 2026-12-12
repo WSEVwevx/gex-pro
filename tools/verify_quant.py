@@ -8,6 +8,7 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   vrp      the VIX premium over the last 504 complete 21-session windows
   dist     the 5-minute returns' excess kurtosis, skew and 1/2/3 sigma coverage
   odds     the newest plan's touch chances (first passage) and the graded record's touch and hold counts
+  edge     the bias row's graded calls and its Wilson interval
 Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
 SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
 """
@@ -172,6 +173,21 @@ def main() -> int:
                 check(f"{m} record {key} n", n_, r["n"])
                 check(f"{m} record {key} touched", k_, r["touched"])
                 check(f"{m} record {key} held", h_, r["held"])
+        # edge lab: the bias row's counts and its 95% Wilson interval by hand
+        hits = [s["outcome"]["bias_hit"] for s in sessions if (s.get("outcome") or {}).get("bias_hit") is not None]
+        k_, n_ = sum(map(bool, hits)), len(hits)
+        from gexsys.quant import edge as edge_mod
+        from gexpro import rules
+        row = edge_mod.bias_row(sessions, json.loads((ROOT / "studies" / "quant" / "v3.json").read_text())["edge"]["bias"], rules.tries())
+        check(f"{m} bias n", n_, row["n"])
+        check(f"{m} bias hits", k_, row["k"])
+        if n_:
+            z = 1.959963984540054
+            ph = k_ / n_
+            mid = (ph + z * z / (2 * n_)) / (1 + z * z / n_)
+            half = z * math.sqrt(ph * (1 - ph) / n_ + z * z / (4 * n_ * n_)) / (1 + z * z / n_)
+            check(f"{m} bias Wilson low", max(0.0, mid - half), row["ci"][0])
+            check(f"{m} bias Wilson high", min(1.0, mid + half), row["ci"][1])
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))

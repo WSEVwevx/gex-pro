@@ -490,7 +490,7 @@ revises some bars after the day). Opens were not captured on the day, so they ca
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v2.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v3.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -523,7 +523,15 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   the two are shown side by side.
 * **Distribution.** 5-minute futures log returns kept on this PC, standardized by their mean and population standard
   deviation; coverage within 1/2/3 sigma with Wilson intervals; excess kurtosis `m4 / m2^2 - 3`.
+* **Edge lab, system signals.** One pre-registered study per row. Below the study's minimum sample: "too few (n)".
+  Otherwise "edge" only when the hit rate's Wilson interval at the Sidak level `1 - 0.95^(1/N)` clears the baseline,
+  where N is every try in `studies/rules/tries.json` (the bias test is registered there as `bias_direction` v1);
+  else "no edge found". Rows: the plan's bias call against 50% (minimum 30); CW and PW from the level-reaction study
+  with its own verdict; band width and pin as sessions collected against their minimums (40), graded once reached.
+  The ring is sessions collected against sessions needed: the minimum, or the 80%-power sample for the effect named
+  (bias: 60% against 50% needs 323 at N = 9, at the verdict's Sidak level). The chance at least one result is luck
+  is `1 - 0.95^N` (an upper-bound style figure: the tries are correlated).
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged. v3 (12 Dec 2026) adds the Edge lab's system signals.

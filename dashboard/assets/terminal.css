@@ -1008,6 +1008,10 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .qt-fh{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);font:var(--fs-sm) var(--mono);color:var(--ink2)}
 .qt-fhbar{width:100%;height:8px;display:block;border-radius:var(--r-1)}
 .qt-fhbar .dn{fill:color-mix(in srgb,var(--neg) 55%,transparent)}.qt-fhbar .up{fill:color-mix(in srgb,var(--pos) 70%,transparent)}
+.qt-ring{width:22px;height:22px;flex:none}.qt-ring circle{fill:none;stroke-width:3}.qt-ring .bg{stroke:var(--line2)}.qt-ring .fg{stroke:var(--pos)}
+.qt-etbl td.qt-rg{display:flex;align-items:center;justify-content:flex-end;gap:var(--sp-2)}
+.qt-etbl .qt-v{font-weight:600}.qt-etbl .qt-v.pos{color:var(--pos)}.qt-etbl .qt-v.warn{color:var(--warn)}.qt-etbl .qt-v.dim{color:var(--ink3)}
+.qt-etbl{margin-top:var(--sp-1)}
 @media(max-width:1100px){.qt-otbl{font-size:var(--fs-xs)}.qt-otbl .qt-nm{display:none}.qt-otbl td .qt-dim{display:block}.qt-otbl th,.qt-otbl td{white-space:normal}}
 .qt-bars rect{fill:color-mix(in srgb,var(--pos) 55%,transparent)}
 .qt-norm{fill:none;stroke:var(--warn);stroke-width:1.5;stroke-dasharray:4 3}
