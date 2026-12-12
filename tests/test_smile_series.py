@@ -12,7 +12,7 @@ from unittest import mock
 
 from gexpro import archive, components
 from gexpro.context import pre_open
-from trackrecord.score import make_plan
+from trackrecord.score import grade, make_plan
 from trackrecord.smile_series import SINCE, SmileTrackRecord
 
 D = date(2026, 11, 30)                          # a Monday
@@ -79,6 +79,35 @@ class Series(unittest.TestCase):
             p = c.payload()
             self.assertEqual((p["series"], p["started"], p["stats"]["ALL"]["sessions"]), ("occ+lse", "2026-11-30", 0))
             self.assertIn("London Strategic Edge", p["label"])
+
+    def test_a_late_freeze_is_labelled_rebuilt_and_counted_apart(self):
+        # 11 Dec 2026: the PC was off that morning; the app froze the plan at 2:04 PM ET from pre-open data
+        inp = {"market": "NQ", "underlying": "NDX", "asof": "2026-11-30T12:00:00+00:00", "ref": 26000.0, "em": 300.0,
+               "chain": "occ+lse", "paste": None, "bias": None}
+        for hour, rebuilt in ((15, False), (16, True)):           # 10:00 and 11:00 AM ET: 11:00 is past the live hour
+            with tempfile.TemporaryDirectory() as tmp:
+                c = self.comp(tmp, inp)
+                c.clock = lambda: datetime(2026, 11, 30, hour, 5, tzinfo=timezone.utc)
+                c.tick()
+                s = json.loads((Path(tmp) / "sessions" / f"{D}_NQ.json").read_text(encoding="utf-8"))
+                self.assertEqual(bool(s["plan"].get("rebuilt")), rebuilt, hour)
+
+    def test_old_late_plans_count_apart_without_rewriting_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = self.comp(tmp, None)
+            for d, frozen in (("2026-12-02", "2026-12-02T15:02:00+00:00"), ("2026-12-04", "2026-12-04T20:56:00+00:00")):
+                plan = make_plan({"market": "NQ", "underlying": "NDX", "asof": d + "T14:00:00+00:00", "ref": 26000.0,
+                                  "em": 300.0, "zg": 25800.0, "cw": 26500.0, "pw": 25500.0}, d, frozen)
+                bar = {"open": 26000.0, "high": 26100.0, "low": 25900.0, "close": 26050.0}
+                s = {"session": d, "market": "NQ", "status": "graded", "plan": plan, "outcome": grade(plan, bar),
+                     "graded_at": d + "T23:00:00+00:00"}
+                f = Path(tmp) / "sessions" / f"{d}_NQ.json"
+                f.parent.mkdir(exist_ok=True)
+                f.write_text(json.dumps(s), encoding="utf-8")
+            before = sorted(x.read_bytes() for x in (Path(tmp) / "sessions").iterdir())
+            p = c.payload()
+            self.assertEqual((p["stats"]["ALL"]["sessions"], p["stats_rebuilt"]["ALL"]["sessions"]), (1, 1))
+            self.assertEqual(sorted(x.read_bytes() for x in (Path(tmp) / "sessions").iterdir()), before)
 
     def test_nothing_before_the_owner_said_yes_is_marked_missed(self):
         with tempfile.TemporaryDirectory() as tmp:

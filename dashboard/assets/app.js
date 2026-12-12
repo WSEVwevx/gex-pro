@@ -1835,12 +1835,12 @@ function renderTrackSmile(){
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const pend = (trkSmile.sessions || []).filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM)).length;
-  $("trkSmileNote").textContent = "Plans frozen before 9:30 AM ET from the OCC chain with each strike's vol from the previous session's smile (an estimate), "
+  $("trkSmileNote").textContent = "Plans frozen at about 10:00 AM ET from the last calculation before 9:30 AM ET: the OCC chain with each strike's vol from the previous session's smile (an estimate), "
     + "graded the same way as the record above, never mixed with it, and not on the public site."
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
     + (() => {     // mornings rebuilt from GitHub's save (the catch-up): their own statistics, never in the figures above
       const R = (trkSmile.stats_rebuilt || {})[trkM] || (trkSmile.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0;
-      return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off at 9:30 AM) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}.` : "";
+      return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off that morning, so the plan was frozen later from pre-open data) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}.` : "";
     })();
 }
 // the OCC estimate's separate record (trackrecord/occ_series.py): written on GitHub, this PC reads a copy from git

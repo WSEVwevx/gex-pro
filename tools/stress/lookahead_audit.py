@@ -86,9 +86,8 @@ def main() -> int:
 
 def late_freeze(d: date, frozen_at: datetime) -> bool:
     """L2b: frozen after the session's open + FREEZE_AFTER + LIVE_WINDOW (the OCC record's live window)."""
-    from trackrecord.component import FREEZE_AFTER
-    from trackrecord.occ_series import LIVE_WINDOW
-    return frozen_at > marketcal.rth_open_dt(d) + FREEZE_AFTER + LIVE_WINDOW
+    from trackrecord.smile_series import late
+    return late(d, frozen_at.isoformat())
 
 
 def audit_track(files: list[str], prefix: str, late_needs_rebuilt: bool = False) -> tuple[dict, dict, dict, list[str]]:
