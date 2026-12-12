@@ -1840,7 +1840,7 @@ function renderTrackSmile(){
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
     + (() => {     // mornings rebuilt from GitHub's save (the catch-up): their own statistics, never in the figures above
       const R = (trkSmile.stats_rebuilt || {})[trkM] || (trkSmile.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0;
-      return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off that morning, so the plan was frozen later from pre-open data) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}.` : "";
+      return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off that morning, so the plan was frozen later from pre-open data) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}${(R.em_close || {}).n ? ` (${R.em_close.k} of ${R.em_close.n})` : ""}.` : "";
     })();
 }
 // the OCC estimate's separate record (trackrecord/occ_series.py): written on GitHub, this PC reads a copy from git
