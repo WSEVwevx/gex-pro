@@ -982,7 +982,7 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .chs{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}.chs-i{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);cursor:pointer}.chs-i input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--line2);border-radius:var(--r-1);background:none;cursor:pointer}.chs-i select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-1);padding:0 var(--sp-1)}
 .bv-rec{font-size:var(--fs-xs);color:var(--ink3);margin-top:var(--sp-1)}.bv-rec.c-warn{color:var(--warn)}
 /* Quant desk (notes/prompts/quant.md §8): key numbers first; glow and motion only in the Holo look, never while idle */
-.qt-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:var(--sp-3)}
+.qt-hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-3)}
 .qt-k{min-width:0;padding:var(--sp-2) 0}
 .qt-lab{font:600 var(--fs-xs) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
 .qt-big{font:600 var(--fs-x3) var(--mono);letter-spacing:-.01em;line-height:1.2;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1004,6 +1004,11 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .qt-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-3);margin:var(--sp-3) 0 0;font-size:var(--fs-sm)}
 .qt-facts dt{color:var(--ink3)}.qt-facts dd{margin:0;color:var(--ink);font-family:var(--mono)}
 .qt-hist{width:100%;height:auto;display:block;margin-top:var(--sp-2)}
+.qt-tag{font:600 var(--fs-xs) var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--warn)}
+.qt-fh{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3);font:var(--fs-sm) var(--mono);color:var(--ink2)}
+.qt-fhbar{width:100%;height:8px;display:block;border-radius:var(--r-1)}
+.qt-fhbar .dn{fill:color-mix(in srgb,var(--neg) 55%,transparent)}.qt-fhbar .up{fill:color-mix(in srgb,var(--pos) 70%,transparent)}
+@media(max-width:1100px){.qt-otbl{font-size:var(--fs-xs)}.qt-otbl .qt-nm{display:none}.qt-otbl td .qt-dim{display:block}.qt-otbl th,.qt-otbl td{white-space:normal}}
 .qt-bars rect{fill:color-mix(in srgb,var(--pos) 55%,transparent)}
 .qt-norm{fill:none;stroke:var(--warn);stroke-width:1.5;stroke-dasharray:4 3}
 .qt-ax text{fill:var(--ink3);font:var(--fs-xs) var(--mono);text-anchor:middle}

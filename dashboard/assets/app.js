@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,356,403]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[296,339,378]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[203,252,373,403]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[328,396,356,378]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1415,11 +1415,14 @@ const HELP = {
     body: `<p>Every session, the paste from the last calculation before 9:30 AM ET is saved, the same one the Track record grades. Copy a day, paste it into the indicator's <b>Levels payload</b>, then scroll your chart back to that day: every level, tag, zone and IV band is drawn as it was at that open, plus the closing levels of the sessions before it.</p><p>The indicator marks it "Backtest" with the date instead of "stale", and its alerts stay off. Click <b>Copy for TradingView</b> at the top of any page and paste that to go back to live levels.</p><p>The website keeps these permanently from now on; days before this feature go back as far as the saved snapshots did (about a week).</p>`,
     watch: ["Compare where price reacted with the C / P tags and the walls that day", "Use Copy both on a layout with NQ and ES charts"]},
   quant: {title: "Quant desk", tldr: "The few numbers a quant desk checks first, from your own data: how wide the market priced the move against how far it really went, tomorrow's vol forecast, and how fat the tails are.",
-    body: `<p>Every number names its window, its unit, its sample size and when it was computed. Definitions are fixed in <b>studies/quant/v1.json</b>; its hash is under the cards, so any number can be rerun exactly.</p><p>This page is computed on this PC only: it reads Tradier data, which never leaves it.</p><p>Nothing here is advice. Model numbers are labelled as models.</p>`,
+    body: `<p>Every number names its window, its unit, its sample size and when it was computed. Definitions are fixed in a versioned file in <b>studies/quant/</b>; its name and hash are is under the cards, so any number can be rerun exactly.</p><p>This page is computed on this PC only: it reads Tradier data, which never leaves it.</p><p>Nothing here is advice. Model numbers are labelled as models.</p>`,
     watch: ["Implied − realized above zero: the market priced a wider move than it delivered", "A session move beyond ±1σ: a day the plan's expected move did not cover"]},
   quant_vol: {title: "Vol desk", tldr: "The move the pre-open plan priced, against the move that happened over the same window.",
     body: `<p><b>Implied</b>: the frozen pre-open plan's expected move (index points; its method, e.g. one session at VIX1D). <b>Realized</b>: reference price × √Σr² of 5-minute futures log returns from the plan's time to the close. Comparing over the identical window matters: the engine's vols are on calendar time, so annualized numbers on another clock would be off by up to 23%.</p><p><b>Parkinson</b>: the same window from each bar's high and low, √(Σ(ln H/L)² / 4 ln 2).</p><p><b>Dealer γ P&amp;L (model)</b>: ½ΓS²(σ²<sub>real</sub> − σ²<sub>impl</sub>) = 50 × net gamma exposure × ((realized/ref)² − (implied/ref)²), dealers as a group. It assumes one vol for every strike.</p><p><b>GARCH(1,1)</b>: h<sub>t</sub> = ω + αε²<sub>t−1</sub> + βh<sub>t−1</sub> with Student-t errors, fitted by maximum likelihood on the last 1,000 daily index returns (Tradier). Long-run variance ω/(1−α−β), annualized over 252 sessions.</p><p><b>VIX premium</b>: VIX at a close against the S&amp;P 500's realized vol over the next 21 sessions; overlapping windows, so about n/21 are independent.</p>`,
     watch: ["A run of windows where realized beats implied: the market is under-pricing movement", "Persistence near 1: a vol shock fades slowly"]},
+  quant_odds: {title: "Level odds", tldr: "Each level of this session's frozen plan as a chance of being reached before the close, beside how often that kind of level really was.",
+    body: `<p><b>Touch by close</b> (a model): the price as a martingale whose move over the window is the plan's implied move; the chance of reaching a level H from S is the first-passage probability Φ((m−b)/s) + (S/H)·Φ((−b−m)/s) above (mirrored below), b = ln(H/S), s = implied move / price, m = −s²/2. Before the open it uses the plan's price and its whole move; in the cash session the index now and the share of the session left. A level the session has already reached says <b>touched</b>.</p><p><b>First</b>: for the nearest level above and below, the chance the upper one is reached first, (S−L)/(U−L).</p><p><b>Record</b>, beside it: over the graded sessions before this one, how often that kind of level was touched (the level between the plan's price and the cash session's range) and, once touched, how often the close stayed on the plan's side (held), with 95% Wilson intervals and n. <b>Model at plan</b> is the model's average chance over the same sessions: if it sits far from the touch rate, the model is miscalibrated.</p>`,
+    watch: ["The nearest level's chance above 50% with a record that agrees", "Model at plan far from the touch rate: trust the record over the model"]},
   quant_dist: {title: "Distribution", tldr: "How 5-minute returns are really shaped, against the normal curve the models assume.",
     body: `<p>5-minute futures log returns over the bars kept on this PC, standardized by their own mean and standard deviation. <b>Coverage</b>: the share within 1, 2 and 3σ, with 95% Wilson intervals, against the normal 68.3 / 95.4 / 99.7%. <b>Excess kurtosis</b> m₄/m₂² − 3: 0 for a normal; above 0, more quiet bars and more big ones.</p><p><b>Session move</b>: (close, or the index now) minus the plan's reference price, over the plan's expected move.</p>`,
     watch: ["Coverage above 68% at 1σ with kurtosis above 0: a peaked centre and fat tails", "Big tails mean normal-based risk numbers understate the bad days"]},
@@ -1966,18 +1969,43 @@ function qtHist(h){
   const ticks = [-4, -2, 0, 2, 4].map(z => `<text x="${(b + (z - h.edges[0]) / (h.edges[n] - h.edges[0]) * (W - 2 * b)).toFixed(1)}" y="${H - 4}">${z}σ</text>`).join("");
   return `<svg class="qt-hist" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram of standardized 5-minute returns with the normal curve"><g class="qt-bars">${bars}</g><polyline class="qt-norm" points="${line}"/><g class="qt-ax">${ticks}</g></svg>`;
 }
+const qtPc = v => v == null ? "-" : num(100 * v, 0) + "%";
+const qtCi = c => c ? `${num(100 * c[0], 0)}–${num(100 * c[1], 0)}` : "";
+function qtOdds(O){
+  if(!O || O.status !== "ok") return `<div class="qt-na">${esc((O && O.why) || "unavailable")}</div>`;
+  const R = O.record || {}, T = R.types || {}, fin = O.mode === "final";
+  const rows = (O.levels || []).map(l => {
+    const r = T[l.key] || {};
+    const now = l.touched && !fin ? `<span class="qt-tag">touched</span>` : qtPc(l.p);
+    const rec = r.n ? `${qtPc(r.rate)} <span class="qt-dim">${qtCi(r.ci)} · n ${r.n}</span>` : `<span class="qt-dim">n 0</span>`;
+    const hold = r.hold_n ? `${qtPc(r.hold_rate)} <span class="qt-dim">${qtCi(r.hold_ci)} · n ${r.hold_n}</span>` : `<span class="qt-dim">n 0</span>`;
+    return `<tr${l.key === O.nearest ? ' class="qt-live"' : ""}><td>${esc(l.key)} <span class="qt-dim qt-nm">${esc(l.name)}</span></td><td>${num(l.price, 0)}</td><td class="${l.dist >= 0 ? "pos" : "neg"}">${sgn(l.dist, 0)} <span class="qt-dim">${sgn(l.dist_sigma, 2)}σ</span></td><td>${now}</td>${fin ? `<td>${l.touched ? "touched" : "not reached"}</td>` : ""}<td>${qtPc(r.model)}</td><td>${rec}</td><td>${hold}</td></tr>`;
+  }).join("");
+  const head = `<tr><th>Level</th><th>Price</th><th>Distance</th><th>${fin ? "Plan's chance" : "Touch by close"} <span class="qt-dim">model</span></th>${fin ? "<th>Session</th>" : ""}<th>Model at plan</th><th>Record: touched</th><th>Held if touched</th></tr>`;
+  const F = O.first_hit;
+  const fh = F ? `<div class="qt-fh"><span>${esc(F.lower)} first ${qtPc(1 - F.p_upper)}</span><svg class="qt-fhbar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${esc(F.lower)} first ${qtPc(1 - F.p_upper)}, ${esc(F.upper)} first ${qtPc(F.p_upper)}"><rect class="dn" width="${(100 * (1 - F.p_upper)).toFixed(2)}" height="8"/><rect class="up" x="${(100 * (1 - F.p_upper)).toFixed(2)}" width="${(100 * F.p_upper).toFixed(2)}" height="8"/></svg><span>${esc(F.upper)} first ${qtPc(F.p_upper)}</span></div>` : "";
+  const how = O.mode === "live" ? `from ${O.index || "the index"} ${num(O.price, 2)} at ${etTime(O.price_asof)} ET · ${num(100 * O.left, 0)}% of the session left · σ ${num(O.sigma_points, 0)} pts`
+    : fin ? `the plan's odds from ${num(O.ref, 2)} (±${num(O.em, 1)}); the session column from the graded cash high and low${O.range && O.range.asof ? " (graded " + qtWhen(O.range.asof) + ")" : ""}`
+    : `from the plan's ${num(O.ref, 2)} and its whole move ±${num(O.em, 1)}`;
+  const seen = O.range && !fin ? ` · touched from the index range ${num(O.range.low, 2)}–${num(O.range.high, 2)}${O.range.since ? " since " + etTime(O.range.since) + " ET" : ""} (sampled once a minute)` : "";
+  const A = R.all || {};
+  const recLine = R.sessions ? `Record: ${R.sessions} graded session${R.sessions === 1 ? "" : "s"}, ${sday(R.first)} to ${sday(R.last)}${R.roll_week_sessions ? ` (${R.roll_week_sessions} in a futures roll week)` : ""} · every level: model ${qtPc(A.model)} vs touched ${qtPc(A.rate)} (${qtCi(A.ci)}, n ${A.n} distinct level-sessions, not independent) · Brier ${num(A.brier, 3)}` : "Record: no graded session before this one yet";
+  return `<table class="qt-tbl qt-otbl">${head}${rows}</table>${fh}<div class="qt-meta">${esc(O.note ? O.note + " · " : "")}${how}${seen}${O.roll_week ? " · futures roll week" : ""}</div><div class="qt-meta">${recLine}</div>`;
+}
 function renderQuant(){
   const Q = quant, hero = $("qtHero");
   if(!Q || !hero) return;
   if(Q.status !== "ok"){
     hero.innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`;
-    ["qtVol", "qtDist"].forEach(id => $(id).innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`);
-    ["qtSub", "qtVolSub", "qtDistSub", "qtFoot"].forEach(id => $(id).textContent = "");
+    ["qtOdds", "qtVol", "qtDist"].forEach(id => $(id).innerHTML = `<div class="qt-na">${esc(Q.why || "unavailable")}</div>`);
+    ["qtSub", "qtOddsSub", "qtVolSub", "qtDistSub", "qtFoot"].forEach(id => $(id).textContent = "");
     return settle();
   }
   const V = Q.vol || {}, D = Q.dist || {}, G = V.garch || {}, R = V.vrp || {}, ws = V.windows || [], last = ws[ws.length - 1], mv = D.move;
   $("qtSub").textContent = `${Q.market} · ${Q.index} · computed ${qtWhen(Q.asof)}`;
-  const k = [];
+  const k = [], O = Q.odds || {}, nl = O.status === "ok" ? (O.levels || []).find(l => l.key === O.nearest) : null;
+  k.push(nl ? qtK("odds", `Nearest level · ${esc(nl.key)}`, qtPc(nl.p), `${num(nl.price, 0)} · ${sgn(nl.dist, 0)} pts · ${O.mode === "final" ? "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
+            : qtK("odds", "Nearest level", "-", esc(O.why || "unavailable"), "dim"));
   k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: priced ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
                : qtK("diff", "Implied − realized", "-", "no complete window yet", "dim"));
   k.push(mv ? qtK("move", mv.final ? "Session move" : "Session move, live", `${sgn(mv.sigma, 2)}σ`, `${sday(mv.session)}: ${sgn(mv.points, 1)} pts vs ±${num(mv.em, 1)} priced${mv.final ? " · close" : mv.asof ? " · " + etTime(mv.asof) + " ET" : ""}`, Math.abs(mv.sigma) > 1 ? "warn" : "")
@@ -1989,6 +2017,8 @@ function renderQuant(){
   k.push(R.status === "ok" ? qtK("vrp", "VIX premium", `${sgn(R.mean, 1)} vol pts`, `VIX − S&amp;P 500 realized after · ${R.positive} of ${R.n} windows above 0 (about ${R.independent_n} independent)`, "")
                            : qtK("vrp", "VIX premium", "-", esc(R.why || "unavailable"), "dim"));
   hero.innerHTML = k.join("");
+  $("qtOddsSub").textContent = O.status === "ok" ? `${sday(O.session)} plan · ${O.mode === "live" ? "live" : O.mode === "final" ? "graded" : "before the open"}${O.regime ? " · " + O.regime.toLowerCase() + " gamma" : ""}` : "";
+  $("qtOdds").innerHTML = qtOdds(O.status === "ok" ? Object.assign({index: Q.index}, O) : O);
   // Vol desk
   $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "trackrecord-smile" ? "smile record" : "OCC record"} · bars: futures 5-min` : "no plan record";
   const lv = V.live;
@@ -2009,7 +2039,7 @@ function renderQuant(){
     const cov = D.coverage.map(c => `<div class="qt-cov"><div class="qt-lab">Inside ${c.k}σ</div><div class="qt-mid">${num(100 * c.share, 1)}%</div><div class="qt-meta">${num(100 * c.ci[0], 1)}–${num(100 * c.ci[1], 1)} · normal ${num(100 * c.normal, 1)}</div></div>`).join("");
     $("qtDist").innerHTML = qtHist(D.hist) + `<div class="qt-meta">bars: real counts, −4.5σ to +4.5σ (the end bins hold the tails) · line: the normal curve, same n</div><div class="qt-covs">${cov}</div><div class="qt-meta">skew ${num(D.skew, 2)} · excess kurtosis ${num(D.kurt, 2)} · σ ${num(D.sd_pct, 3)}% per 5 minutes</div>`;
   } else { $("qtDistSub").textContent = ""; $("qtDist").innerHTML = `<div class="qt-na">${esc(D.why || "unavailable")}</div>`; }
-  $("qtFoot").textContent = `Definition studies/quant/v1.json · sha256 ${sha8(Q.def_sha256)} · ${Q.version} · daily history: ${Object.entries(Q.history || {}).map(([s, h]) => `${s} ${h.n} days to ${h.last || "-"}`).join(", ")} (Tradier, this PC only) · hypothetical, not advice`;
+  $("qtFoot").textContent = `Definition studies/quant/${String(Q.version || "").replace("quant-", "")}.json · sha256 ${sha8(Q.def_sha256)} · ${Q.version} · daily history: ${Object.entries(Q.history || {}).map(([s, h]) => `${s} ${h.n} days to ${h.last || "-"}`).join(", ")} (Tradier, this PC only) · hypothetical, not advice`;
   settle();
 }
 async function loadStudies(){

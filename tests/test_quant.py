@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from gexsys import engine, marketcal, pricing
-from gexsys.quant import desk, garch, stats
+from gexsys.quant import desk, garch, odds, stats
 from gexsys.quant.history import DailyHistory, last_complete_day
 from gexpro.quant import QuantComponent, def_hash, merge_bars, read_sessions
 
@@ -363,10 +363,126 @@ class Component(unittest.TestCase):
             self.assertEqual(got["status"], "ok")
             self.assertEqual(got["vol"]["n"], 1)
             self.assertEqual(got["dist"]["status"], "ok")
+            self.assertEqual(got["odds"]["status"], "ok")
             self.assertEqual(got["vol"]["garch"]["status"], "unavailable")         # no daily history in a fixture
             self.assertEqual(got["def_sha256"], def_hash())
             self.assertEqual(len(c.sources()), 3)
             json.dumps(got, allow_nan=False)                                        # NaN never reaches the page
+
+
+D = date(2026, 12, 10)                                   # a Thursday, a full session
+OPEN, CLOSE = marketcal.rth_open_dt(D), marketcal.rth_close_dt(D)
+
+
+def plan_sess(day, ref=20000.0, em=300.0, outcome=None, **lv):
+    p = {"session": day, "asof": (datetime.fromisoformat(day + "T06:00:00+00:00")).isoformat(), "ref": ref, "em": em,
+         "zg": 20500.0, "cw": 20400.0, "pw": 19700.0, "ag": 20150.0, "regime": "NEGATIVE"}
+    p.update(lv)
+    return {"session": day, "plan": p, "outcome": outcome}
+
+
+class Odds(unittest.TestCase):
+    def test_touch_formula_against_a_seeded_monte_carlo(self):
+        rnd, n, steps, s = random.Random(20261212), 4000, 100, 0.02
+        dt = s / math.sqrt(steps)
+        for H in (1.012, 0.985):
+            b, hit = math.log(H), 0
+            for _ in range(n):
+                x = 0.0
+                for _ in range(steps):
+                    x += -dt * dt / 2 + dt * rnd.gauss(0, 1)
+                    if (b > 0 and x >= b) or (b < 0 and x <= b):
+                        hit += 1
+                        break
+            # discrete monitoring: compare with the barrier shifted outward by 0.5826 sd per step (Broadie-Glasserman)
+            want = odds.touch(1.0, math.exp(b + math.copysign(0.5826 * dt, b)), s)
+            se = math.sqrt(want * (1 - want) / n)
+            self.assertLess(abs(hit / n - want), 3 * se, H)
+            self.assertGreater(odds.touch(1.0, H, s), want)          # continuous monitoring reaches more often
+
+    def test_touch_edges(self):
+        self.assertEqual(odds.touch(100, 100, 0.02), 1.0)
+        self.assertLess(odds.touch(100, 130, 0.02), 1e-12)
+        self.assertIsNone(odds.touch(100, 101, 0.0))
+        self.assertIsNone(odds.touch(100, float("nan"), 0.02))
+        # the closed form at one point, by hand: b = ln 1.01, m = -0.0002
+        b, m, s = math.log(1.01), -0.0002, 0.02
+        want = stats.ncdf((m - b) / s) + stats.ncdf((-b - m) / s) / 1.01
+        self.assertAlmostEqual(odds.touch(100, 101, s), want, places=15)
+
+    def test_first_hit_is_the_martingale_ratio(self):
+        self.assertAlmostEqual(odds.first_hit(100, 90, 140), 0.2)
+        self.assertIsNone(odds.first_hit(100, 101, 140))
+
+    def test_record_rates_holds_and_no_look_ahead(self):
+        out = {"high": 20450.0, "low": 19900.0, "close": 20420.0}        # reached ZG? no (20500); CW yes, closed beyond
+        ss = [plan_sess("2026-12-08", outcome=out), plan_sess("2026-12-09", outcome={"high": 20100.0, "low": 19650.0, "close": 19800.0}),
+              plan_sess("2026-12-10", outcome={"high": 21000.0, "low": 19000.0, "close": 20000.0})]
+        r = odds.record(ss, "2026-12-10")
+        self.assertEqual(r["sessions"], 2)
+        cw, pw, ag = r["types"]["CW"], r["types"]["PW"], r["types"]["Ab1"]
+        self.assertEqual((cw["n"], cw["touched"], cw["held"], cw["hold_n"]), (2, 1, 0, 1))
+        self.assertEqual((pw["n"], pw["touched"], pw["held"], pw["hold_n"]), (2, 1, 1, 1))    # 19650 reached 19700; closed back above: held
+        self.assertEqual((ag["touched"], ag["n"]), (1, 2))
+        self.assertEqual(cw["ci"], stats.wilson(1, 2))
+        mean = (odds.touch(20000, 20400, 0.015) * 2) / 2
+        self.assertAlmostEqual(cw["model"], mean, places=12)
+        self.assertEqual(r["all"]["n"], 8)                                     # 4 distinct prices x 2 sessions
+        dup = [plan_sess("2026-12-08", outcome=out, ag=19700.0)]              # Ab1 on the put wall: pooled once
+        self.assertEqual(odds.record(dup, "2026-12-10")["all"]["n"], 3)
+        # a later session's grade never changes the record shown for an earlier plan
+        ss[2]["outcome"] = {"high": 1.0, "low": 1.0, "close": 1.0}
+        self.assertEqual(odds.record(ss, "2026-12-10"), r)
+
+    def test_modes_pre_open_live_stale_and_final(self):
+        ss = [plan_sess("2026-12-10")]
+        pre = odds.level_odds(ss, OPEN - timedelta(hours=1), None, None)
+        self.assertEqual(pre["mode"], "plan")
+        self.assertEqual(pre["nearest"], "Ab1")
+        self.assertAlmostEqual(next(x for x in pre["levels"] if x["key"] == "CW")["p"], odds.touch(20000, 20400, 0.015), places=15)
+        self.assertAlmostEqual(pre["first_hit"]["p_upper"], (20000 - 19700) / (20150 - 19700))
+        mid = OPEN + (CLOSE - OPEN) * 0.75
+        now = {"price": 20100.0, "asof": (mid - timedelta(minutes=1)).isoformat()}
+        live = odds.level_odds(ss, mid, now, {"session": "2026-12-10", "low": 19990.0, "high": 20160.0, "since": OPEN.isoformat()})
+        self.assertEqual(live["mode"], "live")
+        self.assertAlmostEqual(live["left"], 0.25)
+        self.assertAlmostEqual(live["s"], 0.015 * 0.5)
+        ab = next(x for x in live["levels"] if x["key"] == "Ab1")
+        self.assertTrue(ab["touched"])
+        self.assertIsNone(ab["p"])
+        self.assertEqual(live["nearest"], "CW")
+        stale = odds.level_odds(ss, mid, {"price": 20100.0, "asof": (mid - timedelta(hours=1)).isoformat()}, None)
+        self.assertEqual((stale["mode"], stale["price"]), ("plan", 20000.0))
+        self.assertIn("15 minutes", stale["note"])
+        ss[0]["outcome"] = {"high": 20420.0, "low": 19950.0, "close": 20300.0}
+        fin = odds.level_odds(ss, CLOSE + timedelta(hours=2), None, None)
+        self.assertEqual(fin["mode"], "final")
+        self.assertEqual({x["key"]: x["touched"] for x in fin["levels"]}, {"ZG": False, "CW": True, "PW": False, "Ab1": True})
+        json.dumps(fin, allow_nan=False)
+
+    def test_a_price_time_that_is_not_a_time_is_stale_not_an_error(self):
+        mid = OPEN + timedelta(hours=2)
+        got = odds.level_odds([plan_sess("2026-12-10")], mid, {"price": 20100.0, "asof": "soon"}, None)
+        self.assertEqual(got["mode"], "plan")
+
+    def test_no_plan_is_unavailable(self):
+        self.assertEqual(odds.level_odds([], OPEN, None, None)["status"], "unavailable")
+
+    def test_the_component_samples_the_index_range_in_cash_hours_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
+                               local=True, fetch=lambda m, tf: [])
+            mid = OPEN + timedelta(hours=1)
+            self.assertIsNone(c.seen("NQ", {"price": 1.0, "asof": (OPEN - timedelta(hours=2)).isoformat()}, OPEN - timedelta(hours=1)))
+            for px, k in ((100.0, 0), (104.0, 1), (98.0, 2)):
+                at = mid + timedelta(minutes=k)
+                got = c.seen("NQ", {"price": px, "asof": at.isoformat()}, at)
+            self.assertEqual((got["low"], got["high"], got["n"], got["since"]), (98.0, 104.0, 3, mid.isoformat()))
+            again = QuantComponent(workers=dict, root=Path(tmp), record_dirs=[], tradier=lambda: None, quiet=lambda n: True,
+                                   local=True, fetch=lambda m, tf: [])
+            self.assertEqual(again.seen("NQ", None, mid)["high"], 104.0)                   # kept across a restart
+            nxt = marketcal.rth_open_dt(date(2026, 12, 11)) + timedelta(minutes=5)
+            self.assertEqual(again.seen("NQ", {"price": 200.0, "asof": nxt.isoformat()}, nxt)["low"], 200.0)   # a new day
 
 
 class Page(unittest.TestCase):
@@ -377,7 +493,7 @@ class Page(unittest.TestCase):
         self.assertIn('data-p="quant"', self.HTML)
         self.assertIn('<div id="quantView" hidden>', self.HTML)
         self.assertIn('"quant", "Quant", "QNT"', self.JS)
-        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+\]")
+        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+\]")
 
     def test_the_hosted_site_says_local_only(self):
         self.assertIn('if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}', self.JS)
@@ -387,6 +503,12 @@ class Page(unittest.TestCase):
         self.assertEqual(d["version"], 1)
         self.assertEqual(d["vol"]["garch"]["sessions"], desk.GARCH_N)
         self.assertEqual(d["vol"]["min_cover"], desk.MIN_COVER)
+        v2 = json.loads((ROOT / "studies" / "quant" / "v2.json").read_text(encoding="utf-8"))
+        self.assertEqual(v2["version"], 2)
+        self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
+        self.assertIn("odds", v2)
+        from gexpro import quant
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v2.json", "quant-v2"))
 
 
 if __name__ == "__main__":

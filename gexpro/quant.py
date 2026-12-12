@@ -8,7 +8,8 @@ Inputs, per market:
             changed once its 5 minutes are over), so the sample grows day by day
   sessions  frozen pre-open plans and their grades: the smile record's session files, else the OCC record's
   history   Tradier daily NDX / SPX / VIX (gexsys/quant/history.py), refitted with GARCH once per new close
-  index     the live index price and its time, from the market's worker
+  index     the live index price and its time, from the market's worker; in cash hours its range is sampled each
+            pass and kept in <root>/quant/seen-<M>.json (Level odds: which levels the session has touched)
 """
 from __future__ import annotations
 
@@ -22,18 +23,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from gexsys import atomic, heatmap
-from gexsys.quant import desk, garch
+from gexsys import atomic, heatmap, marketcal
+from gexsys.quant import desk, garch, odds
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v1.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v2.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v1"
+VERSION = "quant-v2"
 
 
 def def_hash() -> Optional[str]:
@@ -128,12 +129,32 @@ class QuantComponent:
         self.fits[sym] = f
         return f
 
+    def seen(self, market: str, index_now: Optional[dict], now: datetime) -> Optional[dict]:
+        """The index's range sampled in today's cash session so far (a sample per pass), kept on disk so a restart
+        keeps it. A price older than odds.STALE_S is not a sample."""
+        p = self.root / "quant" / f"seen-{market}.json"
+        try:
+            held = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            held = None
+        today = now.astimezone(marketcal.NY).date()
+        price, at = (index_now or {}).get("price"), (index_now or {}).get("asof")
+        age = odds.age_s(at, now)
+        if not (price and age is not None and age <= odds.STALE_S and marketcal.session_state(now) == "RTH"):
+            return held
+        if not held or held.get("session") != today.isoformat():
+            held = {"session": today.isoformat(), "low": price, "high": price, "since": at, "n": 0}
+        held.update(low=min(held["low"], price), high=max(held["high"], price), last=at, n=held.get("n", 0) + 1)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        atomic.write_text(p, json.dumps(held))
+        return held
+
     # ------------------------------------------------------------------ the pass
     def compute(self, market: str, w, now: datetime) -> dict:
         bars = self.bars(market, now)
         sessions, record = read_sessions(self.record_dirs, market)
         s = ((getattr(w, "result", None) or {}).get("summary") or {}) if w else {}
-        index_now = {"price": s.get("ref_price"), "asof": s.get("asof")} if s.get("ref_price") else None
+        index_now = {"price": s.get("ref_price"), "asof": s.get("ref_time") or s.get("asof")} if s.get("ref_price") else None
         sym = INDEX[market]
         f = self.fit(sym)
         vol = desk.vol_desk(sessions, bars, now, index_now, f, f.get("close") if f else None,
@@ -141,6 +162,7 @@ class QuantComponent:
         return {"status": "ok", "market": market, "version": VERSION, "def_sha256": def_hash(),
                 "asof": now.isoformat(), "record": record, "index": sym, "vol": vol,
                 "dist": desk.distribution(bars, sessions, now, index_now),
+                "odds": odds.level_odds(sessions, now, index_now, self.seen(market, index_now, now)),
                 "history": self.history.summary()}
 
     def tick(self, now: Optional[datetime] = None) -> None:

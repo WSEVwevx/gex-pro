@@ -7,6 +7,7 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   garch    the log-likelihood at the fitted parameters, and that no nearby point beats it
   vrp      the VIX premium over the last 504 complete 21-session windows
   dist     the 5-minute returns' excess kurtosis, skew and 1/2/3 sigma coverage
+  odds     the newest plan's touch chances (first passage) and the graded record's touch and hold counts
 Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
 SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
 """
@@ -49,7 +50,7 @@ def same(a, b, tol=TOL) -> bool:
 
 
 def main() -> int:
-    from gexsys.quant import desk, garch
+    from gexsys.quant import desk, garch, odds
     from gexpro.quant import read_sessions
     b = base()
     q = Path(sys.argv[1]) if len(sys.argv) > 1 else b / "quant"          # optional: another Quant folder (records stay the app's)
@@ -140,6 +141,37 @@ def main() -> int:
         for c in d["coverage"]:
             share = sum(1 for x in r if abs(x - mu) <= c["k"] * math.sqrt(m2)) / len(r)
             check(f"{m} within {c['k']} sigma", share, c["share"])
+        # level odds: the plan's chance of each level by this file's own first passage, and the record's counts
+        lo = odds.level_odds(sessions, now, None, None)
+        if lo.get("status") == "ok":
+            pl = next(s["plan"] for s in sessions if s["plan"]["session"] == lo["session"])
+            phi = lambda x: 0.5 * math.erfc(-x / math.sqrt(2))
+            sd = pl["em"] / pl["ref"]
+            for lv in lo["levels"]:
+                x = math.log(lv["price"] / pl["ref"])          # GBM with zero price drift: reflection with the factor S/H
+                up = x > 0
+                mine = (phi((-x - sd * sd / 2) / sd) + pl["ref"] / lv["price"] * phi((-x + sd * sd / 2) / sd)) if up \
+                    else (phi((x + sd * sd / 2) / sd) + pl["ref"] / lv["price"] * phi((x - sd * sd / 2) / sd))
+                check(f"{m} {lo['session']} {lv['key']} plan touch chance", mine, lv["p_plan"])
+            tally = {}
+            for s in sessions:
+                o, p = s.get("outcome") or {}, s["plan"]
+                if s["plan"]["session"] >= lo["session"] or not (o.get("high") and o.get("low") and o.get("close")):
+                    continue
+                for key, pk in (("ZG", "zg"), ("CW", "cw"), ("PW", "pw"), ("Ab1", "ag")):
+                    L = p.get(pk)
+                    if not L or L == p["ref"]:
+                        continue
+                    t = tally.setdefault(key, [0, 0, 0])
+                    t[0] += 1
+                    if min(p["ref"], o["low"]) <= L <= max(p["ref"], o["high"]):
+                        t[1] += 1
+                        t[2] += (o["close"] > L) == (p["ref"] > L)
+            for key, (n_, k_, h_) in tally.items():
+                r = lo["record"]["types"][key]
+                check(f"{m} record {key} n", n_, r["n"])
+                check(f"{m} record {key} touched", k_, r["touched"])
+                check(f"{m} record {key} held", h_, r["held"])
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))

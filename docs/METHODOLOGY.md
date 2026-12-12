@@ -490,7 +490,7 @@ revises some bars after the day). Opens were not captured on the day, so they ca
 
 The system makes no predictive claim; a study that finds nothing says so.
 
-## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v1.json`)
+## 13. Quant tab (`gexpro/quant.py`, `gexsys/quant/`, definition `studies/quant/v2.json`)
 Local app only: its inputs include Tradier data, which never leaves this PC. Every number names its window, unit,
 sample size and time; the definition file's SHA-256 is shown under the cards.
 
@@ -510,9 +510,20 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
   long-run `omega / (1 - alpha - beta)`, annualized over 252 sessions.
 * **VIX premium.** VIX at a close against `100 sqrt(252 mean r^2)` of the S&P 500's next 21 daily log returns, the
   last 504 completed windows (overlapping: about 24 independent). Tradier has no VXN, so NQ shows the S&P 500's.
+* **Level odds.** The frozen plan's ZG, CW, PW and Ab1 as the chance of being reached before the close: first
+  passage of a martingale price whose log has total standard deviation `s = em / ref` over the plan's window,
+  `Phi((m - b)/s) + (S/H) Phi((-b - m)/s)` above (mirrored below), `b = ln(H/S)`, `m = -s^2/2`; in cash hours from the
+  index now with `s` scaled by the square root of the share of the session left. For the nearest level above and
+  below, the upper is reached first with chance `(S - L)/(U - L)`. Beside it, over graded sessions before the plan:
+  touched (the level between the plan's price and the cash high/low), held (the close on the plan's side), with Wilson
+  intervals, the model's mean chance and its Brier score. Checked by a seeded Monte Carlo (the discrete-step paths
+  against the Broadie-Glasserman-shifted barrier, within 3 standard errors).
+  The index is seen only in cash hours (overnight it shows up as the opening gap), so a path that touches a level
+  overnight and returns is not graded as a touch: the model's chance runs above the record by that much, which is why
+  the two are shown side by side.
 * **Distribution.** 5-minute futures log returns kept on this PC, standardized by their mean and population standard
   deviation; coverage within 1/2/3 sigma with Wilson intervals; excess kurtosis `m4 / m2^2 - 3`.
 * **Checks.** Unit tests for every number; a seeded GARCH parameter recovery; `tools/verify_quant.py` (the
   `quant` step of `tools/check.py`) recomputes every panel from the saved files with independent code.
 
-Changelog: v1 (12 Dec 2026) Vol desk and Distribution.
+Changelog: v1 (12 Dec 2026) Vol desk and Distribution. v2 (12 Dec 2026) adds Level odds; v1's definitions unchanged.
