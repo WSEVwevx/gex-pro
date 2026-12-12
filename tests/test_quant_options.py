@@ -108,6 +108,30 @@ class Panel(unittest.TestCase):
         self.assertEqual((p["quotes_at"], p["quote_kind"]), ("2026-12-14T21:15:00+00:00", "end of day"))
         self.assertEqual(self.p["quote_kind"], "quoted")
 
+    def test_a_pass_across_midnight_et_is_read_whole(self):
+        # the raw store files a response under its ET day: one pass from 11:59:50 pm to 12:00:10 am spans two folders
+        import json
+        import tempfile
+        from pathlib import Path
+        from gexsys.providers.tradier_raw import RawStore
+        late = datetime(2026, 12, 15, 4, 59, 50, tzinfo=timezone.utc)                  # 11:59:50 pm ET, 14 Dec
+        body = lambda rows: json.dumps({"options": {"option": rows}}).encode()
+        quote = json.dumps({"quotes": {"quote": {"symbol": "SPX", "last": 7075.0, "trade_date": 0}}}).encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            s = RawStore(Path(tmp))
+            old = late - timedelta(hours=2)                                        # an earlier, complete pass
+            for e in ("2026-12-21", "2026-12-28"):
+                s.save("SPX", "/markets/options/chains", {"symbol": "SPX", "expiration": e}, 200, {}, body([{"strike": 1}]), now=old)
+            s.save("SPX", "/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-21"}, 200, {}, body(chain()), now=late)
+            s.save("SPX", "/markets/quotes", {"symbols": "SPX"}, 200, {}, quote, now=late + timedelta(seconds=10))
+            s.save("SPX", "/markets/options/chains", {"symbol": "SPX", "expiration": "2026-12-28"}, 200, {},
+                   body(chain(exp="2026-12-28")), now=late + timedelta(seconds=20))
+            self.assertEqual(sorted(p.name for p in (Path(tmp) / "SPX").iterdir()), ["20261214", "20261215"])
+            c = O.newest_chain(tmp, "SPX")
+        self.assertEqual(sorted(c["chains"]), ["2026-12-21", "2026-12-28"])
+        self.assertEqual(len(c["chains"]["2026-12-21"]), len(chain()))                 # this pass's file, not the older one
+        self.assertEqual((c["expiration"], c["spot"], c["fetched_at"]), ("2026-12-21", 7075.0, (late + timedelta(seconds=20)).isoformat()))
+
     def test_stale_spot_flagged_and_unavailable_cases(self):
         p = O.panel({EXP: chain()}, EXP, F * 1.0054, None, "SPX", R)    # 12 Dec's NDX: 0.54% from the forward
         self.assertTrue(p["spot_stale"])
