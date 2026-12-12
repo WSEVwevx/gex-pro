@@ -507,8 +507,7 @@ sample size and time; the definition file's SHA-256 is shown under the cards.
 * **GARCH(1,1), Student-t.** Daily index log returns (Tradier `/markets/history`, the last 1,000), mean fixed at the
   sample mean, `h_0` = the sample variance, `omega` estimated (no variance targeting); maximum likelihood by
   Nelder-Mead with restarts until the gradient is below 1e-3. Forecast `h_{T+1} = omega + alpha eps_T^2 + beta h_T`;
-  long-run `omega / (1 - alpha - beta)`, annualized over 252 sessions. NDX on 11 Dec 2026: alpha 0.088, beta 0.868,
-  nu 6.7, next session 1.95% (514 points).
+  long-run `omega / (1 - alpha - beta)`, annualized over 252 sessions.
 * **VIX premium.** VIX at a close against `100 sqrt(252 mean r^2)` of the S&P 500's next 21 daily log returns, the
   last 504 completed windows (overlapping: about 24 independent). Tradier has no VXN, so NQ shows the S&P 500's.
 * **Distribution.** 5-minute futures log returns kept on this PC, standardized by their mean and population standard

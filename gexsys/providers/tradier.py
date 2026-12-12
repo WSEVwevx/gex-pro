@@ -223,8 +223,8 @@ class TradierProvider:
 
     def history(self, symbol: str, start: str, end: str) -> list[dict]:
         """Daily bars from /markets/history, oldest first: [{"date": "YYYY-MM-DD", "open", "high", "low", "close"}].
-        Raw sample (NDX, 11 Dec 2026): history.day = [{"date": "2026-12-11", "open": 26015.5079, "high": 26496.6055,
-        "low": 25946.8298, "close": 26312.8462, "volume": 0}, ...]; one day comes as a dict, none as "history": null.
+        Shape (made-up numbers): history.day = [{"date": "2026-01-02", "open": 100.0, "high": 101.5, "low": 99.25,
+        "close": 100.75, "volume": 0}, ...]; one day comes as a dict, none as "history": null.
         Rows with a missing or non-positive price are left out."""
         data = self._get("/markets/history", symbol=symbol, interval="daily", start=start, end=end)
         out = []
