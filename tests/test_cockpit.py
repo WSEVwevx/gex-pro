@@ -221,7 +221,9 @@ class RibbonDrag(unittest.TestCase):
     def test_slider_not_rebuilt_while_in_use(self):
         js = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
         self.assertIn('if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(', js)
-        self.assertIn("ckRpRaf = setTimeout(full, 180);", js)     # while dragging only the thumb and label move
+        self.assertIn("ckDrag = true; renderCockpit(); ckDrag = false;", js)   # one light render per frame while dragging
+        self.assertIn("if(!ckDrag){ $(\"ckMsg\").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update(); }", js)   # no chart rebuild
+        self.assertIn("ckCurtainAt(ckReplay);", js)                 # the chart follows the replay with a curtain
         self.assertIn("rp.onchange = full;", js)                    # the full redraw on release
         self.assertIn('lv.classList.toggle("ck-off", ckReplay == null);', js)   # no resize at the live end
         self.assertIn("rp.onblur = () => renderCockpit();", js)    # the ribbon catches up once the slider is left

@@ -427,6 +427,17 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
           <button class="ui-opt" role="radio" data-th="dark"><b>Dark</b></button><button class="ui-opt" role="radio" data-th="light"><b>Light</b></button>
         </div>
       </section>
+      <section class="card" data-help="settings">
+        <div class="head"><h2>Chart</h2><span class="sub">the Cockpit and Heatmap charts · saved in this browser</span></div>
+        <div class="chs">
+          <label class="chs-i"><input type="color" id="chs-up"><span>Up candles</span></label>
+          <label class="chs-i"><input type="color" id="chs-down"><span>Down candles</span></label>
+          <label class="chs-i"><input type="color" id="chs-bg"><span>Background</span></label>
+          <label class="chs-i"><input type="color" id="chs-vwap"><span>VWAP</span></label>
+          <label class="chs-i"><select id="chs-grid"><option value="off">No grid</option><option value="faint">Faint price grid</option><option value="lines">Price and time grid</option></select><span>Grid</span></label>
+          <button class="btn ghost" id="chs-reset">Use the look's colours</button>
+        </div>
+      </section>
     </div>
 
     <!-- DATA HEALTH: every outside source, when it last worked, whether its last try failed -->

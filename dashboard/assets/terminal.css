@@ -979,3 +979,4 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .ck-bd{display:block;font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}.ck-bd.wide{opacity:.5}
 .ck-rpt{font-size:var(--fs-xs);color:var(--ink3);font-variant-numeric:tabular-nums;min-width:7ch;text-align:right}
 .ck-off{visibility:hidden}
+.chs{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}.chs-i{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--ink2);cursor:pointer}.chs-i input[type=color]{width:34px;height:24px;padding:0;border:1px solid var(--line2);border-radius:var(--r-1);background:none;cursor:pointer}.chs-i select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r-1);padding:0 var(--sp-1)}
