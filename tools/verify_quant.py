@@ -11,6 +11,7 @@ history (<root>/quant/history-<SYM>.json) and the smile record's frozen plans. R
   edge     the bias row's graded calls and its Wilson interval
   risk     the 99% normal and historical VaR and the normal VaR's backtest breaches
   regime   the filtered chance of stormy at the last bar, given the fitted parameters
+  pair     the NDX-SPX cointegrating slope and the ADF t-stat, from closed-form regressions
 Tolerances, fixed before running: relative 1e-9 (closed forms), 1e-6 (the log-likelihood). Prints ALL MATCH, or
 SKIP when this PC has no saved Quant files yet (a fresh install, GitHub).
 """
@@ -239,6 +240,29 @@ def main() -> int:
                     j_ = [pr[0] * dens[0], pr[1] * dens[1]]
                     f_ = [j_[0] / sum(j_), j_[1] / sum(j_)]
                 check(f"{m} regime P(stormy) now", f_[1], got["now"]["p_stormy"])
+    # the NDX-SPX pair: two closed-form regressions (2 x 2 normal equations) by this file's own code
+    if "NDX" in hist and "SPX" in hist:
+        from gexsys.quant import strategies as strat_mod
+        A_, B_ = dict(hist["NDX"]), dict(hist["SPX"])
+        days_ = sorted(set(A_) & set(B_))[-504:]
+        y_ = [math.log(A_[d]) for d in days_]
+        x_ = [math.log(B_[d]) for d in days_]
+        n_ = len(days_)
+        mx, my = sum(x_) / n_, sum(y_) / n_
+        bb = sum((u - mx) * (v - my) for u, v in zip(x_, y_)) / sum((u - mx) ** 2 for u in x_)
+        e_ = [v - (my - bb * mx) - bb * u for u, v in zip(x_, y_)]
+        de_ = [e_[i] - e_[i - 1] for i in range(1, n_)]
+        Y, X1, X2 = de_[1:], e_[1:-1], de_[:-1]
+        s11, s12, s22 = sum(v * v for v in X1), sum(u * v for u, v in zip(X1, X2)), sum(v * v for v in X2)
+        s1y, s2y = sum(u * v for u, v in zip(X1, Y)), sum(u * v for u, v in zip(X2, Y))
+        det = s11 * s22 - s12 * s12
+        lam_ = (s22 * s1y - s12 * s2y) / det
+        ph_ = (s11 * s2y - s12 * s1y) / det
+        rss = sum((v - lam_ * a - ph_ * c) ** 2 for v, a, c in zip(Y, X1, X2))
+        t_ = lam_ / math.sqrt(rss / (len(Y) - 2) * s22 / det)
+        got = strat_mod.engle_granger(hist["NDX"], hist["SPX"])
+        check("pair beta", bb, got["beta"])
+        check("pair ADF t", t_, got["t"])
     for line in bad:
         print("MISMATCH", line)
     print(f"{n} checks: " + ("ALL MATCH" if not bad else f"{len(bad)} MISMATCH"))

@@ -555,6 +555,9 @@ class Edge(unittest.TestCase):
             self.assertEqual(rows["pin"]["verdict"], "too few (0)")
             self.assertIsNotNone(rows["pin"]["counted_at"])
             self.assertEqual(rows["cw"]["why"], "test")
+            st = {r["key"]: r for r in c.edge_lab("NQ", [])["strategies"]}
+            self.assertEqual(st["opening_range"]["why"], "test")       # the saved studies' own reason
+            self.assertEqual(st["ndx_spx_pair"]["status"], "unavailable")
 
 
 class Page(unittest.TestCase):
@@ -580,7 +583,7 @@ class Page(unittest.TestCase):
         self.assertEqual({k: v2[k] for k in ("vol", "dist")}, {k: d[k] for k in ("vol", "dist")})     # v2 only adds
         self.assertIn("odds", v2)
         from gexpro import quant
-        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v5.json", "quant-v5"))
+        self.assertEqual((quant.DEF_PATH.name, quant.VERSION), ("v6.json", "quant-v6"))
 
 
 if __name__ == "__main__":

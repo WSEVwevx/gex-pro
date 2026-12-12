@@ -1,0 +1,31 @@
+{
+  "study": "rules",
+  "rule": "opex_pin",
+  "version": 1,
+  "written": "2026-12-12, before any result of this rule was computed",
+  "hypothetical": "every trade is hypothetical: no order is ever placed; not advice",
+  "sessions": "the rule tester's sessions (gexpro/rules.py join): graded main track-record plans with the archive's futures 1-minute bars of that day, RTH only; levels and the expected move in futures points through the plan's 09:30 ratio",
+  "units": {
+    "tick": 0.25,
+    "point_value_usd": {
+      "NQ": 20,
+      "ES": 50
+    },
+    "fees_round_turn_usd": 4.0,
+    "slippage": "1 tick against us on entry and on exit"
+  },
+  "one_trade": "at most one trade per session and market",
+  "hit": "a trade whose dollars after slippage and fees are above 0",
+  "verdict": "too few (n) under min_n trades; edge only when the hit rate's Wilson interval at the Sidak level 1 - 0.95^(1/N) lies above the baseline AND the Deflated Sharpe ratio is above 0.95 (N = the sum of grid points in studies/rules/tries.json); else no edge found",
+  "min_n": 30,
+  "baseline": 0.5,
+  "effect": 0.6,
+  "statistics": "per trade: points and dollars with Newey-West standard errors (lag floor(4 (n/100)^(2/9))); Sharpe = mean / sd of dollars per trade with its Newey-West t-stat; maximum drawdown of cumulative dollars; Deflated Sharpe (Bailey and Lopez de Prado) with sigma(SR) the spread of the Sharpe ratios of the strategy rows that have one (unavailable with fewer than 2); half-Kelly from the lower end of the 95% Wilson interval and the average win over the average loss (0 when negative)",
+  "roll_weeks": "trades in a futures roll week are counted and flagged",
+  "look_ahead": "every input is the frozen plan (before 09:30) or a bar at or before the signal; entries at the next bar's open; tools/stress/lookahead_audit.py L11",
+  "question": "In the last hour of an expiry day, does price drift toward the largest gamma strike?",
+  "expiry_days": "every trading day (SPX and NDX list daily expirations); the monthly expiry (third Friday) is counted beside",
+  "strike": "the plan's largest absolute gamma strike (Ab1, futures points)",
+  "entry": "the bar starting 60 minutes before the close (15:00, or 12:00 on an early close): its open, 1 tick against us, toward the strike; no trade when the strike is within 4 ticks of that open",
+  "exit": "the last RTH bar's close, 1 tick against us; no stop, no target"
+}

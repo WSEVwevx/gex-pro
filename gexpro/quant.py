@@ -26,17 +26,17 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, heatmap, marketcal
-from gexsys.quant import desk, edge, garch, odds, regime, risk
+from gexsys.quant import desk, edge, garch, odds, regime, risk, strategies
 from gexsys.quant.history import DailyHistory
 from gexsys.service import primary
 
 log = logging.getLogger("gexpro.quant")
 
-DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v5.json"
+DEF_PATH = Path(__file__).resolve().parent.parent / "studies" / "quant" / "v6.json"
 EVERY_S = 60
 BARS_EVERY_S = 300
 INDEX = {"NQ": "NDX", "ES": "SPX"}
-VERSION = "quant-v5"
+VERSION = "quant-v6"
 COUNT_EVERY_S = 6 * 3600
 
 
@@ -101,7 +101,9 @@ class QuantComponent:
         self.fits: dict = {}                 # symbol -> fit (with the last date it used)
         self.bars_status: dict = {}          # market -> {"ok", "error", "n"}
         self._bars_at: dict = {}
+        self._pair: dict = {}                # the NDX-SPX test, keyed by the newest common date
         self._regime_fits: dict = {}         # market -> the HMM fit and its training data's key (one fit a session)
+        self.studies_cached: Optional[dict] = None         # the last studies.json read (its strategy rows and time)
         self.pass_status = {"ok": None, "error": None, "seconds": None}
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -183,13 +185,30 @@ class QuantComponent:
         except (OSError, ValueError):
             return None
 
+    def pair(self) -> Optional[dict]:
+        """The NDX-SPX Engle-Granger test on the Tradier daily closes, recomputed only when a new close arrives."""
+        a, b = self.history.closes("NDX"), self.history.closes("SPX")
+        if not a or not b:
+            return None
+        key = (a[-1][0], b[-1][0], len(a), len(b))
+        if self._pair.get("key") != key:
+            try:
+                res = strategies.engle_granger(a, b)
+            except (ValueError, ZeroDivisionError) as e:
+                res = {"status": "unavailable", "why": f"the test failed: {type(e).__name__}: {e}"[:200]}
+            self._pair = {"key": key, "res": res}
+        return self._pair["res"]
+
     def edge_lab(self, market: str, sessions: list) -> dict:
         from gexpro import rules                        # the trial registry's count (studies/rules/tries.json)
         d = definition().get("edge")
         if not d:
             return {"status": "unavailable", "why": "no Edge lab definition"}
-        out = edge.system_signals(market, sessions, self.studies(), self.counts["bands"], self.counts["pins"], d,
+        self.studies_cached = self.studies()
+        out = edge.system_signals(market, sessions, self.studies_cached, self.counts["bands"], self.counts["pins"], d,
                                   rules.tries())
+        out["strategies"] = edge.strategy_rows(self.studies_cached, market, self.pair())
+        out["studies_at"] = (self.studies_cached or {}).get("computed_at")
         for r in out["rows"]:
             if r["key"] in ("band_width", "pin"):
                 r["counted_at"] = self.counts["at"]

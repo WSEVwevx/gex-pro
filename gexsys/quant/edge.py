@@ -122,6 +122,54 @@ def count_row(key: str, name: str, days: list, d: dict) -> dict:
             "first": days[0] if days else None, "last": days[-1] if days else None}
 
 
+STRATEGY_NAMES = {"gamma_reversion": "Gamma-regime reversion", "opening_range": "Opening range trend",
+                  "variance_premium": "Variance premium: range day", "opex_pin": "Expiry-day pin drift"}
+
+
+def strategy_rows(studies: Optional[dict], market: str, pair: Optional[dict]) -> list:
+    """The hypothetical strategies: the Backtesting runner's saved rows (gexpro/studies.py; never recomputed here),
+    the wall-touch rule's own result (fade_first_touch, already registered: shown, not run again) and the NDX-SPX
+    cointegration test."""
+    m = ((studies or {}).get("markets") or {}).get(market)
+    why = (studies or {}).get("unavailable") or "the Backtesting studies have not run on this PC yet"
+    out = []
+    st = (m or {}).get("strategies")
+    for key, name in STRATEGY_NAMES.items():
+        r = ((st or {}).get("rows") or {}).get(key)
+        if not r:
+            out.append({"key": key, "name": name, "study": f"studies/rules/{key}_v1.json", "status": "unavailable",
+                        "verdict": "unavailable", "why": why if not m else "not computed yet: the studies recompute when their key changes"})
+            continue
+        out.append(dict(r, key=key, name=name, study=f"studies/rules/{key}_v1.json",
+                        data_through=st.get("data_through"), sessions=st.get("sessions"),
+                        skipped=st.get("skipped") or []))
+    ru = (m or {}).get("rules")
+    if ru:
+        n = ru.get("oos_trades", 0)
+        named = "rule fade_first_touch:" in " ".join((m.get("verdict") or {}).get("edge") or [])
+        tested = ru.get("status") == "tested"
+        row = {"key": "fade_first_touch", "name": "Wall touch (fade the first touch)", "kind": "trade",
+               "study": "studies/rules/fade_first_touch_v1.json", "n": n, "min_n": 30, "needed": 30,
+               "status": "edge" if named else ("none" if tested else "few"),
+               "verdict": "edge" if named else ("no edge found" if tested else f"too few ({n})"),
+               "data_through": ru.get("data_through"), "note": "walk-forward over 8 grid points (Backtesting tab)"}
+        if tested:
+            per = (ru.get("per_trade") or {}).get("usd") or {}
+            row.update(rate=ru.get("win_rate"), mean_usd=per.get("mean"), max_drawdown_usd=ru.get("max_drawdown_usd"))
+        out.append(row)
+    else:
+        out.append({"key": "fade_first_touch", "name": "Wall touch (fade the first touch)", "status": "unavailable",
+                    "verdict": "unavailable", "why": why, "study": "studies/rules/fade_first_touch_v1.json"})
+    p = pair or {"status": "unavailable", "why": "no daily history yet"}
+    row = {"key": "ndx_spx_pair", "name": "NDX-SPX pair", "kind": "test", "study": "studies/rules/ndx_spx_pair_v1.json"}
+    if p.get("status") != "ok":
+        out.append(dict(row, status="unavailable", verdict="unavailable", why=p.get("why")))
+    else:
+        out.append(dict(row, **{k: p[k] for k in ("t", "cv", "half_life", "lambda", "beta", "n", "first", "last")},
+                        status="none", verdict=p["verdict"]))
+    return out
+
+
 # ------------------------------------------------------------------ session counters (moved from tools/band_studies.py)
 def band_sessions(root: Path) -> dict:
     """{(market, chain): [ET days with a bands pass whose calculation is before 09:30 ET]}."""
@@ -181,5 +229,5 @@ def system_signals(market: str, sessions: Sequence[dict], studies: Optional[dict
     rows = [bias_row(sessions, d["bias"], n_tries), *wall_rows(studies, market),
             count_row("band_width", "Narrow band holds more", best(bands, market), d["band_width"]),
             count_row("pin", "Pin candidate beats baselines", best(pins, market), d["pin"])]
-    return {"status": "ok", "rows": rows, "tries": n_tries, "luck": 1 - 0.95 ** n_tries,
+    return {"status": "ok", "market": market, "rows": rows, "tries": n_tries, "luck": 1 - 0.95 ** n_tries,
             "sidak_alpha": sidak_alpha(n_tries), "hypothetical": True}

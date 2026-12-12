@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[188,272,378,405,270,344,295]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,405,361,380,368,390,400]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,353,289]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,382,406]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1424,7 +1424,7 @@ const HELP = {
     body: `<p><b>Touch by close</b> (a model): the price as a martingale whose move over the window is the plan's implied move; the chance of reaching a level H from S is the first-passage probability Φ((m−b)/s) + (S/H)·Φ((−b−m)/s) above (mirrored below), b = ln(H/S), s = implied move / price, m = −s²/2. Before the open it uses the plan's price and its whole move; in the cash session the index now and the share of the session left. A level the session has already reached says <b>touched</b>.</p><p><b>First</b>: for the nearest level above and below, the chance the upper one is reached first, (S−L)/(U−L).</p><p><b>Record</b>, beside it: over the graded sessions before this one, how often that kind of level was touched (the level between the plan's price and the cash session's range) and, once touched, how often the close stayed on the plan's side (held), with 95% Wilson intervals and n. <b>Model at plan</b> is the model's average chance over the same sessions: if it sits far from the touch rate, the model is miscalibrated.</p>`,
     watch: ["The nearest level's chance above 50% with a record that agrees", "Model at plan far from the touch rate: trust the record over the model"]},
   quant_edge: {title: "Edge lab", tldr: "Does each system signal beat its baseline? One pre-registered study per row, with a plain verdict.",
-    body: `<p>Each row is a study written down before its result. <b>Too few (n)</b>: below the study's minimum sample, so no test is run. <b>Edge</b>: the hit rate's Wilson interval, widened for every test ever run (the Šidák level 1 − 0.95<sup>1/N</sup>, N from <b>studies/rules/tries.json</b>), clears the baseline. Otherwise <b>no edge found</b>, a valid result.</p><p>The ring is sessions collected against sessions needed: the study's minimum, or the sample that would show the effect written in the study with 80% power at the same Šidák level the verdict uses. The interval shown beside a rate is the usual 95% one; the verdict uses the wider Šidák interval, so a 95% interval that clears the baseline can still read "no edge found". <b>Chance at least one is luck</b> = 1 − 0.95<sup>N</sup>: exact if the tests were independent; they are not (a rule's grid points move together), so read it as an upper-bound style figure.</p><p>The wall rows come from the Backtesting tab's level-reaction study, with that study's own verdict. Everything here is hypothetical, not advice.</p>`,
+    body: `<p>Each row is a study written down before its result. <b>Too few (n)</b>: below the study's minimum sample, so no test is run. <b>Edge</b>: the hit rate's Wilson interval, widened for every test ever run (the Šidák level 1 − 0.95<sup>1/N</sup>, N from <b>studies/rules/tries.json</b>), clears the baseline. Otherwise <b>no edge found</b>, a valid result.</p><p>The ring is sessions collected against sessions needed: the study's minimum, or the sample that would show the effect written in the study with 80% power at the same Šidák level the verdict uses. The interval shown beside a rate is the usual 95% one; the verdict uses the wider Šidák interval, so a 95% interval that clears the baseline can still read "no edge found". <b>Chance at least one is luck</b> = 1 − 0.95<sup>N</sup>: exact if the tests were independent; they are not (a rule's grid points move together), so read it as an upper-bound style figure.</p><p>The wall rows come from the Backtesting tab's level-reaction study, with that study's own verdict.</p><p><b>Hypothetical strategies</b>: each rule is written down in <b>studies/rules/</b> before its first run and registered as one more try. A trade row's verdict needs at least 30 trades, a Šidák-level hit-rate interval above 50% and a <b>Deflated Sharpe</b> above 95% (the Sharpe ratio discounted for the number of tries). <b>Per trade</b>: average dollars for one contract with its Newey-West standard error. <b>Half-Kelly</b>: half the Kelly fraction from the lower end of the hit-rate interval. The pair row is a cointegration test only: no pair rule is registered while the two indices are not cointegrated. Everything here is hypothetical, not advice.</p>`,
     watch: ["A ring filling up: a verdict is coming", "\"No edge found\" with a full ring is an answer, not a failure"]},
   quant_regime: {title: "Regime", tldr: "Is the market calm or stormy right now? A two-state model of 5-minute returns, using only what was known at each bar.",
     body: `<p>A hidden Markov model with two states, <b>calm</b> and <b>stormy</b> (the one with the larger swings). Its parameters are fitted on up to 20 earlier sessions, never the one shown. The ribbon is each bar's <b>filtered</b> chance of stormy: computed from that bar and the bars before it only, so it never redraws with hindsight.</p><p><b>Big prints</b>: 5-minute moves of more than 3 calm standard deviations. For each, Bayes' rule: the <b>prior</b>, written down before the print, is the model's chance of a switch into stormy at that bar; the <b>posterior</b> is that chance after seeing the print. A small posterior means one big bar alone did not change the regime.</p><p>Futures returns; roll weeks are flagged (the continuous contract can jump).</p>`,
@@ -2015,7 +2015,27 @@ function qtEdge(E){
     const ring = have != null && need ? `${qtRing(have, need)}<span>${num(have, 0)} / ${num(need, 0)}</span>` : "-";
     return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${base}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}${r.paused_since ? ` <span class="qt-dim">series paused since ${sday(r.paused_since)}</span>` : ""}</td></tr>`;
   }).join("");
-  return `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Signal</th><th>Sessions / needed</th><th>Hit rate</th><th>Baseline</th><th>Verdict</th></tr>${rows}</table><div class="qt-meta">${E.tries} tries registered · chance at least one is luck ${qtPc(E.luck)} (exact if independent, an upper bound if correlated) · each verdict at the Šidák level ${num(100 * E.sidak_alpha, 2)}% · hypothetical, not advice</div>`;
+  const S = E.strategies || [], usd = (v, d = 0) => v == null ? "-" : (v < 0 ? "−$" : "$") + num(Math.abs(v), d);
+  const srows = S.map(r => {
+    const tone = r.status === "edge" ? "pos" : r.status === "unavailable" ? "dim" : r.status === "none" ? "" : "warn";
+    const few = r.status === "few" || r.status === "unavailable";
+    const ring = r.n != null && (r.needed || r.min_n) ? `${qtRing(r.n, r.needed || r.min_n)}<span>${num(r.n, 0)} / ${num(r.needed || r.min_n, 0)}</span>` : "-";
+    let rate = "-", per = "-";
+    if(r.kind === "test" && r.t != null){
+      per = `ADF t ${num(r.t, 2)} <span class="qt-dim">vs ${num(r.cv, 2)} at 5%${r.half_life ? ` · half-life ${num(r.half_life, 0)} d` : ""}</span>`;
+    } else if(!few){
+      rate = r.rate == null ? "-" : `${qtPc(r.rate)}${r.ci ? ` <span class="qt-dim">${qtCi(r.ci)}</span>` : ""}`;
+      if(r.kind !== "call" && r.mean_usd != null){
+        const bits = [r.se_usd != null ? `±${num(r.se_usd, 0)}` : "", r.sharpe != null ? `Sharpe ${num(r.sharpe, 2)}${r.t_stat != null ? ` (t ${num(r.t_stat, 1)})` : ""}` : "",
+                      r.dsr != null ? `DSR ${qtPc(r.dsr)}` : "", r.max_drawdown_usd != null ? `max drawdown ${usd(r.max_drawdown_usd)}` : "",
+                      r.half_kelly != null ? `half-Kelly ${qtPc(r.half_kelly)}` : ""].filter(Boolean).join(" · ");
+        per = `${usd(r.mean_usd)}${bits ? ` <span class="qt-dim">${bits}</span>` : ""}`;
+      }
+    }
+    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${per}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}</td></tr>`;
+  }).join("");
+  const strat = S.length ? `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Hypothetical strategy</th><th>Trades / needed</th><th>Hit rate</th><th>Per trade, one contract</th><th>Verdict</th></tr>${srows}</table><div class="qt-meta">one ${esc(E.market || "")} contract per trade, after 1 tick of slippage each way and $4 fees · trades from the Backtesting runner, sessions ${sday((S.find(r => r.data_through) || {}).data_through)} and before${((S.find(r => r.skipped) || {}).skipped || []).map(k => ` · ${sday(k.session)} left out: ${esc(k.why)}`).join("")}${E.studies_at ? ` · computed ${esc(new Date(E.studies_at).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET` : ""} · rules only, never orders, not advice</div>` : "";
+  return `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Signal</th><th>Sessions / needed</th><th>Hit rate</th><th>Baseline</th><th>Verdict</th></tr>${rows}</table>${strat}<div class="qt-meta">${E.tries} tries registered · chance at least one is luck ${qtPc(E.luck)} (exact if independent, an upper bound if correlated) · each verdict at the Šidák level ${num(100 * E.sidak_alpha, 2)}% · hypothetical, not advice</div>`;
 }
 function qtReg(G){
   if(!G || G.status !== "ok") return `<div class="qt-na">${esc((G && G.why) || "unavailable")}</div>`;
@@ -2032,7 +2052,7 @@ function qtReg(G){
   const T = G.train;
   return `${ribbon}${tbl}${big}<div class="qt-meta">${G.big.length} big print${G.big.length === 1 ? "" : "s"} this session · fitted on ${num(T.n, 0)} returns, ${T.sessions} session${T.sessions === 1 ? "" : "s"} ${sday(T.first)} to ${sday(T.last)} (never this one${T.partial && T.partial.length ? "; partial: " + T.partial.map(sday).join(", ") : ""}) · ${T.converged ? "converged" : "not converged"} in ${T.iterations} iterations · filtered, never smoothed${G.roll_week ? " · futures roll week" : ""}</div>`;
 }
-function qtRisk(K){
+function qtRisk(K, S){
   if(!K || K.status !== "ok") return `<div class="qt-na">${esc((K && K.why) || "unavailable")}</div>`;
   const cell = v => v && v.var != null ? `${num(v.points, 0)} pts <span class="qt-dim">$${num(v.usd, 0)}</span>` : `<span class="qt-dim">${esc((v && v.why) ? "not valid" : "-")}</span>`;
   const es = v => v && v.es != null ? `${num(v.es_points, 0)} pts <span class="qt-dim">$${num(v.es_usd, 0)}</span>` : `<span class="qt-dim">-</span>`;
@@ -2041,12 +2061,13 @@ function qtRisk(K){
   const tn = v => v && v.tail_n ? ` <span class="qt-dim">(${v.tail_n} days)</span>` : "";
   const body = names.map(([k, n]) => `<tr><td>${n}</td><td>${cell(a[k])}</td><td>${es(a[k])}${k === "historical" ? tn(a[k]) : ""}</td><td>${cell(b[k])}</td><td>${es(b[k])}${k === "historical" ? tn(b[k]) : ""}</td></tr>`).join("");
   const W = K.window, B = K.backtest;
+  const dd = (S || []).filter(r => r.max_drawdown_usd != null && r.n).map(r => `${esc(r.name.toLowerCase())} $${num(r.max_drawdown_usd, 0)} (${r.n} trades)`).join(", ");
   let bt = `<div class="qt-meta">${esc((B && B.why) || "backtest unavailable")}</div>`;
   if(B && B.status === "ok"){
     const kp = c => `${c.x} <span class="qt-dim">vs ${num(c.expected, 1)} · p ${c.p_value < 0.001 ? "<0.001" : num(c.p_value, 3)}</span>`;
     bt = `<table class="qt-tbl qt-otbl"><tr><th>Backtest, last ${B.n} sessions</th><th>Breaches at 95%</th><th>Breaches at 99%</th></tr>${["historical", "normal"].map(k => `<tr><td>${k === "normal" ? "Normal" : "Historical"} VaR</td><td>${kp(B.levels["0.95"][k])}</td><td>${kp(B.levels["0.99"][k])}</td></tr>`).join("")}</table>`;
   }
-  return `<table class="qt-tbl qt-otbl"><tr><th>One ${esc(K.market)} contract, one session</th><th>VaR 95%</th><th>ES 95%</th><th>VaR 99%</th><th>ES 99%</th></tr>${body}</table>${bt}<div class="qt-meta">${W.n} daily returns, ${sday(W.first)} to ${sday(W.last)}${K.roll_week ? " · futures roll week" : ""} · skew ${num(W.skew, 2)} · excess kurtosis ${num(W.kurt, 2)} · $${num(K.mult, 0)} a point · Edge lab strategies' drawdown: no strategy rows yet · hypothetical, not advice</div>`;
+  return `<table class="qt-tbl qt-otbl"><tr><th>One ${esc(K.market)} contract, one session</th><th>VaR 95%</th><th>ES 95%</th><th>VaR 99%</th><th>ES 99%</th></tr>${body}</table>${bt}<div class="qt-meta">${W.n} daily returns, ${sdayY(W.first)} to ${sdayY(W.last)}${K.roll_week ? " · futures roll week" : ""} · skew ${num(W.skew, 2)} · excess kurtosis ${num(W.kurt, 2)} · $${num(K.mult, 0)} a point · ${dd ? `Edge lab strategies' max drawdown: ${dd}` : "Edge lab strategies' drawdown: none traded yet"} · hypothetical, not advice</div>`;
 }
 function renderQuant(){
   const Q = quant, hero = $("qtHero");
@@ -2072,7 +2093,7 @@ function renderQuant(){
   k.push(KH ? qtK("var", "1-day VaR 99%", `$${num(KH.usd, 0)}`, `historical · one ${Q.market} contract · ${num(KH.points, 0)} pts · ${Q.risk.window.n} sessions to ${sday(Q.risk.asof)}`, "warn")
             : qtK("var", "1-day VaR 99%", "-", esc((Q.risk || {}).why || "unavailable"), "dim"));
   const RN = (Q.regime || {}).status === "ok" ? Q.regime.now : null;
-  k.push(RN ? qtK("regime", "Regime", RN.p_stormy >= 0.5 ? `Stormy ${qtPc(RN.p_stormy)}` : `Calm ${qtPc(1 - RN.p_stormy)}`, `filtered · ${Q.market} 5-min · ${num(Q.regime.train.n, 0)} returns fitted · as of ${etTime(new Date(RN.t * 1000).toISOString())} ET`, RN.p_stormy >= 0.5 ? "warn" : "")
+  k.push(RN ? qtK("regime", "Regime", RN.p_stormy >= 0.5 ? "Stormy" : "Calm", `${qtPc(RN.p_stormy >= 0.5 ? RN.p_stormy : 1 - RN.p_stormy)} chance · filtered · ${Q.market} 5-min · ${num(Q.regime.train.n, 0)} returns fitted · as of ${etTime(new Date(RN.t * 1000).toISOString())} ET`, RN.p_stormy >= 0.5 ? "warn" : "")
             : qtK("regime", "Regime", "-", esc((Q.regime || {}).why || "unavailable"), "dim"));
   hero.innerHTML = k.join("");
   $("qtOddsSub").textContent = O.status === "ok" ? `${sday(O.session)} plan · ${O.mode === "live" ? "live" : O.mode === "final" ? "graded" : "before the open"}${O.regime ? " · " + O.regime.toLowerCase() + " gamma" : ""}` : "";
@@ -2083,7 +2104,7 @@ function renderQuant(){
   $("qtReg").innerHTML = qtReg(RG);
   const K = Q.risk || {};
   $("qtRiskSub").textContent = K.status === "ok" ? `${K.market} · ${Q.index} daily · close ${num(K.close, 2)} on ${sday(K.asof)} · hypothetical` : "";
-  $("qtRisk").innerHTML = qtRisk(K);
+  $("qtRisk").innerHTML = qtRisk(K, (Q.edge || {}).strategies);
   $("qtOdds").innerHTML = qtOdds(O.status === "ok" ? Object.assign({index: Q.index}, O) : O);
   // Vol desk
   $("qtVolSub").textContent = Q.record ? `plans: ${Q.record === "trackrecord-smile" ? "smile record" : "OCC record"} · bars: futures 5-min` : "no plan record";
