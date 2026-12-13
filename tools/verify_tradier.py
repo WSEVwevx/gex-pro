@@ -12,8 +12,9 @@ A snapshot made on the forward path (it carries "forward": engine forward_math) 
 put-call parity forwards and discounts per (root, expiry), ETF options on the reference's basis (docs/METHODOLOGY.md 4a).
 Each chain is the pass's own call, else the newest earlier one, as the app prices its far tier from its last batch.
 
-Tolerances, fixed before any run (go.md section 3.4): reference price exact (0.01), walls exact, net within 2%, zero
-gamma within 0.3% of price. Prints one line per check and "ALL MATCH" when every market matches; a market with no
+Tolerances, fixed before any run: reference price exact (0.01), walls exact, net within 0.5%, zero gamma within 0.05%
+of price, one step of the 201-point grid (notes/prompts/verify-all.md, 13 Dec 2026; were 2% and 0.3%, about 79 NQ
+points, from go.md section 3.4). Prints one line per check and "ALL MATCH" when every market matches; a market with no
 saved session pass is a SKIP. Exit 1 on a mismatch.
 """
 from __future__ import annotations
@@ -21,6 +22,8 @@ from __future__ import annotations
 import argparse
 import bisect
 import email.utils
+import ast
+import hashlib
 import json
 import math
 import os
@@ -36,13 +39,38 @@ from gexsys.providers import tradier_raw  # noqa: E402
 MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"}, "SPY")}
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
-TOL_NET, TOL_ZG = 0.02, 0.003
+TOL_NET, TOL_ZG = 0.005, 0.0005
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
 # 7b81f80, 8 Dec 2026 6:44 PM CT (a refused quote takes its parity twin's IV; 6a9a562 the same day: a chain answered
 # after its expiry is left out, which moved the 7 Dec 3:59:57 PM ET NQ pass by about -1.0B). Move it with each rule change.
 RULES_SINCE = datetime(2026, 12, 9, 0, 44, 44, tzinfo=timezone.utc)
+# The files whose code makes the Tradier levels. Their code (comments, docstrings and layout left out) is hashed into
+# RULES_HASH, and tests/test_verify_tradier.py fails when it changes, so a rule change is never left unseen (verify-all
+# 1.4, 13 Dec 2026). On a change: python tools/replay_recount.py (the newest saved session on the new code); if it still
+# matches, set RULES_HASH to rules_hash(); if not, fix this file to the new rule and move RULES_SINCE too.
+RULE_FILES = ("gexsys/engine.py", "gexsys/pricing.py", "gexsys/parity.py", "gexsys/normalize.py", "gexsys/levels.py",
+              "gexsys/providers/tradier.py", "gexsys/providers/common.py")
+RULES_HASH = "b0e8157bcae551fdc8519b326603e9e244bad66be50ea58641b62cefe41c2f67"
 YEAR = 365.0 * 86400.0
+
+
+def rules_hash(root: Path = Path(__file__).resolve().parent.parent) -> str:
+    """sha256 of RULE_FILES' code: each file's syntax tree without its docstrings (any bare string statement), so a
+    comment, a docstring or the layout can change and the hash does not."""
+    def text(n):
+        return isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+    h = hashlib.sha256()
+    for name in RULE_FILES:
+        tree = ast.parse((root / name).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            for field in ("body", "orelse", "finalbody"):
+                body = getattr(node, field, None)
+                if isinstance(body, list) and any(text(n) for n in body):
+                    setattr(node, field, [n for n in body if not text(n)] or [ast.Pass()])
+        h.update(name.encode() + b"\0" + ast.dump(tree).encode() + b"\0")
+    return h.hexdigest()
+
 SQ2PI = math.sqrt(2.0 * math.pi)
 
 
@@ -116,13 +144,16 @@ def _num(x):
 
 
 def pass_files(folder: Path, asof: datetime):
-    """(quotes file, {(symbol, expiration): chain file}) of the pass whose quotes call is within 5 s of asof."""
+    """(quotes file, {(symbol, expiration): chain file}) of the pass whose quotes call is within 5 s of asof. Only
+    answers with HTTP 200 are data: a call of the pass with none (Tradier's gateway answered 504 on 7 Dec 2026) maps to
+    None, and the recount then does what the app does (see failed_legs)."""
     heads = []
     for name in sorted(os.listdir(folder)):
         if name.endswith(".gz"):
             h, _ = tradier_raw.read(folder / name)
-            heads.append((datetime.fromisoformat(h["fetched_at"]), h["path"], h.get("params") or {}, name))
-    quotes = [x for x in heads if x[1].endswith("/markets/quotes")]
+            heads.append((datetime.fromisoformat(h["fetched_at"]), h["path"], h.get("params") or {}, name,
+                          h.get("status", 200) == 200))
+    quotes = [x for x in heads if x[1].endswith("/markets/quotes") and x[4]]
     q0 = min(quotes, key=lambda x: abs((x[0] - asof).total_seconds()), default=None)
     if q0 is None or abs((q0[0] - asof).total_seconds()) > 5:
         return None, {}
@@ -130,13 +161,25 @@ def pass_files(folder: Path, asof: datetime):
     # each chain: the pass's own call, else the newest earlier one (the app refreshes expiries past its near tier
     # less often and prices them from its last batch: gexsys/providers/tradier.py FAR_S)
     chains, earlier = {}, {}
-    for t, path, p, name in heads:
+    for t, path, p, name, ok in heads:
         key = (p.get("symbol"), p.get("expiration"))
         if path.endswith("/options/chains") and q0[0] <= t < nxt:
-            chains.setdefault(key, name)
-        elif path.endswith("/options/chains") and t < q0[0]:
+            if ok or key not in chains:
+                chains[key] = name if ok else None       # the pass's last good answer (a retry after a failed one)
+        elif path.endswith("/options/chains") and t < q0[0] and ok:
             earlier[key] = name
     return q0[3], {**earlier, **chains}
+
+
+def failed_legs(chains: dict, index: str, etf: str) -> bool:
+    """What the app does when a chain call of the pass got no good answer: an index chain fails the whole pass (no
+    levels, so nothing to recount: LookupError), an ETF chain leaves the whole ETF out ("QQQ options not used").
+    Returns True when the ETF is left out."""
+    failed = sorted(k for k, n in chains.items() if n is None)
+    if any(k[0] == index for k in failed):
+        raise LookupError(f"the pass's {index} chain call for {failed[0][1]} got no good answer: the app made no "
+                          "levels from this pass")
+    return any(k[0] == etf for k in failed)
 
 
 def answered(folder: Path, name: str) -> datetime:
@@ -163,8 +206,10 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
     ratio, r = s / e, rate()
     now, today = asof, asof.astimezone(marketcal.NY).date()
     rows = []                                             # [root, call, strike (index terms), oi, t, expiry, iv, q]
+    no_etf = failed_legs(chains, index, etf)
     for (sym, exp_s), name in sorted(chains.items()):
-        if sym not in (index, etf) or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
+        if name is None or (sym == etf and no_etf) or sym not in (index, etf) \
+                or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
             continue
         # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 4a)
         late = answered(folder, name)
@@ -345,8 +390,10 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
     s, e = float(qs[index]["last"]), float(qs[etf]["last"])
     r, today = rate(), asof.astimezone(marketcal.NY).date()
     rows = []
+    no_etf = failed_legs(chains, index, etf)
     for (sym, exp_s), name in sorted(chains.items()):
-        if sym not in (index, etf) or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
+        if name is None or (sym == etf and no_etf) or sym not in (index, etf) \
+                or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
             continue
         # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 4a)
         late = answered(folder, name)
@@ -506,6 +553,8 @@ def main(argv=None) -> int:
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--any-age", action="store_true", help="also recount a pass saved before RULES_SINCE")
     ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--raw", help="the folder holding the raw responses, if not <base>/tradier_raw "
+                                  "(tools/replay_recount.py: snapshots of a replay, the PC's own raw responses)")
     a = ap.parse_args(argv)
     base, bad, done = Path(a.base), 0, 0
     for m in (("NQ", "ES") if a.market == "both" else (a.market,)):
@@ -519,7 +568,7 @@ def main(argv=None) -> int:
             print(f"SKIP {m}: the newest session pass, {asof.isoformat()}, was saved before the rules of "
                   f"{RULES_SINCE.isoformat()} and is never rewritten; the next Tradier session pass is checked")
             continue
-        folder = base / "tradier_raw" / MARKETS[m][0] / asof.astimezone(marketcal.NY).strftime("%Y%m%d")
+        folder = (Path(a.raw) if a.raw else base / "tradier_raw") / MARKETS[m][0] / asof.astimezone(marketcal.NY).strftime("%Y%m%d")
         try:
             mine = (recount_forward if app.get("forward") else recount)(folder, m, asof)
         except (LookupError, OSError, ValueError, KeyError) as e:

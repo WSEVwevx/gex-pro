@@ -7,6 +7,9 @@
   smile      the smile path (occ+lse) re-derived with independent code: live OCC + Yahoo, LSE rows from a known smile
   audit      live data, levels and the TradingView paste end to end, NQ and ES
   track      every track-record plan and grade re-derived by hand; the backtest recounted from raw files
+  tradier    the newest Tradier session pass recounted with independent code (tools/verify_tradier.py); when it is
+             older than the current rules, the newest saved session replayed on today's code and recounted
+             (tools/replay_recount.py, its first and last pass)
   quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
   site       the hosted website's data files: present, filled in, and recent
 
@@ -126,14 +129,22 @@ def livevol():
 
 
 def tradier():
-    """The independent recount of the newest Tradier session pass on this PC (tools/verify_tradier.py). No Tradier data
-    here (GitHub, a PC without the key) is a SKIP, never a pass."""
+    """The independent recount of the newest Tradier session pass on this PC (tools/verify_tradier.py), else of the
+    newest saved session replayed on the current code (tools/replay_recount.py). No Tradier data here (GitHub, a PC
+    without the key) is a SKIP, never a pass."""
     base = Path("//localhost/C$/Users/justf/AppData/Local/gexsys")
     if os.environ.get("GITHUB_ACTIONS") or not (base / "tradier_raw").is_dir():
         return None, "SKIP no Tradier responses saved on this PC"
     ok, out = run(["tools/verify_tradier.py", "--base", str(base)], "ALL MATCH")
     if not ok and "NOTHING TO CHECK" in out and "MISMATCH" not in out:      # every market skipped: a SKIP, never a pass
-        return None, "SKIP " + " | ".join(l for l in out.splitlines() if l.startswith("SKIP"))
+        # the newest live pass predates the current rules (or there is none): the newest saved session day, its first
+        # and last pass, made by the current code from the saved responses and recounted (owner, 13 Dec 2026: the
+        # recount had not run for 5 days, after the key was refused for 3 sessions)
+        skipped = " | ".join(l for l in out.splitlines() if l.startswith("SKIP"))
+        rok, rout = run(["tools/replay_recount.py", "--every", "1000", "--base", str(base)], "ALL MATCH")
+        if "NOTHING TO CHECK" in rout and "MISMATCH" not in rout:
+            return None, "SKIP " + skipped
+        return rok, f"live pass: {skipped}\nreplayed on the current code:\n{rout}"
     return ok, out
 
 
