@@ -119,12 +119,13 @@ class TestBiasPage(unittest.TestCase):
         if not shutil.which("node"):
             self.skipTest("node is not installed")
         grab = lambda start, end: start + JS.split(start, 1)[1].split(end, 1)[0]
-        src = "\n".join([grab("const ET =", "\n"), grab("const etTime =", "\n"), grab("const hmFmt = {", "\n};") + "\n};",
+        src = "\n".join([grab("const ET =", "\n"), grab("const etDay =", "\n"), grab("const tmET =", "\n};") + "\n};",
+                          grab("const hmFmt = {", "\n};") + "\n};",
                          grab("function hmAsOf(h, tf){", "\n}") + "\n}"])
         h = {"columns": [{"t": 1795060000}, {"t": 1795066948}], "candles": [[1795066200], [1795066500]]}   # 2026-11-19 05:42 / 05:35 UTC
         run = lambda x: subprocess.run(["node", "-e", src + f"\nconsole.log(hmAsOf({json.dumps(x)}, '5m'))"],
                                        capture_output=True, encoding="utf-8", check=True).stdout.strip()
-        self.assertEqual(run(h), "2 GEX snapshots, latest Thu, Nov 19, 12:42 AM ET · candles 5m, delayed, last 12:35 AM ET")
+        self.assertEqual(run(h), "2 GEX snapshots, latest Thu, Nov 19, 12:42 AM ET · candles 5m, delayed, last Nov 19 12:35 AM ET")
         self.assertEqual(run({"columns": [], "candles": []}), "0 GEX snapshots · candles 5m, delayed")
         self.assertIn('$("hmSub").textContent = `${market} futures · ${hmAsOf(hm, hmTf)}`;', JS)      # every snapshot is saved now
 

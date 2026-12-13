@@ -227,7 +227,7 @@ class LiveStream:
             last = self.last_saved()
             row["last_ok"] = row["last_ok"] or (last.isoformat() if last else None)
             row["detail"] = ("streams in the session only (5 minutes before the open to 5 after the close)"
-                             + (f"; last streamed {last.astimezone(marketcal.NY):%d %b} {marketcal.clock(last)} ET" if last else ""))
+                             + (f"; last streamed {last.astimezone(marketcal.NY):%b} {last.astimezone(marketcal.NY).day} {marketcal.clock(last)} ET" if last else ""))
         return row
 
     def last_saved(self) -> Optional[datetime]:

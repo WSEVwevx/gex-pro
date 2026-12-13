@@ -293,7 +293,7 @@ class Minutes(unittest.TestCase):
             got, row = c.state["runs"], c.sources()[0]
         self.assertEqual((got["captured"], got["failed"], got["minutes"]), (1, 3, 5))
         self.assertEqual((got["failed_in_a_row"], got["failing_since"]), (3, "2026-12-11T14:20:02Z"))
-        self.assertIn("the last 3 cloud captures failed, since Fri 11 Dec 9:20 AM ET", row["error"])
+        self.assertIn("the last 3 cloud captures failed, since Fri, Dec 11 9:20 AM ET", row["error"])
         self.assertIn("1 capture and 3 failed runs used about 5 of 2,000 free minutes", row["detail"])
 
 
@@ -424,8 +424,8 @@ class WhyFailing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c = self.comp(tmp, now - timedelta(minutes=2))
             got = c.why_failing(now, key_changed=datetime(2026, 12, 11, 22, 1, tzinfo=timezone.utc))
-            self.assertEqual(got, "this PC's Tradier key works, and the private repo's TRADIER_KEY secret (set Mon 7 Dec "
-                             "5:42 PM ET) is older than this PC's key (changed Fri 11 Dec 5:01 PM ET): the cloud still has "
+            self.assertEqual(got, "this PC's Tradier key works, and the private repo's TRADIER_KEY secret (set Mon, Dec 7 "
+                             "5:42 PM ET) is older than this PC's key (changed Fri, Dec 11 5:01 PM ET): the cloud still has "
                              "the old key; the owner updates the secret in WSEVwevx/gex-pro-data's settings")
             # a newer secret, or this PC's pass not working: the run log is the place to look
             got = c.why_failing(now, key_changed=datetime(2026, 12, 6, tzinfo=timezone.utc))
@@ -436,7 +436,7 @@ class WhyFailing(unittest.TestCase):
                             .endswith("a refused Tradier key fails this PC too"))
 
     def test_the_streak_has_its_day(self):
-        self.assertEqual(cc.when_et("2026-12-09T14:20:04Z"), "Wed 9 Dec 9:20 AM ET")
+        self.assertEqual(cc.when_et("2026-12-09T14:20:04Z"), "Wed, Dec 9 9:20 AM ET")
 
     def test_a_fast_failure_counts_and_bills_a_minute(self):
         runs = [{"createdAt": "2026-12-11T21:20:04Z", "startedAt": "2026-12-11T21:20:04Z",

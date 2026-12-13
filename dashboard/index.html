@@ -33,7 +33,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
     <div class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect class="lg-bg" width="22" height="22" rx="6"/><rect class="lg-c" x="5" y="6" width="12" height="2" rx="1"/><rect class="lg-z" x="5" y="10" width="8" height="2" rx="1"/><rect class="lg-p" x="5" y="14" width="10" height="2" rx="1"/></svg>GEX <b class="pro">PRO</b></div>
     <div class="cmd" id="cmdWrap">
       <span class="prompt" aria-hidden="true">&gt;</span>
-      <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Search pages, levels, terms or commands   ( / or Ctrl K )" aria-label="Search pages, levels, terms or commands" role="combobox" aria-expanded="false" aria-controls="cmdList" aria-autocomplete="list">
+      <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Search  ( / or Ctrl K )" aria-label="Search pages, levels, terms or commands" role="combobox" aria-expanded="false" aria-controls="cmdList" aria-autocomplete="list">
       <div class="cmdlist" id="cmdList" role="listbox" hidden></div>
     </div>
     <div class="clock" id="clock" title="New York time">--:--:-- ET</div>
@@ -244,7 +244,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card mt-3" data-help="track_reactions">
         <div class="head"><h2>How price reacted at each level</h2><span class="sub" id="trkRxSub"></span><span class="spacer"></span>
           <div class="filters" id="trkRxH" role="tablist" aria-label="Minutes after the touch"></div></div>
-        <div class="expl">The first time price traded to each level after the 9:30 open: did it bounce, break or stall? Next to each rate, what random strikes the same distance away did on other days. Hover a rate for its 95% range.</div>
+        <div class="expl">The first time price traded to each level after the 9:30 AM open: did it bounce, break or stall? Next to each rate, what random strikes the same distance away did on other days. Hover a rate for its 95% range.</div>
         <div id="trkRx"></div>
       </section>
       <section class="card mt-3" data-help="track_moves">
@@ -371,7 +371,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       </section>
     </div>
 
-    <!-- BACKTESTING: each past session's 9:30 paste -->
+    <!-- BACKTESTING: each past session's 9:30 AM paste -->
     <div id="backtestView" hidden>
       <section class="card" data-help="studies" id="stCard">
         <div class="head"><h2>Verdict</h2><span class="sub" id="stSub"></span><span class="spacer"></span>

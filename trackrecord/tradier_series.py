@@ -140,7 +140,7 @@ def when_et(iso: str) -> str:
         t = datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(NY)
     except ValueError:
         return str(iso)
-    return f"{t:%a} {t.day} {t:%b} {t.hour % 12 or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'} ET"
+    return f"{t:%a}, {t:%b} {t.day} {t.hour % 12 or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'} ET"
 
 
 class TradierTrackRecord(TrackRecordComponent):

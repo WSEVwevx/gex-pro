@@ -282,7 +282,7 @@ class Days(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for u in ("NDX", "SPX"):
                 (Path(tmp) / "tradier_raw" / u / "20261209").mkdir(parents=True)
-            why = "Tradier refused the key that day (HTTP 401/403), so no chain was saved"
+            why = "Tradier refused the key that day, so no chain was saved"
             st = {"days": {"2026-12-09": {"status": "no chain", "settled": True, "want": {}, "why": why},
                            "2026-12-10": {"status": "no chain", "want": {}}}}           # never settled
             c = F.FlowStudy(Path(tmp), Path(tmp), lambda: st, clock=lambda: datetime(2026, 12, 19, 3, 0, tzinfo=timezone.utc))
@@ -296,7 +296,7 @@ class Days(unittest.TestCase):
     def test_rows_written_before_the_rule_are_served_with_the_cause(self):
         """8-10 Dec 2026 were written before #254 and said "no complete calculation pass..."; files are written once,
         so the cause is applied where the rows are served."""
-        why = "Tradier refused the key that day (HTTP 401/403), so no chain was saved"
+        why = "Tradier refused the key that day, so no chain was saved"
         st = {"days": {"2026-12-08": {"status": "no chain", "why": why}, "2026-12-07": {"status": "done"}}}
         with tempfile.TemporaryDirectory() as tmp:
             c = F.FlowStudy(Path(tmp), Path(tmp), lambda: st, clock=lambda: datetime(2026, 12, 19, 3, 0, tzinfo=timezone.utc))

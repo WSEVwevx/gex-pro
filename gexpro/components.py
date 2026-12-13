@@ -126,7 +126,7 @@ def tradier_defer(cloud: CloudCapture, d: date, now: datetime | None = None) -> 
 def tradier_missed(raw, d: date, m: str) -> str:
     why = "no Tradier calculation from before the open was saved, on this PC or by the 9:20 AM cloud capture"
     if refused(raw, d):
-        why += " (Tradier refused the key that day: HTTP 401/403)"
+        why += " (Tradier refused the key that day)"
     return why + f"; the OCC estimate's grade of that day: {OCC_GRADE_URL.format(session=d.isoformat(), market=m)}"
 
 
@@ -148,7 +148,7 @@ def tradier_readiness(cloud: CloudCapture, now: datetime | None = None) -> str:
     k = runs.get("failed_in_a_row") or 0
     cl = (f"the last {k} cloud capture{'' if k == 1 else 's'} failed" if k else
           "no cloud capture has run yet" if not runs.get("newest") else "the cloud captures are not failing")
-    return (f"next plan, {d:%a %d %b}: from this PC's last Tradier calculation before 9:30 AM ET, else the 9:20 AM cloud "
+    return (f"next plan, {d:%a}, {d:%b} {d.day}: from this PC's last Tradier calculation before 9:30 AM ET, else the 9:20 AM cloud "
             f"capture; {pc}; {cl}")
 
 

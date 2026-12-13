@@ -184,7 +184,7 @@ def _secs_run(r: dict) -> float:
 def when_et(iso: str) -> str:
     """"Wed 9 Dec 9:20 AM ET" from an ISO time (GitHub's "Z" accepted)."""
     t = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(marketcal.NY)
-    return f"{t:%a} {t.day} {t:%b} {marketcal.clock(t)} ET"
+    return f"{t:%a}, {t:%b} {t.day} {marketcal.clock(t)} ET"
 
 
 def _ran(r: dict) -> bool:

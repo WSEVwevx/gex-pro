@@ -252,7 +252,7 @@ class TradierTape:
         return out
 
     def _why_none(self, d: date) -> str:
-        return ("Tradier refused the key that day (HTTP 401/403), so no chain was saved" if refused(self.raw_root, d)
+        return ("Tradier refused the key that day, so no chain was saved" if refused(self.raw_root, d)
                 else "no Tradier chain was saved on this PC that day")
 
     def _settle(self, st: dict, final: dict) -> None:

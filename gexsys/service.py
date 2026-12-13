@@ -179,7 +179,8 @@ class MarketWorker(threading.Thread):
         if r["summary"].get("status") == "UNAVAILABLE":
             return
         folder = self.store.root / self.key
-        snaps = session.summaries_since(folder, session.session_start(now))
+        since = session.session_start(now)
+        snaps = session.summaries_since(folder, since)
         m = (r.get("mapped") or {}).get("mapping") or {}
         f, o = m.get("factor") or 1.0, m.get("offset") or 0.0
         # past levels keep the mapping saved with their own snapshot (the open's: frozen at the open), not the latest
@@ -191,7 +192,7 @@ class MarketWorker(threading.Thread):
         chg = [{k: v for k, v in c.items() if k != "map"} | ({} if c["what"] == "regime" else
                {"frm": fut(c["frm"], own(c["map"])), "to": fut(c["to"], own(c["map"]))}) for c in session.changes(snaps)]
         op = own(opened["map"]) if opened else None
-        r["session"] = {"changes": chg,
+        r["session"] = {"changes": chg, "since": since.isoformat(),
                         "open": {k: (fut(v, op) if isinstance(v, (int, float)) else v) for k, v in opened.items() if k != "map"} if opened else None,
                         "stats": stats,
                         "levels": {k: (fut(v) if isinstance(v, (int, float)) else v) for k, v in session.key_levels(r["summary"]).items()}}
