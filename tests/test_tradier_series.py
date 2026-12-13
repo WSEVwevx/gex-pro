@@ -284,6 +284,50 @@ class Audit(unittest.TestCase):
         self.assertTrue(any(b.startswith("L2c") for b in bad), bad)
 
 
+class LateStart(unittest.TestCase):
+    """The PC off all morning and started at noon (or the next day): the morning's sealed 9:20 AM cloud capture comes
+    in with the first pull, a minute after the start. The record must wait for it, not call the morning missed."""
+    def cloud(self, tmp, started_at, last_ok):
+        from gexpro.cloud_capture import CloudCapture
+        c = CloudCapture(Path(tmp) / "c", workers=lambda: {}, gh=SimpleNamespace())
+        c.started, c.started_at, c.state["last_ok"] = True, started_at, last_ok.isoformat()
+        return c
+
+    def test_the_decision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            noon = utc(17, 0)
+            c = self.cloud(tmp, noon, datetime(2026, 12, 12, 3, 0, tzinfo=UTC))     # last pull: Friday night
+            self.assertTrue(components.tradier_defer(c, D, noon + timedelta(seconds=30)))
+            c.state["last_ok"] = (noon + timedelta(minutes=1)).isoformat()          # the first pull since the start
+            self.assertFalse(components.tradier_defer(c, D, noon + timedelta(minutes=1)))
+            c.started_at = utc(13, 0, date(2026, 12, 15))                            # restarted Tuesday morning
+            self.assertTrue(components.tradier_defer(c, D, utc(13, 0, date(2026, 12, 15)) + timedelta(seconds=20)))
+            self.assertFalse(components.tradier_defer(c, D, utc(13, 30, date(2026, 12, 15))))   # pulls failing 30 min
+            c.started_at, c.state["last_ok"] = utc(12, 0), utc(14, 25).isoformat()   # on since 7 AM ET, pulled 9:25
+            self.assertTrue(components.tradier_defer(c, D, utc(15, 0)))              # before the open + 30: as before
+            self.assertFalse(components.tradier_defer(c, D, utc(15, 51)))            # past the open + HOLD
+
+    def test_end_to_end_the_sealed_capture_is_frozen_live_not_missed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now = {"t": utc(17, 0)}
+            got = {"inp": None}                                                      # not imported yet
+            c = self.cloud(tmp, now["t"], datetime(2026, 12, 12, 3, 0, tzinfo=UTC))
+            rec = TradierTrackRecord(pre_open=lambda d: {"NQ": got["inp"] if d == D else None},
+                                     is_trading_day=lambda d: d.weekday() < 5,
+                                     session_close=lambda d: datetime(d.year, d.month, d.day, 21, tzinfo=UTC),
+                                     store_dir=Path(tmp) / "r", clock=lambda: now["t"],
+                                     defer=lambda d: components.tradier_defer(c, d, now["t"]),
+                                     missed_why=lambda d, m: "why")
+            rec.tick()
+            self.assertFalse((Path(tmp) / "r" / "sessions" / f"{D}_NQ.json").exists())
+            now["t"] = utc(17, 1)                                                     # the first pull: it is in
+            c.state["last_ok"] = now["t"].isoformat()
+            got["inp"] = inp(frm="cloud", seal=SEAL)
+            self.assertIn(f"{D}_NQ frozen", rec.tick())
+            s = json.loads((Path(tmp) / "r" / "sessions" / f"{D}_NQ.json").read_text(encoding="utf-8"))
+            self.assertEqual((s["status"], s["plan"]["frozen_from"], s["plan"].get("rebuilt")), ("pending", "cloud", None))
+
+
 class Wiring(unittest.TestCase):
     def test_off_on_github(self):
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):

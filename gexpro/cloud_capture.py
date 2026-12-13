@@ -64,6 +64,7 @@ SNAP = re.compile(r"^snapshots/(NQ|ES)-TRADIER/(\d{8})/(\d{6}_\d{6})\.json$")
 RAW = re.compile(r"^tradier_raw/([A-Z]+)/(\d{8})/([\w.-]+)$")
 CLOUD_RAW = "tradier_raw_cloud"        # this PC's copy of the captures' raw responses (gexpro/tradier_tape.py reads it)
 READY_AFTER = timedelta(minutes=30)    # a pull this long after the open has the 9:20 capture, or it failed
+CATCH_UP = timedelta(minutes=30)       # after the app starts, the Tradier record waits this long at most for a pull
 RELEASES = 200                         # releases listed per pull: about 8 months of cloud days plus the archive's
 PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
@@ -220,6 +221,7 @@ class CloudCapture:
         self.state_path = self.base / "cloud_capture.json"
         self.state = self._load()
         self.started = False
+        self.started_at: Optional[datetime] = None
         self._stop = threading.Event()
         self._lock = threading.Lock()
 
@@ -320,6 +322,17 @@ class CloudCapture:
         return bool(ok) and datetime.fromisoformat(ok) >= marketcal.rth_open_dt(d) + READY_AFTER \
             and not (self.state.get("runs") or {}).get("pending")
 
+    def caught_up(self, now: Optional[datetime] = None) -> bool:
+        """Whether this app has pulled since it started (or waited CATCH_UP for a pull that keeps failing). Until then
+        the Tradier record freezes nothing: a PC started at noon, or the next day, would otherwise call a morning
+        "missed" for good a minute before the first pull brought in its sealed 9:20 AM capture (found 12 Dec 2026)."""
+        if not self.started or self.started_at is None:
+            return True
+        ok = self.state.get("last_ok")
+        if ok and datetime.fromisoformat(ok) >= self.started_at:
+            return True
+        return (now or self._now()) >= self.started_at + CATCH_UP
+
     def _import(self, tag: str, name: str, uploaded_at: Optional[str] = None) -> tuple[int, int]:
         """Copy one capture's snapshots (each sealed) and raw responses in. Returns (snapshots, raw files) added."""
         added = raw = 0
@@ -398,6 +411,7 @@ class CloudCapture:
         if tradier.why_not_here() or not tradier.enabled():
             return
         self.started = True
+        self.started_at = self._now()
 
         def loop():
             last_pull = 0.0
@@ -460,7 +474,7 @@ class CloudCapture:
         cover = (f"this PC is capturing (the cloud waits until {marketcal.clock(datetime.fromisoformat(beat) + timedelta(seconds=COVER_S))} ET)"
                  if beat and (now - datetime.fromisoformat(beat)).total_seconds() < COVER_S else
                  "this PC is not capturing now: the cloud captures every 15 minutes in the session")
-        detail = (f"{cover}. {n} cloud captures brought in"
+        detail = (f"{cover}. {n} cloud capture{'' if n == 1 else 's'} brought in"
                   + (f"; this month {runs.get('captured', 0)} capture{'' if runs.get('captured') == 1 else 's'}"
                      + (f" and {runs['failed']} failed run{'' if runs['failed'] == 1 else 's'}" if runs.get("failed") else "")
                      + f" used about {runs.get('minutes', 0)} of "

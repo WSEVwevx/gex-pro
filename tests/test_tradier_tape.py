@@ -287,3 +287,19 @@ class Health(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Step(unittest.TestCase):
+    def test_waits_for_the_first_cloud_pull_and_quiet_hours(self):
+        """After a start, a day the PC was off is read only once the cloud pull has brought in its chains."""
+        with tempfile.TemporaryDirectory() as tmp:
+            wait = {"on": True}
+            t = tt.TradierTape(Path(tmp), wait=lambda: wait["on"])
+            ran = []
+            t.run_once = lambda: ran.append(1)
+            evening = datetime(2026, 12, 15, 0, 0, tzinfo=timezone.utc)          # Mon 14 Dec 7 PM ET
+            self.assertFalse(t.step(evening))
+            wait["on"] = False
+            self.assertTrue(t.step(evening))
+            self.assertFalse(t.step(datetime(2026, 12, 15, 15, 0, tzinfo=timezone.utc)))   # Tue 10 AM ET: quiet
+            self.assertEqual(ran, [1])
