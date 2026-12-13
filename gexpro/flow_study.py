@@ -403,12 +403,26 @@ class FlowStudy:
         self.last_ok: Optional[str] = None
 
     def final(self, d: date) -> bool:
+        """The day's tape will not change: finished and settled, or out of Tradier's tick window (nothing more can be
+        fetched: 30 Nov to 4 Dec 2026 left it unsettled and showed "waiting for the tape" for good)."""
+        from .tradier_tape import TradierTape
         st = (self.tape_state().get("days") or {}).get(d.isoformat()) or {}
-        return st.get("status") in ("done", "missed", "no chain") and (st.get("settled") or "want" not in st)
+        if st.get("status") in ("done", "missed", "no chain") and (st.get("settled") or "want" not in st):
+            return True
+        now = self.clock()
+        return marketcal.rth_close_dt(d) + timedelta(hours=1) <= now and d not in TradierTape.window(now)
+
+    def first(self) -> Optional[date]:
+        """The first ET day with Tradier responses saved on this PC (the study has nothing before it)."""
+        days = [date(int(f.name[:4]), int(f.name[4:6]), int(f.name[6:8]))
+                for under in {u for _, u, _ in MARKETS} for f in ((self.raw_root / under).iterdir()
+                                                                if (self.raw_root / under).is_dir() else [])
+                if f.is_dir() and len(f.name) == 8 and f.name.isdigit()]
+        return min(days, default=None)
 
     def days(self) -> list[date]:
         """Every trading day from the first with Tradier on this PC through the newest whose session is over."""
-        first = min((date.fromisoformat(k) for k in (self.tape_state().get("days") or {})), default=None)
+        first = self.first()
         now = self.clock()
         out, d = [], first
         while d and d <= now.astimezone(marketcal.NY).date():
@@ -420,7 +434,7 @@ class FlowStudy:
     def pass_days(self) -> list[date]:
         """Trading days whose 11:00 AM ET pass is over (10 minutes after, so its snapshot is saved), from the first
         day with Tradier on this PC."""
-        first = min((date.fromisoformat(k) for k in (self.tape_state().get("days") or {})), default=None)
+        first = self.first()
         now = self.clock()
         out, d = [], first
         while d and d <= now.astimezone(marketcal.NY).date():
@@ -456,6 +470,9 @@ class FlowStudy:
                         data = read_day(self.raw_root, under, d, datetime.combine(d, CUTOFF, marketcal.NY)) \
                             if not p.get("why") else {}
                         row = dict(session(p, data, d), computed_at=self.clock().isoformat())
+                        tape = (self.tape_state().get("days") or {}).get(d.isoformat()) or {}
+                        if not row["qualifies"] and tape.get("status") == "no chain" and tape.get("why"):
+                            row["why"] = tape["why"]           # the cause (a refused key), not its symptom
                         self.dir.mkdir(parents=True, exist_ok=True)
                         atomic.write_text(f, json.dumps(row, sort_keys=True))
                         done.append(f.name)
