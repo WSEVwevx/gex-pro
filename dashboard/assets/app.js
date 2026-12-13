@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,353,289,351]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,382,406,563]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,330,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,353,289,351]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,382,406,563]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1498,6 +1498,8 @@ const HELP = {
     watch: ["Bounced well above random = a level that has tended to hold", "Broke well above random = a level that tends to give way, not hold", "No edge = no different from any other strike so far"]},
   track_split: {title: "Where it worked", tldr: "The same results split by gamma regime and plan confidence.",
     body: `<p>Shows whether the band and the bias did better on some kinds of day. Groups here are small, so a big gap between them can easily be chance until there are many more sessions.</p>`},
+  track_tradier: {title: "Tradier: the levels this PC shows, graded", tldr: "Plans from the real Tradier option chain, frozen before the open and graded after the close, on this PC only.",
+    body: `<p>The levels the local site shows come from the full Tradier option chain. Each morning at about 10:00 AM ET the last Tradier calculation from before 9:30 AM ET is frozen as the plan; after the close it is graded with the same rules as the main record (expected move, walls, bias).</p><p><b>When this PC is off</b>, the private GitHub repo captures the chain at 9:20 AM ET. When the PC is back it brings that capture in and freezes the plan from it. GitHub's own upload time proves the capture was made before the open, so such a morning counts like a live one when GitHub received it by 11:00 AM ET. A plan frozen later without that proof is <b>rebuilt</b>: graded apart, never mixed into the figures. Mornings before this record existed (7 and 8 Dec) are rebuilt too.</p><p><b>Real chain vs estimate</b>: on the sessions the OCC estimate's record also graded, the two are compared session by session (study tradier_vs_occ v1, written before any result: a session bootstrap with a fixed seed; a verdict only from 20 paired sessions).</p><p>Tradier data stays on this PC and in a private GitHub repo, where a copy of this record is kept so it survives the PC. Hypothetical; not advice.</p>`},
   track_smile: {title: "Smile estimate: its own record", tldr: "Plans from the smile estimate, graded on their own.",
     body: `<p>On this PC, with its local data key, the options chain gives each strike its own implied vol from the previous session's smile. Study occ_lse_accuracy found those vols closer to a full option chain's closing quotes than one vol per expiry (10 of 10 sessions, at the money). Plans made from it are frozen before the open and graded like the main record, but kept in their own series, so they never mix with the record built on full option chains. The TradingView paste stays on hold: no study could check the levels against a full chain.</p>`},
   track_occ: {title: "OCC estimate: its own record", tldr: "Plans from the levels the site shows since 19 Nov, graded on GitHub, apart from the main record.",
@@ -1814,9 +1816,42 @@ async function loadTrack(){
   try { trk = await (await fetchFresh(API.track)).json(); }
   catch(e){ trk = trk || {error: offline()}; }
   renderTrack();
-  await Promise.allSettled([loadTrackSmile(), loadTrackOcc()]);    // the page's heights are measured after both
+  await Promise.allSettled([loadTrackTradier(), loadTrackSmile(), loadTrackOcc()]);    // the page's heights are measured after all
 }
 // the smile estimate's separate record (trackrecord/smile_series.py): this PC only, so the hosted copy never asks
+// the Tradier record (trackrecord/tradier_series.py): this PC only, the levels the local site shows, graded
+let trkTradier = null;
+async function loadTrackTradier(){
+  if(STATIC) return;
+  try { const r = await fetchFresh("/api/trackrecord-tradier"); trkTradier = r.ok ? await r.json() : null; } catch(e){ trkTradier = null; }
+  renderTrackTradier();
+}
+function renderTrackTradier(){
+  const T = trkTradier;
+  $("trkTradier").hidden = !T;
+  if(!T || !T.stats) return;
+  const S = T.stats[trkM] || T.stats.ALL || {sessions: 0}, n = S.sessions || 0;
+  const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {}, c = T.counts || {};
+  $("trkTradierSub").textContent = `this PC only · since ${T.started} · as of ${qtWhen(T.now)}`;
+  $("trkTradierKpis").innerHTML =
+    kpi("Sessions graded", num(n, 0), n < 20 ? `<span class="trk-tag warn">early: ${n} of 20</span>` : `<span class="trk-tag good">sample ok</span>`)
+    + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
+    + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches` : "no wall touched yet")
+    + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
+  const pend = (T.sessions || []).filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM)).length;
+  const R = (T.stats_rebuilt || {})[trkM] || (T.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0;
+  const P = T.paired || {};
+  const paired = !P.n ? " Real chain vs the OCC estimate on the same sessions: no session graded by both yet."
+    : P.status === "tested" ? ` Real chain vs the OCC estimate, ${P.n} paired sessions (${P.definition} ${P.hash}): ` + Object.entries(P.measures || {}).map(([k, m]) => `${({em_calibration: "expected-move fit", walls_held: "walls held", bias_right: "bias"})[k] || k}: ${m.verdict}`).join("; ") + "."
+    : ` Real chain vs the OCC estimate: ${P.n} paired session${P.n === 1 ? "" : "s"} so far, too few to compare (${P.min_pairs} needed; ${P.definition} ${P.hash}).`;
+  $("trkTradierNote").textContent = "Plans frozen at about 10:00 AM ET from the last Tradier calculation before 9:30 AM ET: this PC's, or the 9:20 AM cloud capture's when the PC was off"
+    + (c.cloud ? ` (${c.cloud} morning${c.cloud === 1 ? "" : "s"} from the cloud, sealed on GitHub before 11:00 AM ET)` : "")
+    + ". Graded the same way as the record above, never mixed with it, and not on the public site."
+    + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
+    + (r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (frozen later from pre-open data${c.backfilled ? ", including the ones before this record existed" : ""}) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}${(R.em_close || {}).n ? ` (${R.em_close.k} of ${R.em_close.n})` : ""}.` : "")
+    + (c.missed ? ` ${c.missed} session-market${c.missed === 1 ? "" : "s"} missed (no Tradier calculation before the open).` : "")
+    + paired;
+}
 let trkSmile = null;
 async function loadTrackSmile(){
   if(STATIC) return;
@@ -2307,7 +2342,7 @@ function renderTrack(){
   </table>` : `<div class="expl">Nothing graded yet. The first plan is graded after its session closes.</div>`;
   // every session
   const ss = (trk.sessions || []).filter(s => trkM === "ALL" || s.market === trkM);
-  renderTrackMoves(ss); renderTrackSplit(ss); renderReactions(); renderTrackSmile(); renderTrackOcc();
+  renderTrackMoves(ss); renderTrackSplit(ss); renderReactions(); renderTrackTradier(); renderTrackSmile(); renderTrackOcc();
   $("trkCsv").onclick = () => trackCsv(ss);
   $("trkLogSub").textContent = `${ss.length} session${ss.length === 1 ? "" : "s"} · newest first`;
   const wall = w => !w ? `<span class="dim">-</span>` : !w.touched ? `<span class="dim" title="${num(w.level, 2)}">not reached</span>`

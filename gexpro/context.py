@@ -143,7 +143,10 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
     chain="occ+lse": only the smile estimate's snapshots (this PC's separate series, trackrecord/smile_series.py),
     labelled with their chain and without a paste (that series grades levels, not pastes).
     chain="occ+vix": the OCC estimate's public series (trackrecord/occ_series.py OccPublicRecord): its snapshots, with
-    the 09:30 paste (the owner, 4 Dec 2026), flagged on an early close. Otherwise estimates are never used."""
+    the 09:30 paste (the owner, 4 Dec 2026), flagged on an early close.
+    chain="tradier": this PC's Tradier record (trackrecord/tradier_series.py): full Tradier chains only (never the OCC
+    fallback the same folder holds), from this PC or a cloud capture (with its seal), with the 09:30 paste (kept in
+    that record's local folder only). Otherwise estimates are never used."""
     from .occ_seed import early_close, in_series
     LOCAL_ONLY = ("tradier",)        # the owner's Tradier chain is this PC's only: never in the public main record
     open_ = marketcal.rth_open_dt(d)
@@ -153,7 +156,7 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
         if out.get(m):
             continue
         best = None
-        take = (in_series if chain == "occ+vix" else (lambda s: s.get("chain") == chain)) if chain \
+        take = (in_series if chain == "occ+vix" else (lambda s: s.get("chain") == chain and not (chain == "tradier" and s.get("backup")))) if chain \
             else (lambda s: not s.get("backup") and s.get("chain") not in LOCAL_ONLY)
         for t, s in _before_open(w, d):
             if take(s) and (best is None or t > best[0]):
@@ -163,6 +166,10 @@ def pre_open(gex, d: date, chain: str | None = None) -> dict:
             inp = plan_input(m, s, bias.compute(s, open_ - timedelta(minutes=1)))
             if chain == "occ+vix":
                 out[m] = dict(inp, chain=chain, early_close=early_close(d), paste=open_paste(w, s, d, open_))
+            elif chain == "tradier":
+                out[m] = dict(inp, chain=chain, paste=open_paste(w, s, d, open_),
+                              frozen_from="cloud" if s.get("capture") == "cloud" else "pc",
+                              **({"cloud_seal": s["cloud_seal"]} if s.get("cloud_seal") else {}))
             else:
                 out[m] = dict(inp, chain=chain, paste=None) if chain else dict(inp, paste=open_paste(w, s, d, open_))
         else:
