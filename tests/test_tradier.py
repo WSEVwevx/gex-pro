@@ -506,3 +506,45 @@ class OneRateBudget(unittest.TestCase):
             sent.append(t[0])
         worst = max(sum(1 for x in sent if s <= x < s + 60) for s in sent)
         self.assertLessEqual(worst, 95)                                     # 90 a minute + the burst, under 120
+
+
+class Dropped(unittest.TestCase):
+    """13 Dec 2026: one connection reset right after the PC woke left QQQ and SPY out of a pass; a call with no answer
+    is now tried again after 1 s and 3 s (tradier.RETRY_WAIT_S). An HTTP error is an answer and is not."""
+    def flaky(self, fails, match="symbol=QQQ"):
+        fake, left = Fake(), {"n": fails}
+        def opener(req, timeout=None):
+            if match in req.full_url and left["n"] > 0:
+                left["n"] -= 1
+                fake.urls.append(req.full_url)
+                raise urllib.error.URLError(ConnectionResetError(10054, "An existing connection was forcibly closed"))
+            return fake(req, timeout)
+        p = provider(opener)
+        waits = []
+        p.sleep = waits.append
+        return p, fake, waits
+
+    def test_one_dropped_connection_is_tried_again_and_the_etf_stays(self):
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p, fake, waits = self.flaky(1)
+            s = p.fetch_snapshot("NDX", 45, True)
+        self.assertFalse(any("options not used" in w for w in s.warnings), s.warnings)
+        self.assertTrue(any(c.root == "QQQ" for c in s.contracts))
+        self.assertEqual(waits, [1.0])
+
+    def test_three_dropped_tries_give_up_with_the_cause(self):
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p, fake, waits = self.flaky(3)
+            s = p.fetch_snapshot("NDX", 45, True)
+        w = next(w for w in s.warnings if "QQQ options not used" in w)
+        self.assertIn("forcibly closed", w)
+        self.assertIn("tried 3 times", w)
+        self.assertEqual(waits, [1.0, 3.0])
+
+    def test_an_http_error_is_not_tried_again(self):
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(Fake(fail=(401, '{"fault": {"faultstring": "Invalid Access Token"}}')))
+            p.sleep = lambda s: self.fail("an HTTP error must not be tried again")
+            with self.assertRaises(tradier.AuthError):
+                p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(p.calls, 1)

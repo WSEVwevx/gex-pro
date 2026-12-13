@@ -117,6 +117,24 @@ class ExpiredContracts(unittest.TestCase):
         self.assertTrue(any("may be corrupt" in w for w in n.warnings))
         self.assertIn("normalize: 10 bad iv", n.warnings)
 
+    def test_placeholder_ivs_on_options_with_no_bid_are_not_damage(self):
+        # 13 Dec 2026: 333 of NQ's 11,374 contracts, every one far out of the money with no bid and an ORATS IV of
+        # 553%-1000%, made each weekend calculation DEGRADED ("the feed may be corrupt")
+        live = [contract(100 + i, iv=0.2, bid=1.0, ask=1.2) for i in range(90)]
+        no_bid = [contract(300 + i, iv=10.0, bid=0.0, ask=0.05) for i in range(10)]
+        n = normalize(chain(live + no_bid))
+        self.assertFalse(any("may be corrupt" in w for w in n.warnings), n.warnings)
+        self.assertIn("normalize: 10 vendor IVs ignored on options with no bid", n.warnings)
+        self.assertTrue(all(c.iv is None for c in n.contracts if c.strike >= 300))        # still dropped: borrowed later
+
+    def test_a_bid_or_no_quote_at_all_still_counts_as_damage(self):
+        # a bid makes the IV a real reading, and a chain with no quotes (OCC) has no bid to excuse it
+        quoted = [contract(100 + i, iv=0.2, bid=1.0, ask=1.2) for i in range(90)] + \
+                 [contract(300 + i, iv=9.0, bid=0.5, ask=0.6) for i in range(10)]
+        self.assertTrue(any("may be corrupt" in w for w in normalize(chain(quoted)).warnings))
+        unquoted = [contract(100 + i, iv=0.2) for i in range(90)] + [contract(300 + i, iv=9.0) for i in range(10)]
+        self.assertTrue(any("may be corrupt" in w for w in normalize(chain(unquoted)).warnings))
+
 
 if __name__ == "__main__":
     unittest.main()

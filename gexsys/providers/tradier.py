@@ -58,6 +58,9 @@ NEAR_DTE = 7                  # tiers: expiries this many calendar days out or f
 FAR_S = 300                   # later expiries at most this often
 TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
 SOURCE, LABEL = "tradier", "TRADIER"
+# a dropped or refused connection, or a timeout, is tried again after these waits (13 Dec 2026: one connection reset
+# right after the PC woke left QQQ and SPY out of a pass, so both markets' levels came from the index options alone)
+RETRY_WAIT_S = (1.0, 3.0)
 _SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
 
 
@@ -139,6 +142,10 @@ def check_summary(sym: str, res: list[dict]) -> str:
     return out + (f"; failed: {', '.join(bad)}" if bad else "") + (f"; not comparable now: {', '.join(nc)}" if nc else "")
 
 
+class _Dropped(Exception):
+    """A call that got no answer (connection dropped or refused, timeout); its cause is the OSError."""
+
+
 class TradierProvider:
     name = "tradier"
     label = LABEL
@@ -150,6 +157,7 @@ class TradierProvider:
         self._token = token
         self.opener = opener
         self.clock = clock or time.time
+        self.sleep = time.sleep             # between tries of a call whose connection dropped (RETRY_WAIT_S)
         self.limiter = limiter or _SHARED
         self.raw = raw                      # tradier_raw.RawStore: every response kept byte for byte (V17)
         self._under = None                  # the underlying being fetched: the raw folder
@@ -180,6 +188,16 @@ class TradierProvider:
         token = self._token or read_key()
         if not token:
             raise AuthError("no Tradier key on this PC (%USERPROFILE%\\.tradier_key)")
+        for attempt in range(len(RETRY_WAIT_S) + 1):
+            if attempt:
+                self.sleep(RETRY_WAIT_S[attempt - 1])
+            try:
+                return self._get_once(path, params, token)
+            except _Dropped as e:
+                if attempt == len(RETRY_WAIT_S):
+                    raise ProviderUnavailable(f"Tradier: {e.__cause__} (tried {attempt + 1} times)") from e.__cause__
+
+    def _get_once(self, path: str, params: dict, token: str) -> dict:
         self.limiter.wait()
         self.calls += 1
         req = urllib.request.Request(f"{BASE}{path}?{urllib.parse.urlencode(params)}",
@@ -206,7 +224,9 @@ class TradierProvider:
             if e.code == 429 or (e.code == 400 and "quota" in body.lower()):
                 raise RateLimitError("Tradier rate limit (Quota Violation)") from e
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e
-        except (OSError, ValueError) as e:
+        except OSError as e:                         # no answer at all: tried again (an HTTP error is an answer)
+            raise _Dropped() from e
+        except ValueError as e:                      # an answer that is not JSON: not tried again
             raise ProviderUnavailable(f"Tradier: {e}") from e
 
     def _keep(self, path: str, params: dict, status: int, headers: dict, body: bytes) -> None:
