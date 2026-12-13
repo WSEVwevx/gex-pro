@@ -49,11 +49,12 @@ class Tolerances(unittest.TestCase):
         a.update(kw)
         return a
 
-    def test_net_within_2_percent_and_zero_gamma_within_0_3_percent(self):
-        self.assertTrue(all(ok for _, ok, _ in V.compare(self.app(net=-1.019e9), self.mine())))
-        self.assertFalse(dict((n, ok) for n, ok, _ in V.compare(self.app(net=-1.021e9), self.mine()))["net"])
-        self.assertTrue(dict((n, ok) for n, ok, _ in V.compare(self.app(zero_gamma={"price": 7271.0}), self.mine()))["zero_gamma"])
-        self.assertFalse(dict((n, ok) for n, ok, _ in V.compare(self.app(zero_gamma={"price": 7272.0}), self.mine()))["zero_gamma"])
+    def test_net_within_half_a_percent_and_zero_gamma_within_one_grid_step(self):
+        # 13 Dec 2026: 0.5% and 0.05% of price (one step of the 201-point grid: 3.6 points at 7,200), were 2% and 0.3%
+        self.assertTrue(all(ok for _, ok, _ in V.compare(self.app(net=-1.0049e9), self.mine())))
+        self.assertFalse(dict((n, ok) for n, ok, _ in V.compare(self.app(net=-1.0051e9), self.mine()))["net"])
+        self.assertTrue(dict((n, ok) for n, ok, _ in V.compare(self.app(zero_gamma={"price": 7253.5}), self.mine()))["zero_gamma"])
+        self.assertFalse(dict((n, ok) for n, ok, _ in V.compare(self.app(zero_gamma={"price": 7253.7}), self.mine()))["zero_gamma"])
 
     def test_walls_and_the_reference_are_exact(self):
         r = dict((n, ok) for n, ok, _ in V.compare(self.app(call_wall={"price": 7305.0}, ref_price=7200.02), self.mine()))

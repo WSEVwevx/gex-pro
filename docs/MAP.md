@@ -58,7 +58,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
 | `gexsys/providers/lse_stream.py` | LSE's live option-trade WebSocket: one per app, the session only, newest trade per contract, saved minutes kept for good, bytes capped at 80% of 50 GiB a month; local only |
 | `gexsys/providers/tradier.py` | the owner's Tradier chain: full quotes, local only (`~/.tradier_key`, `GEX_TRADIER=1`), read-only, OCC fallback; tiers: 0-7 DTE every refresh (60 s in the session), later expiries every 5 min, expirations once a day |
-| `gexsys/providers/tradier_replay.py` | saved Tradier responses served back to the provider (no network): the loader `tools/forward_replay.py` and the flow test share |
+| `gexsys/providers/tradier_replay.py` | saved Tradier responses served back to the provider with their own Date header (no network): the loader `tools/forward_replay.py`, `tools/replay_recount.py` and the flow test share |
 | `gexsys/providers/tradier_raw.py` | every Tradier response kept byte for byte, for good (`%LOCALAPPDATA%/gexsys/tradier_raw/`), durable writes, never deletes |
 | `gexsys/datachecks.py` | data checks V1-V4 on the Tradier chain (OI vs OCC, complete chain, quote age by the server's clock, spot vs Yahoo) |
 | `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices; each distinct raw file kept gzipped in `%LOCALAPPDATA%/gexsys/occ_cache/raw/<UTC day>/` (never rewritten) |
@@ -200,6 +200,7 @@ All append-only: never rewrite them.
 | `tools/import_occ_raw.py` | copy OCC open-interest days from the `raw` branch into the local cache (never overwrites), for the level bands' OI draws |
 | `tools/band_studies.py` | the level-band studies (band_width, pin_forecast): sessions so far, "too few (n)" until each definition's minimum |
 | `tools/verify_tradier.py` | independent recount of a live Tradier pass from the saved raw responses (old math or the forward path) |
+| `tools/replay_recount.py` | a saved Tradier session replayed through today's pipeline and recounted by `verify_tradier.py`, pass by pass (`check.py`'s fallback when the newest live pass predates the current rules) |
 | `tools/make_shortcut.py` | the desktop shortcut and its icon (the Startup shortcut was copied from it, 1 Dec 2026) |
 | `tools/forward_replay.py` | old math vs the parity-forward math on the same saved Tradier responses, per pass (read-only; nothing fetched) |
 | `tools/merge_deploy.py` | merge a PR, wait for main's tests, deploy in a fresh lane, confirm |

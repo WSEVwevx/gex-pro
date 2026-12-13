@@ -12,8 +12,9 @@ A snapshot made on the forward path (it carries "forward": engine forward_math) 
 put-call parity forwards and discounts per (root, expiry), ETF options on the reference's basis (docs/METHODOLOGY.md 4a).
 Each chain is the pass's own call, else the newest earlier one, as the app prices its far tier from its last batch.
 
-Tolerances, fixed before any run (go.md section 3.4): reference price exact (0.01), walls exact, net within 2%, zero
-gamma within 0.3% of price. Prints one line per check and "ALL MATCH" when every market matches; a market with no
+Tolerances, fixed before any run: reference price exact (0.01), walls exact, net within 0.5%, zero gamma within 0.05%
+of price, one step of the 201-point grid (notes/prompts/verify-all.md, 13 Dec 2026; were 2% and 0.3%, about 79 NQ
+points, from go.md section 3.4). Prints one line per check and "ALL MATCH" when every market matches; a market with no
 saved session pass is a SKIP. Exit 1 on a mismatch.
 """
 from __future__ import annotations
@@ -36,7 +37,7 @@ from gexsys.providers import tradier_raw  # noqa: E402
 MARKETS = {"NQ": ("NDX", {"NDX", "NDXP"}, "QQQ"), "ES": ("SPX", {"SPX", "SPXW"}, "SPY")}
 Q_DEFAULT = {"SPX": 0.013, "NDX": 0.007, "SPY": 0.013, "QQQ": 0.006}
 MAX_DTE, GRID_PCT, GRID_N = 45, 0.05, 201            # configs/free_{nq,es}.json
-TOL_NET, TOL_ZG = 0.02, 0.003
+TOL_NET, TOL_ZG = 0.005, 0.0005
 # This file recounts with the app's rules as they are now. A pass saved before the last change to those rules was made
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
 # 7b81f80, 8 Dec 2026 6:44 PM CT (a refused quote takes its parity twin's IV; 6a9a562 the same day: a chain answered
@@ -506,6 +507,8 @@ def main(argv=None) -> int:
     ap.add_argument("--market", default="both", choices=("NQ", "ES", "both"))
     ap.add_argument("--any-age", action="store_true", help="also recount a pass saved before RULES_SINCE")
     ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
+    ap.add_argument("--raw", help="the folder holding the raw responses, if not <base>/tradier_raw "
+                                  "(tools/replay_recount.py: snapshots of a replay, the PC's own raw responses)")
     a = ap.parse_args(argv)
     base, bad, done = Path(a.base), 0, 0
     for m in (("NQ", "ES") if a.market == "both" else (a.market,)):
@@ -519,7 +522,7 @@ def main(argv=None) -> int:
             print(f"SKIP {m}: the newest session pass, {asof.isoformat()}, was saved before the rules of "
                   f"{RULES_SINCE.isoformat()} and is never rewritten; the next Tradier session pass is checked")
             continue
-        folder = base / "tradier_raw" / MARKETS[m][0] / asof.astimezone(marketcal.NY).strftime("%Y%m%d")
+        folder = (Path(a.raw) if a.raw else base / "tradier_raw") / MARKETS[m][0] / asof.astimezone(marketcal.NY).strftime("%Y%m%d")
         try:
             mine = (recount_forward if app.get("forward") else recount)(folder, m, asof)
         except (LookupError, OSError, ValueError, KeyError) as e:
