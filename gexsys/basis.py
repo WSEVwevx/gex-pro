@@ -48,7 +48,7 @@ def futures_expiry(market: str, asof: datetime) -> tuple[str, datetime]:
     year = asof.year - asof.year % 10 + digit
     if year < asof.year:
         year += 10
-    return code, datetime.combine(marketcal.quarterly_expiry(year, month), time(9, 30), marketcal.NY)
+    return code, marketcal.rth_open_dt(marketcal.quarterly_expiry(year, month))
 
 
 def carry_fair_value(market: str, source_key: str, spot: float, asof: datetime,

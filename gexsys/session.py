@@ -219,9 +219,9 @@ def prior_levels(folder: Path, now: datetime, n: int = 5) -> list:
         if len(out) >= n:
             break
         if marketcal.is_trading_day(d):
-            close = datetime.combine(d, marketcal.rth_close(d), marketcal.NY)
+            close = marketcal.rth_close_dt(d)
             if close <= now:
-                s = _session_snapshot(folder, datetime.combine(d, time(9, 30), marketcal.NY), close + timedelta(minutes=20))
+                s = _session_snapshot(folder, marketcal.rth_open_dt(d), close + timedelta(minutes=20))
                 lv = key_levels(s) if s else {}
                 keep = {k: lv[k] for k in ("ZG", "CW", "PW") if lv.get(k) is not None}
                 if keep:

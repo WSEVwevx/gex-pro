@@ -37,7 +37,7 @@ import os
 import threading
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo
@@ -53,7 +53,7 @@ def _tmp(path: Path) -> Path:
     a shared "x.tmp" let two writers collide, as the NQ and ES builds did on 1 Dec."""
     return path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
 NY = ZoneInfo("America/New_York")
-OPEN = time(9, 30)
+OPEN = reactions.OPEN
 FREEZE_AFTER = timedelta(minutes=30)
 GIVE_UP = timedelta(days=7)          # no final bar after a week: graded as "no prices"
 LOOKBACK_DAYS = 10

@@ -55,7 +55,8 @@ class Heatmap(unittest.TestCase):
 
     def test_the_first_view_waits_for_a_size(self):
         self.assertIn('else if(el.clientWidth < 100){', JS)
-        self.assertIn("ro0.disconnect(); cfg.redraw();", JS)
+        # one observer waits and redraws once (13 Dec 2026: each redraw used to add one; tests/test_cockpit_lines.py)
+        self.assertIn("hmWait.disconnect(); hmWait = null; cfg.redraw();", JS)
 
     def test_the_axis_labels_are_not_called_now(self):
         self.assertNotIn("= now", HTML)

@@ -38,6 +38,23 @@ console.log(JSON.stringify({after, made}));
         self.assertEqual(out["after"], [6, 6, 6])        # 4 σ grid lines + P1 + P2 (C1 is beyond 3σ), every time
         self.assertEqual(out["made"], 18)
 
+    def test_a_hidden_heatmap_waits_with_one_observer(self):
+        # verify-all 3.2: each redraw while the heatmap had no width added a ResizeObserver; showing the page then ran
+        # one redraw per refresh missed. Twenty redraws while hidden must leave one observer and give one redraw.
+        m = re.search(r"\n    else if\(el\.clientWidth < 100\)\{[^\n]*\n(.*?)\n    \} else \{", JS, re.S)
+        self.assertIsNotNone(m, "the heatmap's hidden-page branch moved: update this test")
+        src = """
+let hmWait = null, hmReset = false, made = 0, redraws = 0, watching = [];
+class ResizeObserver { constructor(f){ this.f = f; made++; } observe(){ watching.push(this); } disconnect(){ watching = watching.filter(o => o !== this); } }
+const el = {clientWidth: 0}, cfg = {redraw(){ redraws++; }};
+for(let i = 0; i < 20; i++){ BLOCK }
+el.clientWidth = 1200;
+for(const o of [...watching]) o.f();
+console.log(JSON.stringify({made, redraws, left: watching.length}));
+""".replace("BLOCK", m.group(1))
+        out = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(out, {"made": 1, "redraws": 1, "left": 0})
+
     def test_no_statement_hides_in_a_comment(self):
         line = next(l for l in JS.splitlines() if "removePriceLine(l)" in l and "ckLines" in l)
         self.assertNotIn("//", line.split("ckLines.forEach")[0])

@@ -1,0 +1,27 @@
+{
+  "about": "A hand-checkable chain for the golden-case test (notes/prompts/verify-all.md, Phase 1.2). Raw inputs only: no computed value is in this file. Times are UTC. Tue 20 Oct 2026, 11:00 AM ET, regular session.",
+  "market": "ES",
+  "asof": "2026-10-20T15:00:00+00:00",
+  "index": {"symbol": "SPX", "spot": 5000.0, "spot_time": "2026-10-20T15:00:00+00:00", "rate": 0.04, "div_yield": 0.013,
+            "multiplier": 100},
+  "etf": {"symbol": "SPY", "spot": 501.2, "div_yield": 0.012, "multiplier": 100},
+  "futures_ref": {"price": 5031.5, "time": "2026-10-20T15:00:00+00:00", "tick": 0.25},
+  "expirations": {"A": "2026-10-20T20:00:00+00:00", "B": "2026-10-23T20:00:00+00:00"},
+  "contracts": [
+    {"root": "SPXW", "exp": "A", "type": "C", "strike": 4950, "oi": 1200, "iv": 0.21,  "volume": 300},
+    {"root": "SPXW", "exp": "A", "type": "P", "strike": 4950, "oi": 3000, "iv": 0.24,  "volume": 900},
+    {"root": "SPXW", "exp": "A", "type": "C", "strike": 5000, "oi": 2500, "iv": 0.18,  "volume": 1500},
+    {"root": "SPXW", "exp": "A", "type": "P", "strike": 5000, "oi": 2200, "iv": 0.19,  "volume": 1700},
+    {"root": "SPXW", "exp": "A", "type": "C", "strike": 5050, "oi": 4000, "iv": 0.16,  "volume": 2100},
+    {"root": "SPXW", "exp": "A", "type": "P", "strike": 5050, "oi": 800,  "iv": 0.17,  "volume": 200},
+    {"root": "SPXW", "exp": "B", "type": "C", "strike": 4950, "oi": 900,  "iv": 0.20,  "volume": 100},
+    {"root": "SPXW", "exp": "B", "type": "P", "strike": 4950, "oi": 5000, "iv": 0.23,  "volume": 600},
+    {"root": "SPXW", "exp": "B", "type": "C", "strike": 5000, "oi": 3000, "iv": 0.185, "volume": 800},
+    {"root": "SPXW", "exp": "B", "type": "P", "strike": 5000, "oi": 2600, "iv": 0.195, "volume": 700},
+    {"root": "SPXW", "exp": "B", "type": "C", "strike": 5050, "oi": 3500, "iv": 0.17,  "volume": 900},
+    {"root": "SPXW", "exp": "B", "type": "P", "strike": 5050, "oi": 1000, "iv": 0.18,  "volume": 150},
+    {"root": "SPY",  "exp": "B", "type": "P", "strike": 495,  "oi": 20000, "iv": 0.235, "volume": 5000},
+    {"root": "SPY",  "exp": "B", "type": "C", "strike": 500,  "oi": 15000, "iv": 0.19,  "volume": 4000},
+    {"root": "SPY",  "exp": "B", "type": "C", "strike": 505,  "oi": 25000, "iv": 0.172, "volume": 6000}
+  ]
+}

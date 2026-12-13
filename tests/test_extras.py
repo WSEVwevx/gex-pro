@@ -122,8 +122,11 @@ class TestExpectedMove(unittest.TestCase):
         snap, basket = self.mk()
         em = ex.expected_moves(snap, basket, ASOF, snap.contracts)      # Tue 11:00 ET, RTH
         self.assertEqual(em["anchor"], 98.0)
-        # no Tuesday expiration: per-session average of the variance to Wed 16:00 (29 h, 2 sessions)
-        self.assertAlmostEqual(em["daily_points"], 100 * math.sqrt(0.2 ** 2 * (29 / 8760) / 2))
+        # no Tuesday expiration: one full session of forward variance, Wed 16:00 to Fri 16:00 (48 h) over the 2 sessions
+        # after Wednesday. Before 13 Dec 2026 it was the variance from now to Wed 16:00 (29 h) over 2 sessions, which
+        # counted Tuesday's remaining 5 hours as a whole session: a band about 20% too narrow
+        self.assertAlmostEqual(em["daily_points"], 100 * math.sqrt(0.2 ** 2 * (48 / 8760) / 2))
+        self.assertEqual(em["daily_iv_expiry"], "2026-10-23")
         self.assertEqual(em["weekly_expiry"], "2026-10-23")
         self.assertEqual(em["weekly_days"], 4)                         # Tue, Wed, Thu, Fri
         self.assertAlmostEqual(em["weekly_points"], 100 * math.sqrt(0.2 ** 2 * (77 / 8760)))   # to Fri 16:00
@@ -245,8 +248,8 @@ class TestExpectedMove(unittest.TestCase):
         """Decision 001, C1: price in prior-close band widths, only while the band is centred on the prior close."""
         snap, basket = self.mk(spot=100.0, prev=98.0)
         rth = ex.expected_moves(snap, basket, ASOF, snap.contracts)                               # Tue 11:00 ET
-        d = 100 * math.sqrt(0.2 ** 2 * (29 / 8760) / 2)                                             # as in the test above
-        self.assertAlmostEqual(rth["spot_sigma"], (100.0 - 98.0) / d)                               # ~ +1.76
+        d = 100 * math.sqrt(0.2 ** 2 * (48 / 8760) / 2)                                             # as in the test above
+        self.assertAlmostEqual(rth["spot_sigma"], (100.0 - 98.0) / d)                               # ~ +1.91
         down = ex.expected_moves(replace(snap, prev_close=102.5), basket, ASOF, snap.contracts)
         self.assertAlmostEqual(down["spot_sigma"], (100.0 - 102.5) / d)                             # below: negative
         night = ex.expected_moves(snap, basket, TUE_CLOSE + timedelta(hours=3), snap.contracts)    # centred on price

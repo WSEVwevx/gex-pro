@@ -24,12 +24,12 @@ plus a +/-1 sigma cone that widens with the square root of remaining time.
 from __future__ import annotations
 
 import math
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from typing import Optional
 
 from . import marketcal
 
-OPEN = time(9, 30)
+OPEN = marketcal.RTH_OPEN
 
 
 def _p(v) -> Optional[float]:
