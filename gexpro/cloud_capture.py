@@ -57,6 +57,7 @@ COVER_S = 12 * 60                      # the PC's heartbeat covers this far ahea
 BEAT_S = 3 * 60                        # ...renewed this often while its Tradier pass worked within BEAT_S
 PULL_S = 10 * 60
 KEEP_DAYS = 10                         # releases looked at by each pull
+KEY_FILE = Path.home() / ".tradier_key"     # only its date is read here (gexsys/providers/tradier.py reads the key)
 MINUTES_FREE = 2000                    # GitHub Free: private repos' Actions minutes a month
 CLOUD_LABEL = "GitHub: Tradier cloud capture"
 SNAP = re.compile(r"^snapshots/(NQ|ES)-TRADIER/(\d{8})/(\d{6}_\d{6})\.json$")
@@ -179,10 +180,17 @@ def _secs_run(r: dict) -> float:
             - datetime.fromisoformat(r["startedAt"].replace("Z", "+00:00"))).total_seconds()
 
 
+def when_et(iso: str) -> str:
+    """"Wed 9 Dec 9:20 AM ET" from an ISO time (GitHub's "Z" accepted)."""
+    t = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(marketcal.NY)
+    return f"{t:%a} {t.day} {t:%b} {marketcal.clock(t)} ET"
+
+
 def _ran(r: dict) -> bool:
-    """A capture job that ran (and was billed): a skipped job ends in seconds."""
-    return r.get("conclusion") in ("success", "failure") and bool(r.get("startedAt")) and bool(r.get("updatedAt")) \
-        and _secs_run(r) > 20
+    """A capture job that ran (and was billed). A skipped one (the PC captures: the job's `if:`) ends "skipped" and
+    costs nothing; a failure ran, even one Tradier refused in 12 seconds (12 Dec 2026: 83 such failures were left out
+    of the month's count and its minutes by a 20-second rule)."""
+    return r.get("conclusion") in ("success", "failure") and bool(r.get("startedAt")) and bool(r.get("updatedAt"))
 
 
 def _secs(stem: str) -> int:
@@ -268,6 +276,7 @@ class CloudCapture:
             runs_error = None
             try:                                       # apart: the minutes stay current even if a release fails
                 self.state["runs"] = self._runs(now)
+                self.state["secret_at"] = self._secret_at()
             except (RuntimeError, OSError, ValueError) as e:
                 runs_error = f"run list: {type(e).__name__}: {str(e)[:200]}"
             try:
@@ -345,6 +354,11 @@ class CloudCapture:
                     raw += 1
         return added, raw
 
+    def _secret_at(self) -> Optional[str]:
+        """When the private repo's TRADIER_KEY secret was last set (GitHub gives the date, never the value)."""
+        rows = json.loads(self.gh.run(["secret", "list", "-R", REPO, "--json", "name,updatedAt"]) or "[]")
+        return next((r.get("updatedAt") for r in rows if r.get("name") == "TRADIER_KEY"), None)
+
     def _runs(self, now: datetime) -> dict:
         """This month's capture runs from GitHub's run list: started, captured (ran and succeeded), failed, and billed
         minutes (each job that ran rounded up to a whole minute, as GitHub bills; from the runs' start and end times).
@@ -358,7 +372,7 @@ class CloudCapture:
         mins = ran = failed = 0
         for r in runs:
             if _ran(r):
-                mins += math.ceil(_secs_run(r) / 60)
+                mins += max(1, math.ceil(_secs_run(r) / 60))       # GitHub bills each job at least a minute
                 ran += r.get("conclusion") == "success"
                 failed += r.get("conclusion") == "failure"
         streak, since = 0, None
@@ -417,6 +431,25 @@ class CloudCapture:
                     + " (.github/workflows/capture-trigger.yml)")
         return None
 
+    def why_failing(self, now: datetime, key_changed: Optional[datetime] = None) -> str:
+        """The likely cause, from what this PC can see without the run logs: when this PC's own Tradier pass works and
+        the repo's TRADIER_KEY secret is older than this PC's key file, the cloud still has the old key (12 Dec 2026:
+        the key file was replaced Fri 11 Dec, the secret was set Mon 7 Dec, and every cloud run got HTTP 401)."""
+        ok = self.tradier_ok_at()
+        sec = self.state.get("secret_at")
+        if key_changed is None:
+            try:
+                key_changed = datetime.fromtimestamp(KEY_FILE.stat().st_mtime, timezone.utc)
+            except OSError:
+                key_changed = None
+        pc_ok = ok is not None and now - ok < timedelta(minutes=30)
+        if pc_ok and sec and key_changed and datetime.fromisoformat(sec.replace("Z", "+00:00")) < key_changed:
+            return (f"this PC's Tradier key works, and the private repo's TRADIER_KEY secret (set {when_et(sec)}) is "
+                    f"older than this PC's key (changed {when_et(key_changed.isoformat())}): the cloud still has the "
+                    f"old key; the owner updates the secret in {REPO}'s settings")
+        return (f"the reason is in the run log of {REPO}'s capture.yml; a refused Tradier key fails this PC too"
+                + (", and this PC's key works now" if pc_ok else ""))
+
     def sources(self) -> list:
         if not self.started:
             return []
@@ -438,10 +471,8 @@ class CloudCapture:
                     f"the close, in the private repo {REPO}; the PC's own captures always win.")
         streak = runs.get("failed_in_a_row") or 0
         failing = streak and (f"the last {streak} cloud capture{'' if streak == 1 else 's'} failed"
-                              + (f", since {marketcal.clock(datetime.fromisoformat(runs['failing_since'].replace('Z', '+00:00')))} ET"
-                                 if runs.get("failing_since") else "")
-                              + f" (the reason is in the run log of {REPO}'s capture.yml; a refused Tradier key fails "
-                                "both this PC and the cloud)")
+                              + (f", since {when_et(runs['failing_since'])}" if runs.get("failing_since") else "")
+                              + f" ({self.why_failing(now)})")
         err = "; ".join(x for x in (st.get("error"), st.get("beat_error") and f"heartbeat: {st['beat_error']}",
                                     failing, self.trigger_late(now)) if x) or None
         if runs and runs.get("minutes", 0) > 0.8 * MINUTES_FREE:
