@@ -127,7 +127,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/record_backup.py` | the Tradier record's copy in the PRIVATE repo's branch `track-record-tradier` (contents API through `Gh`); pending to graded allowed, any other change to a written file refused and shown |
 | `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; ticks from Cboe's overnight open (20:15 ET the evening before, `marketcal.option_trade_window`) to the end of the day; tick sizes checked against the chain's volume; each day's contracts read again once after the next open (`settles`), when its chain window is complete; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
-| `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
+| `gexpro/studies.py` | the Backtesting tab: route `/api/studies` (`?series=tradier` on this PC: the Tradier record, kept in `studies-tradier.json`, never built), hosted `studies.json` (main record); Edge lab "first verdict around" dates |
 | `gexpro/quant.py` | the Quant tab: route `/api/quant`, a pass a minute, local app only (Tradier data); 5-minute bars kept on this PC |
 | `gexpro/vixspx.py` | VIX vs S&P 500, 5 years: hosted `vix-spx.json` only (never the local app; Cboe + Yahoo, fetched on GitHub) |
 | `gexpro/reaction_lab.py` | study level_reaction v2 |

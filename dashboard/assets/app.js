@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,330,300,300,370,365,365,320],backtestView:[221,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,353,289,351]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[464,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,382,406,563]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,330,300,300,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,353,289,351]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,382,406,563]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1991,7 +1991,8 @@ function drawVix(){
 }
 addEventListener("resize", () => { if(vix && !vix.unavailable && page === "backtest") drawVix(); });
 // ---------- Backtesting studies (phases 3-6): data/studies.json, recomputed only when their inputs change
-let studies = null, stM = store.get("gex.stm") || "NQ";
+let studies = null, stM = store.get("gex.stm") || "NQ", stSeries = store.get("gex.stseries") || "tradier";
+let stHasTradier = !STATIC;              // the Tradier series is local only; a 404 hides the switch
 // ---------- Quant desk (local app only; gexpro/quant.py)
 let quant = null, quantPrev = {};
 async function loadQuant(){
@@ -2051,7 +2052,7 @@ function qtEdge(E){
     const base = r.difference != null ? `${sgn(100 * r.difference, 0)} pts vs random` : r.baseline != null ? `vs ${qtPc(r.baseline)}` : "-";
     const have = r.have_sessions != null ? r.have_sessions : r.n, need = r.need_sessions || r.needed || r.min_n;
     const ring = have != null && need ? `${qtRing(have, need)}<span>${num(have, 0)} / ${num(need, 0)}</span>` : "-";
-    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${base}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}${r.paused_since ? ` <span class="qt-dim">series paused since ${sday(r.paused_since)}</span>` : ""}</td></tr>`;
+    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${base}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}${r.paused_since ? ` <span class="qt-dim">series paused since ${sday(r.paused_since)}</span>` : ""}</td></tr>`;
   }).join("");
   const S = E.strategies || [], usd = (v, d = 0) => v == null ? "-" : (v < 0 ? "−$" : "$") + num(Math.abs(v), d);
   const srows = S.map(r => {
@@ -2070,9 +2071,9 @@ function qtEdge(E){
         per = `${usd(r.mean_usd)}${bits ? ` <span class="qt-dim">${bits}</span>` : ""}`;
       }
     }
-    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${per}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}</td></tr>`;
+    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${per}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}</td></tr>`;
   }).join("");
-  const strat = S.length ? `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Hypothetical strategy</th><th>Trades / needed</th><th>Hit rate</th><th>Per trade, one contract</th><th>Verdict</th></tr>${srows}</table><div class="qt-meta">one ${esc(E.market || "")} contract per trade, after 1 tick of slippage each way and $4 fees · trades from the Backtesting runner, sessions ${sday((S.find(r => r.data_through) || {}).data_through)} and before${((S.find(r => r.skipped) || {}).skipped || []).map(k => ` · ${sday(k.session)} left out: ${esc(k.why)}`).join("")}${E.studies_at ? ` · computed ${esc(new Date(E.studies_at).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET` : ""} · rules only, never orders, not advice</div>` : "";
+  const strat = S.length ? `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Hypothetical strategy</th><th>Trades / needed</th><th>Hit rate</th><th>Per trade, one contract</th><th>Verdict</th></tr>${srows}</table><div class="qt-meta">one ${esc(E.market || "")} contract per trade, after 1 tick of slippage each way and $4 fees · trades from the Backtesting runner${E.studies_series ? ` (${esc(E.studies_series)})` : ""}, sessions ${sday((S.find(r => r.data_through) || {}).data_through)} and before${((S.find(r => r.skipped) || {}).skipped || []).map(k => ` · ${sday(k.session)} left out: ${esc(k.why)}`).join("")}${E.studies_at ? ` · computed ${esc(new Date(E.studies_at).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET` : ""} · rules only, never orders, not advice</div>` : "";
   return `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Signal</th><th>Sessions / needed</th><th>Hit rate</th><th>Baseline</th><th>Verdict</th></tr>${rows}</table>${strat}<div class="qt-meta">${E.tries} tries registered · chance at least one is luck ${qtPc(E.luck)} (exact if independent, an upper bound if correlated) · each verdict at the Šidák level ${num(100 * E.sidak_alpha, 2)}% · hypothetical, not advice</div>`;
 }
 function qtReg(G){
@@ -2192,8 +2193,25 @@ function renderQuant(){
   settle();
 }
 async function loadStudies(){
-  try { studies = await (await fetchFresh(API.studies)).json(); } catch(e){ studies = {unavailable: offline()}; }
+  const want = stHasTradier && stSeries === "tradier" ? "tradier" : "main";
+  try {
+    const r = await fetchFresh(want === "tradier" ? API.studies + "?series=tradier" : API.studies);
+    if(want === "tradier" && r.status === 404){ stHasTradier = false; return loadStudies(); }
+    studies = await r.json();
+  } catch(e){ studies = {unavailable: offline()}; }
+  renderStudySeries();
   renderStudies();
+}
+function renderStudySeries(){
+  const el = $("stSeries");
+  el.hidden = !stHasTradier;
+  if(!stHasTradier) return;
+  const S = (studies && studies.series) || {}, cur = S.id || stSeries;
+  const lab = id => id === "tradier" ? "Tradier record (this PC)" : "Main record";
+  const meta = id => id !== cur || S.sessions == null ? ""
+    : ` · ${S.sessions} session${S.sessions === 1 ? "" : "s"}${S.data_from ? ` since ${sday(S.data_from)}` : ""}${S.rebuilt ? `, ${S.rebuilt} frozen late` : ""}`;
+  el.innerHTML = ["tradier", "main"].map(id => `<button role="tab" aria-selected="${id === cur}" data-series="${id}">${lab(id)}${esc(meta(id))}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { stSeries = b.dataset.series; store.set("gex.stseries", stSeries); loadStudies(); });
 }
 const SPLIT_NAME = {regime: "Gamma regime", zg_distance: "Distance from zero gamma", vol_tercile: "VIX / VXN third", event_day: "Event day",
                     weekday: "Weekday", opex_week: "Opex week", zero_dte_tercile: "0DTE share third"};

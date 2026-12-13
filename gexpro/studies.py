@@ -55,20 +55,46 @@ STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGI
 STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
 SHIFT_UP, SHIFT_DOWN = {"NQ": 5.0, "ES": 1.0}, {"NQ": -5.0, "ES": -1.0}
 PAUSE_AFTER = 5                                  # closed sessions with no grade before a series counts as stopped
-SERIES = "main track record"                     # every study reads it today (Phase 0c moves them to a growing one)
+SERIES = "main track record"                     # the hosted site's studies read it (paused since 20 Nov 2026)
+# fix 5 (12 Dec 2026): locally the studies also run on the Tradier record (trackrecord/tradier_series.py), the same
+# folder layout as the track-record branch; its result never leaves this PC (never in build_static)
+SERIES_NAMES = {"main": SERIES, "tradier": "Tradier record (this PC)"}
 SPLIT_LABEL = {"regime": "gamma regime", "zg_distance": "distance from zero gamma", "vol_tercile": "VIX / VXN third",
                "event_day": "event day", "weekday": "weekday", "opex_week": "opex week", "zero_dte_tercile": "0DTE share third"}
 
 
 # ---------------------------------------------------------------- cache key
-def key() -> str:
-    """Branch heads, the build's own commit (any code the studies call), definitions and study code: any change
-    recomputes."""
+def tradier_dir() -> Path:
+    from trackrecord.tradier_series import _default_dir
+    return _default_dir()
+
+
+def read_folder(folder: Path) -> dict[str, bytes]:
+    """A record folder as the same {path: bytes} dict read_branch gives: history.csv, sessions/, minutes/, pastes/."""
+    out = {}
+    for f in sorted(folder.rglob("*")) if folder.is_dir() else []:
+        rel = f.relative_to(folder).as_posix()
+        if f.is_file() and (rel == "history.csv" or rel.startswith(("sessions/", "minutes/", "pastes/"))):
+            out[rel] = f.read_bytes()
+    return out
+
+
+def record_files(series: str = "main") -> dict[str, bytes]:
+    want = lambda f: f == "history.csv" or f.startswith(("sessions/", "minutes/", "pastes/"))
+    return read_folder(tradier_dir()) if series == "tradier" else L.read_branch(want=want)
+
+
+def key(series: str = "main") -> str:
+    """Branch heads (or the Tradier record's files), the build's own commit (any code the studies call), definitions
+    and study code: any change recomputes."""
     git = lambda *a: subprocess.run(["git", *a], cwd=L.ROOT, capture_output=True, text=True).stdout.strip()
     git("fetch", "-q", "origin", "track-record", "archive")
-    h = hashlib.sha256()
+    h = hashlib.sha256(series.encode())
     for part in (git("rev-parse", "origin/track-record"), git("rev-parse", "origin/archive"), git("rev-parse", "HEAD")):
         h.update(part.encode())
+    if series == "tradier":
+        for name, b in read_folder(tradier_dir()).items():
+            h.update(name.encode() + hashlib.sha256(b).digest())
     for p in [*DEFS.values(), *STRAT_DEFS.values(), *STRAT_CODE, R.TRIES, *(Path(__file__).parent / f for f in CODE)]:
         h.update(p.read_bytes())
     for p in sorted(R.BACKFILL.glob("*/*.json")):                 # backfilled bars (committed, so also in HEAD)
@@ -98,6 +124,19 @@ def closed_since(last: str, now: datetime) -> int:
         n += marketcal.is_trading_day(day) and marketcal.rth_close_dt(day) <= now
         day += timedelta(days=1)
     return n
+
+
+def first_verdict(row: dict, first: Optional[str], last: Optional[str]) -> Optional[str]:
+    """An Edge lab row still "too few": the trading day it reaches its minimum sample at the pace so far (its n per
+    trading day from the series' first to its newest session), an estimate; None when the pace is 0 or unknown."""
+    n, need = row.get("n") or 0, row.get("min_n")
+    if row.get("status") != "few" or not need or not n or not first or not last:
+        return None
+    days, d = 0, date.fromisoformat(first)
+    while d <= date.fromisoformat(last):
+        days += marketcal.is_trading_day(d)
+        d += timedelta(days=1)
+    return trading_days_after(last, math.ceil((need - n) * days / n)) if days else None
 
 
 def short_note(note: str) -> str:
@@ -182,15 +221,30 @@ def _lab_row(r: dict, up: dict, down: dict) -> dict:
 
 def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_days: dict[str, int],
             series: Optional[dict[str, dict]] = None, now: Optional[datetime] = None,
-            strategies: Optional[dict] = None) -> dict:
+            strategies: Optional[dict] = None, series_id: str = "main") -> dict:
     """`series`: series_state() of the track record the studies read; `now`: the build time (made here once)."""
+    name = SERIES_NAMES[series_id]
+    now = now or datetime.now(timezone.utc)
+    series = {m: dict(v, name=name) for m, v in (series or {}).items()}
+    for m, st in (strategies or {}).items():
+        ss = [s["session"] for s in sessions if s["market"] == m]
+        for r in ((st or {}).get("rows") or {}).values():
+            g = (series.get(m) or {}).get("graded_through")
+            if g and closed_since(g, now) > PAUSE_AFTER:
+                continue                                  # a stopped series has no pace to project
+            fv = first_verdict(r, min(ss, default=None), max(ss, default=None))
+            if fv:
+                r["first_verdict"] = fv
     main, d_rules = lab["main"], R.definition()[0]
     now = now or datetime.now(timezone.utc)
     alt = {k: {(x["market"], x["type"]): x["all"] for x in lab[k]["table"]} for k in ("shift_up", "shift_down")}
     out = {"computed_at": now.isoformat(), "hypothetical": True,
            "definitions": {"level_reaction": main["definition_sha256"], "splits": splits["definition_sha256"],
                            "rules": rules["definition_sha256"]},
-           "seed": main["seed"], "markets": {}}
+           "seed": main["seed"], "markets": {},
+           "series": {"id": series_id, "name": name, "sessions": len(sessions), "rebuilt": 0,
+                      "data_from": min((s["session"] for s in sessions), default=None),
+                      "data_through": max((s["session"] for s in sessions), default=None)}}
     for m in R.MARKETS:
         ss = [s for s in sessions if s["market"] == m]
         rows = [x for x in main["table"] if x["market"] == m]
@@ -235,10 +289,15 @@ def payload(lab: dict, splits: dict, rules: dict, sessions: list[dict], archive_
     return out
 
 
-def compute() -> dict:
+def compute(series: str = "main") -> dict:
     from trackrecord import prices
-    files = L.read_branch(want=lambda f: f == "history.csv" or f.startswith(("sessions/", "minutes/", "pastes/")))
+    files = record_files(series)
     sessions = L.load(files=files)
+    if not sessions and series != "main":           # a new series: say so, never a crash on an empty sample
+        return {"computed_at": datetime.now(timezone.utc).isoformat(), "hypothetical": True,
+                "unavailable": f"the {SERIES_NAMES[series]} has no graded session with a 1-minute record yet",
+                "series": {"id": series, "name": SERIES_NAMES[series], "sessions": 0, "rebuilt": 0,
+                           "data_from": None, "data_through": None}}
     lab = {"main": L.run(sessions), "shift_up": L.run(sessions, SHIFT_UP), "shift_down": L.run(sessions, SHIFT_DOWN)}
     rules_def = L.definition()[0]["rules"]
     real = lab["main"]["levels"]
@@ -252,21 +311,33 @@ def compute() -> dict:
     ru = R.run(sessions, bars)
     days = {m: sum(1 for (_, mm) in bars if mm == m) for m in R.MARKETS}
     st = Q.run(R.join(sessions, bars), {n: json.loads(p.read_bytes()) for n, p in STRAT_DEFS.items()}, R.tries())
-    return payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")), strategies=st)
+    out = payload(lab, sp, ru, sessions, days, series_state(files.get("history.csv")), strategies=st, series_id=series)
+    out["series"]["rebuilt"] = rebuilt_count(files, sessions)
+    return out
 
 
-def current(state: Path) -> dict:
+def rebuilt_count(files: dict[str, bytes], sessions: list[dict]) -> int:
+    """Sessions the studies used whose plan was frozen late (their inputs are still pre-open: kept, and counted)."""
+    used = {(s["session"], s["market"]) for s in sessions}
+    n = 0
+    for f in (x for x in files if x.startswith("sessions/")):
+        s = json.loads(files[f])
+        n += (s.get("session"), s.get("market")) in used and bool((s.get("plan") or {}).get("rebuilt"))
+    return n
+
+
+def current(state: Path, series: str = "main") -> dict:
     """The saved result when its key still matches, else a fresh run (a failure keeps the last good one, flagged)."""
-    f = state / "studies.json"
+    f = state / ("studies.json" if series == "main" else f"studies-{series}.json")
     try:
         old = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         old = None
     try:
-        k = key()
+        k = key(series)
         if old and old.get("key") == k and not old.get("error"):
             return old
-        res = dict(compute(), key=k)
+        res = dict(compute(series), key=k)
     except Exception as e:                                       # keep the last good result, and say why it is old
         log.exception("studies failed")
         msg = f"{type(e).__name__}: {e}"[:300]
@@ -279,11 +350,17 @@ def current(state: Path) -> dict:
 class StudiesComponent:
     name = "studies"
 
-    def __init__(self, state: Optional[Path] = None) -> None:
+    def __init__(self, state: Optional[Path] = None, tradier: bool = False) -> None:
         self.state = state or Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "gexsys"
+        self.tradier = tradier                       # the Tradier series: local only (components.tradier_series_on)
 
     def routes(self) -> dict:
-        return {"/api/studies": lambda q: (200, current(self.state))}
+        def get(q):
+            s = ((q.get("series") or ["main"])[0] or "main").lower()
+            if s == "tradier" and not self.tradier:
+                return 404, {"unavailable": "the Tradier record runs on this PC only, with Tradier on"}
+            return 200, current(self.state, "tradier" if s == "tradier" else "main")
+        return {"/api/studies": get}
 
     def start(self) -> None:
         pass

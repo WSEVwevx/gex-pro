@@ -68,7 +68,7 @@ def default_components(gex_configs) -> list:
                                  proof_url=PROOF_URL,   # the local copy mirrors the hosted record: same proof
                                  missed_why=lambda d, m: estimates_only(gex, d, m))
     arc = ArchiveComponent()
-    st = StudiesComponent()
+    st = StudiesComponent(tradier=tradier_series_on())
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,
                               session_close=track.session_close)] if smile_series_on() else []
     # the OCC estimate the site shows since 19 Nov: its own record, written on GitHub by the hosted build (the owner,
