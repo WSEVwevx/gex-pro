@@ -120,7 +120,8 @@ def audit_flow(folder: Path | None = None) -> list[str]:
         cut, open_ = datetime.combine(d, CUTOFF, marketcal.NY), marketcal.rth_open_dt(d)
         s, e = datetime.fromisoformat(p["start"]), datetime.fromisoformat(p["end"])
         a = datetime.fromisoformat(p["asof"]) if p.get("asof") else s
-        if s < open_ or e > cut or a > cut or a < s:
+        # the data time is the pass's own clock, taken just before its first response (flow_study.saved_asof: < 30 s)
+        if s < open_ or e > cut or a > cut or a < open_ or a < s - timedelta(seconds=30):
             bad.append(f"L12 {f.name}: pass {p['start']} to {p['end']}, data time {p.get('asof')}, outside the open to 11:00")
         r = folder / f.name
         if r.exists() and json.loads(r.read_text(encoding="utf-8")).get("asof") not in (None, p.get("asof")):
