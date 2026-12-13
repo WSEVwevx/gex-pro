@@ -109,6 +109,15 @@ def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
     return {"quotes": quotes, "ticks": ticks, "index": index}
 
 
+def cause(row: dict, tape_state: dict) -> Optional[str]:
+    """A non-qualifying row's reason, or the cause when the tape knows it: a day with no chain (a refused key) is
+    named as such, not by its symptom (no 11:00 AM pass)."""
+    tape = (tape_state.get("days") or {}).get(row.get("session")) or {}
+    if not row.get("qualifies") and tape.get("status") == "no chain" and tape.get("why"):
+        return tape["why"]
+    return row.get("why")
+
+
 # ---------------------------------------------------------------- the 11:00 pass
 def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
             when: Callable[[datetime], Optional[datetime]] = lambda t0: None
@@ -495,9 +504,7 @@ class FlowStudy:
                         data = read_day(self.raw_root, under, d, datetime.combine(d, CUTOFF, marketcal.NY)) \
                             if not p.get("why") else {}
                         row = dict(session(p, data, d), computed_at=self.clock().isoformat())
-                        tape = (self.tape_state().get("days") or {}).get(d.isoformat()) or {}
-                        if not row["qualifies"] and tape.get("status") == "no chain" and tape.get("why"):
-                            row["why"] = tape["why"]           # the cause (a refused key), not its symptom
+                        row["why"] = cause(row, self.tape_state())
                         self.dir.mkdir(parents=True, exist_ok=True)
                         atomic.write_text(f, json.dumps(row, sort_keys=True))
                         done.append(f.name)
@@ -518,7 +525,8 @@ class FlowStudy:
 
     def payload(self) -> dict:
         defn, h = definition()
-        rows = self.rows()
+        tape = self.tape_state()
+        rows = [dict(r, why=cause(r, tape)) for r in self.rows()]        # rows written before #254 too (12 Dec 2026)
         waiting = [d.isoformat() for d in self.days() if not self.final(d)]
         newest = max((r for r in rows if r.get("qualifies")), key=lambda r: (r["session"], r["market"] == "NQ"),
                      default=None)

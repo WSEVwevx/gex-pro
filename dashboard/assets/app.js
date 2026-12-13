@@ -1496,7 +1496,7 @@ const HELP = {
   track_moves: {title: "Daily move vs the expected band", tldr: "How far each session moved, measured in expected moves.",
     body: `<p>Each bar is one session's move from the plan price to the close, divided by the plan's expected move. The shaded strip is ±1σ. Bars that closed outside it are amber. A fair band has about a third of bars outside, roughly evenly up and down.</p>`},
   track_reactions: {title: "How price reacted at each level", tldr: "Do GEX levels actually stop or attract price more than any other strike?",
-    body: `<p>For every level in the 9:30 plan, the first time price traded to it after the open, the page checks where price was 5, 15 and 60 minutes later: back on the side it came from (<b>bounced</b>), through the level (<b>broke</b>), or close to it (<b>stalled</b>). The bar is a quarter of the move normally expected over that time, so a few ticks of noise don't count.</p><p>The comparison that matters is the gray number: what <b>random strikes at the same distance</b> from the open did on the other days. Strikes are round numbers and price often pauses at round numbers anyway, so a level only has an edge if it beats them.</p><p>A verdict appears only with ${15}+ touches and when the gap from random survives a correction for testing every level type and horizon at once, so pure chance shows a false verdict on at most 1 page in 20. Until then, treat the rates as anecdotes.</p>`,
+    body: `<p>For every level in the 9:30 plan, the first time price traded to it after the open, the page checks where price was 5, 15 and 60 minutes later: back on the side it came from (<b>bounced</b>), through the level (<b>broke</b>), or close to it (<b>stalled</b>). The bar is a quarter of the move normally expected over that time, so a few ticks of noise don't count.</p><p>The comparison that matters is the gray number: what <b>random strikes at the same distance</b> from the open did on the other days. Strikes are round numbers and price often pauses at round numbers anyway, so a level only has an edge if it beats them.</p><p>A verdict appears only with ${15}+ touches and when the gap from random survives a correction for testing every level type and horizon at once, so pure chance shows a false verdict on at most 1 page in 20 (errors are clustered by day, as NQ and ES move together). A real 13-point edge typically takes about 120 sessions to confirm. Until then, treat the rates as anecdotes.</p><p>The four key levels go back to the first saved plan; the other level types begin when full 9:30 pastes began to be saved.</p>`,
     watch: ["Bounced well above random = a level that has tended to hold", "Broke well above random = a level that tends to give way, not hold", "No edge = no different from any other strike so far"]},
   track_split: {title: "Where it worked", tldr: "The same results split by gamma regime and plan confidence.",
     body: `<p>Shows whether the band and the bias did better on some kinds of day. Groups here are small, so a big gap between them can easily be chance until there are many more sessions.</p>`},
@@ -1843,16 +1843,15 @@ function renderTrackTradier(){
   const pend = (T.sessions || []).filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM)).length;
   const R = (T.stats_rebuilt || {})[trkM] || (T.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0;
   const P = T.paired || {};
-  const paired = !P.n ? " Real chain vs the OCC estimate on the same sessions: no session graded by both yet."
-    : P.status === "tested" ? ` Real chain vs the OCC estimate, ${P.n} paired sessions (${P.definition} ${P.hash}): ` + Object.entries(P.measures || {}).map(([k, m]) => `${({em_calibration: "expected-move fit", walls_held: "walls held", bias_right: "bias"})[k] || k}: ${m.verdict}`).join("; ") + "."
-    : ` Real chain vs the OCC estimate: ${P.n} paired session${P.n === 1 ? "" : "s"} so far, too few to compare (${P.min_pairs} needed; ${P.definition} ${P.hash}).`;
-  $("trkTradierNote").textContent = "Plans frozen at about 10:00 AM ET from the last Tradier calculation before 9:30 AM ET: this PC's, or the 9:20 AM cloud capture's when the PC was off"
-    + (c.cloud ? ` (${c.cloud} morning${c.cloud === 1 ? "" : "s"} from the cloud, sealed on GitHub before 11:00 AM ET)` : "")
-    + ". Graded the same way as the record above, never mixed with it, and not on the public site."
+  const paired = !P.n ? "" : P.status === "tested"
+    ? ` Vs the OCC estimate, ${P.n} paired sessions (${P.definition} ${P.hash}): ` + Object.entries(P.measures || {}).map(([k, m]) => `${({em_calibration: "expected-move fit", walls_held: "walls held", bias_right: "bias"})[k] || k}: ${m.verdict}`).join("; ") + "."
+    : ` Vs the OCC estimate: ${P.n} paired session${P.n === 1 ? "" : "s"} of the ${P.min_pairs} needed (${P.definition} ${P.hash}).`;
+  // the facts only, each with its count; how the record works is behind its "?" (track_tradier), 12 Dec 2026
+  $("trkTradierNote").textContent = ((c.cloud ? ` ${c.cloud} morning${c.cloud === 1 ? "" : "s"} from the cloud capture.` : "")
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
-    + (r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (frozen later from pre-open data${c.backfilled ? ", including the ones before this record existed" : ""}) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}${(R.em_close || {}).n ? ` (${R.em_close.k} of ${R.em_close.n})` : ""}.` : "")
-    + (c.missed ? ` ${c.missed} session-market${c.missed === 1 ? "" : "s"} missed (no Tradier calculation before the open).` : "")
-    + paired;
+    + (r ? ` Rebuilt, graded apart: ${r} morning${r === 1 ? "" : "s"}, close inside the expected move ${pct((R.em_close || {}).rate)}${(R.em_close || {}).n ? ` (${R.em_close.k} of ${R.em_close.n})` : ""}.` : "")
+    + (c.missed ? ` Missed: ${c.missed} session-market${c.missed === 1 ? "" : "s"} (no Tradier calculation before the open).` : "")
+    + paired).trim();
 }
 let trkSmile = null;
 async function loadTrackSmile(){
@@ -1872,13 +1871,11 @@ function renderTrackSmile(){
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const pend = (trkSmile.sessions || []).filter(s => s.status === "pending" && (trkM === "ALL" || s.market === trkM)).length;
-  $("trkSmileNote").textContent = "Plans frozen at about 10:00 AM ET from the last calculation before 9:30 AM ET: the OCC chain with each strike's vol from the previous session's smile (an estimate), "
-    + "graded the same way as the record above, never mixed with it, and not on the public site."
-    + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
+  $("trkSmileNote").textContent = ((pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
     + (() => {     // mornings rebuilt from GitHub's save (the catch-up): their own statistics, never in the figures above
       const R = (trkSmile.stats_rebuilt || {})[trkM] || (trkSmile.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0;
-      return r ? ` ${r} rebuilt morning${r === 1 ? "" : "s"} (this PC was off that morning, so the plan was frozen later from pre-open data) graded apart: close inside the expected move ${pct((R.em_close || {}).rate)}${(R.em_close || {}).n ? ` (${R.em_close.k} of ${R.em_close.n})` : ""}.` : "";
-    })();
+      return r ? ` Rebuilt, graded apart: ${r} morning${r === 1 ? "" : "s"}, close inside the expected move ${pct((R.em_close || {}).rate)}${(R.em_close || {}).n ? ` (${R.em_close.k} of ${R.em_close.n})` : ""}.` : "";
+    })()).trim();
 }
 // the OCC estimate's separate record (trackrecord/occ_series.py): written on GitHub, this PC reads a copy from git
 let trkOcc = null;
@@ -1902,9 +1899,7 @@ function renderTrackOcc(){
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches (live)` : "no wall touched yet (live)")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls (live) · baseline ${pct(bi.baseline)}` : "no directional calls graded yet (live)");
   const pend = mine.filter(s => s.status === "pending").length, early = (trkOcc.early_close || []).map(sday);
-  $("trkOccNote").textContent = "Plans from OCC open interest with one VIX-family vol per expiry (the public site's estimate since 19 Nov), "
-    + "frozen at about 10:00 AM ET on GitHub and graded the same way as the record above, never mixed with it. "
-    + "Rebuilt sessions come from the archive's pre-open snapshots and are counted apart. Levels: C1 and P1 only."
+  $("trkOccNote").textContent = "Levels graded: C1 and P1 only."
     + (early.length ? ` Early close${early.length === 1 ? "" : "s"} (1:00 PM ET, a full session's ±1σ): ${early.join(", ")}.` : "")
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
     + (cp && cp.error ? ` The last copy from GitHub failed (${cp.error}); these figures are from the copy before it.` : "");
@@ -2362,9 +2357,8 @@ function renderTrack(){
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
-  const proof = trk.proof_url ? ` Every plan and grade is committed to a public git branch as it happens: <a href="${esc(trk.proof_url)}" target="_blank" rel="noopener">see the history</a>.` : "";
-  $("trkNote").innerHTML = (S.early ? `Early days: ${n} graded session${n === 1 ? "" : "s"}. The numbers need about ${trk.rules.min_sample} sessions before they mean much, and 100+ to be convincing. ` : "")
-    + `Each plan uses the last GEX PRO calculation timestamped before the 9:30 AM ET open, frozen once and graded after the close against the index's open, high, low and close. Missed sessions stay in the list.` + proof;
+  const proof = trk.proof_url ? ` Every plan and grade is committed to a public git branch as it happens: <a href="${esc(trk.proof_url)}" target="_blank" rel="noopener">the history</a>.` : "";
+  $("trkNote").innerHTML = ((S.early ? `Early days: ${n} graded session${n === 1 ? "" : "s"}; the numbers need about ${trk.rules.min_sample} sessions before they mean much, and 100+ to be convincing.` : "") + proof).trim();
   // scorecard
   const row = (name, st, meaning) => st ? `<tr><td>${name}</td><td class="m"><b>${pct(st.rate)}</b></td><td class="m">${st.n ? `${st.k}/${st.n}` : "-"}</td><td class="m">${ciTxt(st)}</td><td class="trk-mean">${meaning}</td></tr>` : "";
   const rp = (S.range_em || {}).positive || {}, rn = (S.range_em || {}).negative || {};
@@ -2461,7 +2455,7 @@ function renderReactions(){
     const [cls, word] = c.verdict === "few" ? ["", `too few (${c.touches}/${need})`] : VERDICT[c.verdict] || ["", c.verdict];
     return `<tr><td>${esc(t.name)}</td><td class="m">${c.touches}</td><td class="m">${rate(c.bounce)}</td><td class="m">${rate(c.break)}</td><td class="ta-l"><span class="trk-tag ${cls} ml-0">${word}</span></td></tr>`; }).join("");
   $("trkRx").innerHTML = `<table class="trk-table rx-table"><tr><th>Level</th><th>Touches</th><th>Bounced</th><th>Broke</th><th title="Compared with random strikes at the same distance">Vs random</th></tr>${rows}</table>
-    <div class="expl mt-2">A bounce or break means price moved at least a quarter of the move normally expected in ${rxH} minutes, back from or through the level; anything less is a stall. A verdict needs ${need}+ touches and a difference from random strikes that survives testing every level type and horizon at once (Holm correction, with errors clustered by day as NQ and ES move together): on random-walk test days at most 5% of pages show any false verdict. A real 13-point edge typically takes about 120 sessions to confirm. The four key levels go back to ${esc(R.since || "the start")}${R.full_since && R.full_since !== R.since ? `; the other level types to ${esc(R.full_since)}, when full 9:30 pastes began to be saved` : ""}.</div>`;
+    <div class="expl mt-2">Key levels since ${esc(R.since || "the start")}${R.full_since && R.full_since !== R.since ? `; the other level types since ${esc(R.full_since)}` : ""}. A verdict needs ${need}+ touches.</div>`;
 }
 function renderTrackSplit(ss){
   const done = ss.filter(s => s.plan && s.outcome), tally = (rows, f) => { const v = rows.map(f).filter(x => x != null); return {k: v.filter(Boolean).length, n: v.length}; };
