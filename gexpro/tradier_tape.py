@@ -126,8 +126,11 @@ class TradierTape:
     name = "tradier_tape"
 
     def __init__(self, base: Path, provider: Optional[tradier.TradierProvider] = None,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, wait: Callable[[], bool] = lambda: False):
         self.base = Path(base)
+        # True until the app's first cloud pull since it started: a day the PC was off is read only once its captures'
+        # chains are here (a first read after the next open settles the day's contract list for good)
+        self.wait = wait
         self.raw_root = self.base / "tradier_raw"
         self.cloud_root = self.base / CLOUD_RAW      # the cloud captures' responses, for days this PC was off
         self.provider = provider
@@ -312,11 +315,17 @@ class TradierTape:
         def loop():
             while not self._stop.wait(120):
                 try:
-                    if not self.quiet(datetime.now(timezone.utc)):
-                        self.run_once()
+                    self.step()
                 except Exception:          # noqa: BLE001 - the loop must outlive any error
                     log.exception("tradier tape loop")
         threading.Thread(target=loop, daemon=True, name="tradier-tape").start()
+
+    def step(self, now: Optional[datetime] = None) -> bool:
+        """One turn of the loop: run_once, unless in quiet hours or waiting for the first cloud pull. True if it ran."""
+        if self.quiet(now or datetime.now(timezone.utc)) or self.wait():
+            return False
+        self.run_once()
+        return True
 
     def stop(self) -> None:
         self._stop.set()

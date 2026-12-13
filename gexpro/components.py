@@ -82,7 +82,8 @@ def default_components(gex_configs) -> list:
     catch = CatchUpComponent(workers=lambda: gex.workers)
     # every Tradier response, uploaded each night to the private repo and checked (local only, when Tradier is on)
     tarc = TradierArchive(base=tradier_root(gex.configs))
-    tape = TradierTape(base=tradier_root(gex.configs))          # every trade, from Tradier's timesales, each night
+    # every trade, from Tradier's timesales, each night; after a start it waits for the first cloud pull (see below)
+    tape = TradierTape(base=tradier_root(gex.configs), wait=lambda: not cloud.caught_up())
     # the private repo's Tradier captures while this PC is off, pulled back here; its heartbeat keeps them quiet meanwhile
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
     # the Tradier levels' own record (fix 1, 12 Dec 2026): this PC or the 9:20 AM cloud capture, copied to the private repo
@@ -109,8 +110,17 @@ def tradier_record(gex, cloud: CloudCapture, track) -> list:
         session_close=track.session_close, occ_dir=_public_copy_dir(), roll_week=marketcal.roll_week,
         readiness=lambda: tradier_readiness(cloud), backup=backup,
         missed_why=lambda d, m: tradier_missed(raw, d, m),
-        defer=lambda d: not cloud.ready(d) and datetime.now(timezone.utc) < marketcal.rth_open_dt(d) + HOLD)
+        defer=lambda d: tradier_defer(cloud, d))
     return [rec, backup]
+
+
+def tradier_defer(cloud: CloudCapture, d: date, now: datetime | None = None) -> bool:
+    """Whether the Tradier record waits before it freezes session d or calls it missed: until this app's first cloud
+    pull since it started (CloudCapture.caught_up: a PC started at noon, or the next day, would else call the morning
+    missed a minute before its sealed 9:20 AM capture came in), and while d's morning captures may still be coming,
+    up to the open + HOLD."""
+    now = now or datetime.now(timezone.utc)
+    return not cloud.caught_up(now) or (not cloud.ready(d) and now < marketcal.rth_open_dt(d) + HOLD)
 
 
 def tradier_missed(raw, d: date, m: str) -> str:

@@ -295,6 +295,18 @@ class Ready(unittest.TestCase):
             c.state["runs"] = {"pending": True}                          # a capture still queued or running
             self.assertFalse(c.ready(d))
 
+    def test_caught_up_after_a_pull_since_the_start_or_30_minutes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}))
+            self.assertTrue(c.caught_up())                                   # no cloud capture runs for this PC
+            start = et(2026, 12, 14, 12, 0)
+            c.started, c.started_at = True, start
+            c.state["last_ok"] = et(2026, 12, 11, 17, 0).isoformat()         # a pull from before this start
+            self.assertFalse(c.caught_up(start + timedelta(seconds=30)))
+            self.assertTrue(c.caught_up(start + timedelta(minutes=30)))      # pulls that keep failing: not for ever
+            c.state["last_ok"] = (start + timedelta(minutes=1)).isoformat()
+            self.assertTrue(c.caught_up(start + timedelta(minutes=1)))
+
     def test_the_minutes_say_when_they_were_counted_and_refresh_on_each_pull(self):
         runs = [{"createdAt": "2026-12-08T15:00:05Z", "startedAt": "2026-12-08T15:00:10Z", "updatedAt": "2026-12-08T15:02:11Z", "conclusion": "success"}]
         with tempfile.TemporaryDirectory() as tmp:
