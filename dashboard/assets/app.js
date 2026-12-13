@@ -555,7 +555,7 @@ function renderSources(){
   const rank = {down: 0, failing: 1, late: 2, partial: 3, waiting: 4, ok: 5};          // problems first, otherwise the order stays
   rows.sort((a, b) => (rank[a.status] ?? 5) - (rank[b.status] ?? 5));
   $("hlList").innerHTML = rows.map(r => {
-    const [cls, word] = HL[r.status] || ["", r.status], msg = r.error || r.note || r.detail || "";
+    const [cls, word] = HL[r.status] || ["", r.status], msg = polish(r.error || r.note || r.detail || "");
     const when = r.last_ok ? `worked ${Date.now() - Date.parse(r.last_ok) < 60000 ? "just now" : dur(Date.now() - Date.parse(r.last_ok)) + " ago"}` : "no good copy yet";
     return `<div class="hl-row"><i class="dot ${cls}"></i><div><b>${esc(r.name)}</b><span>${esc(r.provider || "")}</span></div>
       <div><b>${esc(word)}</b><span>${esc(when)}</span></div>
@@ -640,12 +640,13 @@ function render(){
   // this PC, in the cash session: levels refresh every minute or two, so ones much older than that are behind and say
   // so (project review, 12 Dec 2026: the service called itself stale only after 45 minutes)
   const ageS = s ? (Date.now() - Date.parse(s.asof)) / 1000 : 0;
-  const slow = !STATIC && !!s && sessionPhase(new Date(), data && data.calendar).phase === "cash session" && ageS > (s.chain === "tradier" ? 180 : 360);
+  const cashNow = sessionPhase(new Date(), data && data.calendar).phase === "cash session";
+  const slow = !STATIC && !!s && cashNow && ageS > (s.chain === "tradier" ? 180 : 360);
   const svc = h.status === "ok" && !lag && !slow ? "ok" : h.status === "starting" ? "" : "warn";
   const prov = (s && s.provider) || w.provider, used = !STATIC && prov === "OCCLSE" ? "OCC + LSE" : provName(prov), rt = s && s.ref_quality === "RT", bk = s && s.backup;
   const opts = s ? esc(s.options_source || w.source) + (s.etf ? "+" + esc(s.etf) : "") : esc(w.source);
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
-    <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real time" : s && s.chain === "tradier" ? "not shown real time" : "15-min delayed"}</b></span>
+    <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real-time" : s && s.chain === "tradier" ? (cashNow ? "not confirmed real-time" : "cash session closed") : "15-min delayed"}</b></span>
     ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
     ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip">Updated <b>${ago(s.asof)}</b></span>`) : ""}
     <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(hm12(h.next_publish_et.slice(11))) + " ET" : "-"}</b></span>
@@ -700,12 +701,13 @@ const liveVol = s => (s && s.smile && s.smile.live) || null;
 const liveQuiet = s => { const lv = liveVol(s); return !!(lv && s.asof && Date.parse(s.asof) - Date.parse(lv.newest) > 5 * 60e3); };
 const liveAt = lv => new Date(lv.newest).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit", second: "2-digit"});
 const smileDay = s => s.smile && s.smile.session ? new Date(s.smile.session + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "previous session";
+// how fresh the quotes are, in one wording everywhere: freshness is measured in the cash session only (V3)
+const quoteWord = s => s && s.ref_quality === "RT" ? "real-time" : sessionPhase(new Date(), data && data.calendar).phase === "cash session" ? "not confirmed real-time" : "outside cash hours";
 function srcText(s, short){
   if(!s) return "";
   const rb = s.rebuilt && s.rebuilt.built_at ? `Rebuilt ${new Date(s.rebuilt.built_at).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"})} ET` : "";
   const lv = liveVol(s);
-  const tq = s.ref_quality === "RT" ? "real-time" : "not shown real-time";
-  const what = s.chain === "tradier" ? (short ? "Tradier · full chain" : `Tradier full chain (this PC) · quotes ${tq} · OCC OI (end of day)`)
+  const what = s.chain === "tradier" ? (short ? "Tradier · full chain" : `Tradier full chain (this PC) · quotes ${quoteWord(s)} · OCC OI (end of day)`)
     : lv ? (short ? "Estimate · OCC + live smile" : `Estimate · OCC OI (end of day) + LSE live smile (${liveAt(lv)} ET)`)
     : s.chain === "occ+lse" ? (short ? `Estimate · OCC + smile ${smileDay(s)}` : `Estimate · OCC OI (end of day) + LSE smile (${smileDay(s)})`)
     : s.backup ? (short ? "Estimate · OCC + VIX vols" : "Estimate · OCC OI (end of day) + VIX-family vols") : "";
@@ -1834,7 +1836,7 @@ function renderTrackTradier(){
   if(!T || !T.stats) return;
   const S = T.stats[trkM] || T.stats.ALL || {sessions: 0}, n = S.sessions || 0;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {}, c = T.counts || {};
-  $("trkTradierSub").textContent = `this PC only · since ${T.started} · as of ${qtWhen(T.now)}`;
+  $("trkTradierSub").textContent = `this PC only · since ${sday(T.started)} · as of ${qtWhen(T.now)}`;
   $("trkTradierKpis").innerHTML =
     kpi("Sessions graded", num(n, 0), n < 20 ? `<span class="trk-tag warn">early: ${n} of 20</span>` : `<span class="trk-tag good">sample ok</span>`)
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
@@ -1845,7 +1847,7 @@ function renderTrackTradier(){
   const P = T.paired || {};
   const paired = !P.n ? "" : P.status === "tested"
     ? ` Vs the OCC estimate, ${P.n} paired sessions (${P.definition} ${P.hash}): ` + Object.entries(P.measures || {}).map(([k, m]) => `${({em_calibration: "expected-move fit", walls_held: "walls held", bias_right: "bias"})[k] || k}: ${m.verdict}`).join("; ") + "."
-    : ` Vs the OCC estimate: ${P.n} paired session${P.n === 1 ? "" : "s"} of the ${P.min_pairs} needed (${P.definition} ${P.hash}).`;
+    : ` Vs the OCC estimate: ${P.n} paired session${P.n === 1 ? "" : "s"} of the ${P.min_pairs} needed.`;
   // the facts only, each with its count; how the record works is behind its "?" (track_tradier), 12 Dec 2026
   $("trkTradierNote").textContent = ((c.cloud ? ` ${c.cloud} morning${c.cloud === 1 ? "" : "s"} from the cloud capture.` : "")
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
@@ -1864,7 +1866,7 @@ function renderTrackSmile(){
   if(!trkSmile || !trkSmile.stats) return;
   const S = trkSmile.stats[trkM] || trkSmile.stats.ALL || {sessions: 0}, n = S.sessions || 0;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {};
-  $("trkSmileSub").textContent = `this PC only · since ${trkSmile.started}${trkSmile.credit ? ` · ${trkSmile.credit}` : ""}`;   // the credit comes from the local data
+  $("trkSmileSub").textContent = `this PC only · since ${sday(trkSmile.started)}${trkSmile.credit ? ` · ${trkSmile.credit}` : ""}`;   // the credit comes from the local data
   $("trkSmileKpis").innerHTML =
     kpi("Sessions graded", num(n, 0), n < 20 ? `<span class="trk-tag warn">early: ${n} of 20</span>` : `<span class="trk-tag good">sample ok</span>`)
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
@@ -2012,7 +2014,7 @@ function renderFlow(){
   $("qtFlowCard").hidden = !F;
   if(!F) return;
   const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", B = x => x == null ? "-" : `${x < 0 ? "−" : ""}${num(Math.abs(x) / 1e9, 1)}B`;
-  $("qtFlowSub").textContent = `${M.status === "tested" ? "tested" : "unproven"} · ${M.qualifying_days || 0} of ${M.need || 60} sessions · ${F.definition} ${F.hash}`;
+  $("qtFlowSub").textContent = `${M.status === "tested" ? "tested" : "unproven"} · ${M.qualifying_days || 0} of ${M.need || 60} sessions · ${defVer(F.definition)} ${F.hash}`;
   const own = (F.sessions || []).filter(s => s.market === mk);
   const N = F.newest && F.newest.market === mk ? F.newest : null;
   let html = "";
@@ -2031,6 +2033,7 @@ function renderFlow(){
   if(F.error) html += `<div class="qt-meta">last run failed: ${esc(F.error)}</div>`;
   $("qtFlow").innerHTML = html + `<div class="qt-meta">as of ${qtWhen(F.now)} · hypothetical, not advice</div>`;
 }
+const defVer = p => { const m = /_v(\d+)\.json$/.exec(p || ""); return m ? `v${m[1]}` : (p || ""); };     // studies/rules/x_v1.json -> v1 (the path on hover)
 const qtWhen = iso => iso ? `${sday(new Date(iso).toLocaleDateString("en-CA", ET))} ${etTime(iso)} ET` : "-";
 function qtK(key, label, val, meta, tone){
   key = market + ":" + key;                          // a market switch is not a change
@@ -2081,7 +2084,7 @@ function qtEdge(E){
     const base = r.difference != null ? `${sgn(100 * r.difference, 0)} pts vs random` : r.baseline != null ? `vs ${qtPc(r.baseline)}` : "-";
     const have = r.have_sessions != null ? r.have_sessions : r.n, need = r.need_sessions || r.needed || r.min_n;
     const ring = have != null && need ? `${qtRing(have, need)}<span>${num(have, 0)} / ${num(need, 0)}</span>` : "-";
-    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${base}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}${r.paused_since ? ` <span class="qt-dim">series paused since ${sday(r.paused_since)}</span>` : ""}</td></tr>`;
+    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm" title="${esc(r.study || "")}">${esc(defVer(r.study))}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${base}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}${r.paused_since ? ` <span class="qt-dim">series paused since ${sday(r.paused_since)}</span>` : ""}</td></tr>`;
   }).join("");
   const S = E.strategies || [], usd = (v, d = 0) => v == null ? "-" : (v < 0 ? "−$" : "$") + num(Math.abs(v), d);
   const srows = S.map(r => {
@@ -2100,7 +2103,7 @@ function qtEdge(E){
         per = `${usd(r.mean_usd)}${bits ? ` <span class="qt-dim">${bits}</span>` : ""}`;
       }
     }
-    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm">${esc(r.study || "")}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${per}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}</td></tr>`;
+    return `<tr><td>${esc(r.name)} <span class="qt-dim qt-nm" title="${esc(r.study || "")}">${esc(defVer(r.study))}</span></td><td class="qt-rg">${ring}</td><td>${rate}</td><td>${per}</td><td class="qt-v ${tone}">${esc(r.verdict)}${r.first_verdict ? ` <span class="qt-dim">first verdict around ${sday(r.first_verdict)} at the pace so far (estimate)</span>` : ""}${r.why ? ` <span class="qt-dim">${esc(r.why)}</span>` : ""}</td></tr>`;
   }).join("");
   const strat = S.length ? `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Hypothetical strategy</th><th>Trades / needed</th><th>Hit rate</th><th>Per trade, one contract</th><th>Verdict</th></tr>${srows}</table><div class="qt-meta">one ${esc(E.market || "")} contract per trade, after 1 tick of slippage each way and $4 fees · trades from the Backtesting runner${E.studies_series ? ` (${esc(E.studies_series)})` : ""}, sessions ${sday((S.find(r => r.data_through) || {}).data_through)} and before${((S.find(r => r.skipped) || {}).skipped || []).map(k => ` · ${sday(k.session)} left out: ${esc(k.why)}`).join("")}${E.studies_at ? ` · computed ${esc(new Date(E.studies_at).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET` : ""} · rules only, never orders, not advice</div>` : "";
   return `<table class="qt-tbl qt-otbl qt-etbl"><tr><th>Signal</th><th>Sessions / needed</th><th>Hit rate</th><th>Baseline</th><th>Verdict</th></tr>${rows}</table>${strat}<div class="qt-meta">${E.tries} tries registered · chance at least one is luck ${qtPc(E.luck)} (exact if independent, an upper bound if correlated) · each verdict at the Šidák level ${num(100 * E.sidak_alpha, 2)}% · hypothetical, not advice</div>`;
@@ -2210,7 +2213,7 @@ function renderQuant(){
     facts.push(["Long-run vol", `${num(G.longrun_ann_pct, 1)}% a year (252 sessions)`]);
     facts.push(["Persistence α + β", `${num(G.persistence, 3)} · a shock halves in ${num(G.half_life_days, 0)} sessions · t tails ν ${num(G.nu, 1)}`]);
   } else facts.push(["GARCH(1,1)-t", esc(G.why || G.status || "unavailable")]);
-  facts.push(R.status === "ok" ? [`VIX − realized after (${R.days} sessions)`, `${sgn(R.mean, 2)} vol pts · ${R.first} to ${R.last}${Q.market === "NQ" ? " · S&amp;P 500 (VXN is not on Tradier)" : ""}`] : ["VIX premium", esc(R.why || "unavailable")]);
+  facts.push(R.status === "ok" ? [`VIX − realized after (${R.days} sessions)`, `${sgn(R.mean, 2)} vol pts · ${sdayY(R.first)} to ${sdayY(R.last)}${Q.market === "NQ" ? " · S&amp;P 500 (VXN is not on Tradier)" : ""}`] : ["VIX premium", esc(R.why || "unavailable")]);
   $("qtVol").innerHTML = tbl + note + `<dl class="qt-facts">${facts.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
   // Distribution
   if(D.status === "ok"){
@@ -2218,7 +2221,7 @@ function renderQuant(){
     const cov = D.coverage.map(c => `<div class="qt-cov"><div class="qt-lab">Inside ${c.k}σ</div><div class="qt-mid">${num(100 * c.share, 1)}%</div><div class="qt-meta">${num(100 * c.ci[0], 1)}–${num(100 * c.ci[1], 1)} · normal ${num(100 * c.normal, 1)}</div></div>`).join("");
     $("qtDist").innerHTML = qtHist(D.hist) + `<div class="qt-meta">bars: real counts, −4.5σ to +4.5σ (the end bins hold the tails) · line: the normal curve, same n</div><div class="qt-covs">${cov}</div><div class="qt-meta">skew ${num(D.skew, 2)} · excess kurtosis ${num(D.kurt, 2)} · σ ${num(D.sd_pct, 3)}% per 5 minutes</div>`;
   } else { $("qtDistSub").textContent = ""; $("qtDist").innerHTML = `<div class="qt-na">${esc(D.why || "unavailable")}</div>`; }
-  $("qtFoot").textContent = `Definition studies/quant/${String(Q.version || "").replace("quant-", "")}.json · sha256 ${sha8(Q.def_sha256)} · ${Q.version} · daily history: ${Object.entries(Q.history || {}).map(([s, h]) => `${s} ${h.n} days to ${h.last || "-"}`).join(", ")} (Tradier, this PC only) · hypothetical, not advice`;
+  $("qtFoot").textContent = `Definition ${Q.version} · sha256 ${sha8(Q.def_sha256)} · daily history: ${Object.entries(Q.history || {}).map(([s, h]) => `${s} ${num(h.n, 0)} days to ${sday(h.last)}`).join(", ")} (Tradier, this PC only) · hypothetical, not advice`;
   settle();
 }
 async function loadStudies(){
@@ -2245,6 +2248,10 @@ function renderStudySeries(){
 const SPLIT_NAME = {regime: "Gamma regime", zg_distance: "Distance from zero gamma", vol_tercile: "VIX / VXN third", event_day: "Event day",
                     weekday: "Weekday", opex_week: "Opex week", zero_dte_tercile: "0DTE share third"};
 const STUDY_NAME = {level_reaction: "Levels vs random", splits: "When it works", rules: "Rule tester"};
+// server-written prose as a reader sees it (12 Dec 2026 sweep): "14 session(s)" -> "14 sessions", "1 day(s)" -> "1 day",
+// 2026-11-20 -> Nov 20 (the year only when it is not this one), DEGRADED -> degraded
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const polish = (s, year = new Date().getFullYear()) => String(s == null ? "" : s).replace(/([A-Za-z][A-Za-z-]*)\((e?s)\)/g, (m, w, suf, off, str) => { const n = (str.slice(Math.max(0, off - 48), off).match(/(\d[\d,]*)(?=\D*$)/) || [])[1]; return n && +n.replace(/,/g, "") === 1 ? w : w + suf; }).replace(/\b(20\d\d)-(\d\d)-(\d\d)\b(?!T\d)/g, (m, y, mo, d) => `${MON3[+mo - 1]} ${+d}${+y === year ? "" : `, ${y}`}`).replace(/\b(DEGRADED|UNAVAILABLE|PARTIAL)\b/g, w => w.toLowerCase());
 const sday = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "-";
 const sdayY = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "-";
 const sgn = (x, d=3) => x == null ? "-" : (x > 0 ? "+" : "") + num(x, d);
@@ -2455,7 +2462,7 @@ function renderReactions(){
     const [cls, word] = c.verdict === "few" ? ["", `too few (${c.touches}/${need})`] : VERDICT[c.verdict] || ["", c.verdict];
     return `<tr><td>${esc(t.name)}</td><td class="m">${c.touches}</td><td class="m">${rate(c.bounce)}</td><td class="m">${rate(c.break)}</td><td class="ta-l"><span class="trk-tag ${cls} ml-0">${word}</span></td></tr>`; }).join("");
   $("trkRx").innerHTML = `<table class="trk-table rx-table"><tr><th>Level</th><th>Touches</th><th>Bounced</th><th>Broke</th><th title="Compared with random strikes at the same distance">Vs random</th></tr>${rows}</table>
-    <div class="expl mt-2">Key levels since ${esc(R.since || "the start")}${R.full_since && R.full_since !== R.since ? `; the other level types since ${esc(R.full_since)}` : ""}. A verdict needs ${need}+ touches.</div>`;
+    <div class="expl mt-2">Key levels since ${R.since ? sdayY(R.since) : "the start"}${R.full_since && R.full_since !== R.since ? `; the other level types since ${sdayY(R.full_since)}` : ""}. A verdict needs ${need}+ touches.</div>`;
 }
 function renderTrackSplit(ss){
   const done = ss.filter(s => s.plan && s.outcome), tally = (rows, f) => { const v = rows.map(f).filter(x => x != null); return {k: v.filter(Boolean).length, n: v.length}; };
@@ -2621,7 +2628,7 @@ function renderLiveTable(){
     };
     el.onmouseleave = () => { tip.classList.remove("on"); };
   });
-  $("ldSub").textContent = `${num(LD.width * fac, 1)}-pt rows in ${w.market} prices · ${all ? "all expirations" : `${ldSel.size} expiration${ldSel.size === 1 ? "" : "s"}`} · ${liveVol(s) ? `OCC open interest, today's live smile${s.smile.credit ? ` · ${s.smile.credit}` : ""}` : s.chain === "occ+lse" ? `OCC open interest, previous session's smile${s.smile && s.smile.credit ? ` · ${s.smile.credit}` : ""}` : s.backup ? "OCC open interest, one vol per expiry" : s.chain === "tradier" ? `Tradier full chain, ${s.ref_quality === "RT" ? "real-time" : "not shown real-time"}` : "15-min delayed"}`;
+  $("ldSub").textContent = `${num(LD.width * fac, 1)}-pt rows in ${w.market} prices · ${all ? "all expirations" : `${ldSel.size} expiration${ldSel.size === 1 ? "" : "s"}`} · ${liveVol(s) ? `OCC open interest, today's live smile${s.smile.credit ? ` · ${s.smile.credit}` : ""}` : s.chain === "occ+lse" ? `OCC open interest, previous session's smile${s.smile && s.smile.credit ? ` · ${s.smile.credit}` : ""}` : s.backup ? "OCC open interest, one vol per expiry" : s.chain === "tradier" ? `Tradier full chain, quotes ${quoteWord(s)}` : "15-min delayed"}`;
   // side panel
   const T = LD.rows.reduce((t, row) => { sum(row).forEach((x, j) => t[j] += x); return t; }, [0, 0, 0, 0, 0, 0]);
   const gT = E.reduce((a, e, i) => a + (on(i) ? e.net : 0), 0), dT = E.reduce((a, e, i) => a + (on(i) ? e.dex : 0), 0);

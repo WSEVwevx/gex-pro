@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from gexsys import datachecks as D
+from gexsys.providers import tradier
 
 MON_1100 = datetime(2026, 12, 7, 16, 0, tzinfo=timezone.utc)      # Monday 11:00 ET, in the session
 SUN = datetime(2026, 12, 6, 16, 0, tzinfo=timezone.utc)
@@ -113,7 +114,17 @@ class InTheProvider(unittest.TestCase):
             log = (Path(tmp) / "raw" / "NDX" / "20261207" / "checks.jsonl").read_text().splitlines()
             self.assertEqual(len(log), 1)
             self.assertEqual(len(json.loads(log[0])["checks"]), 4)
-            self.assertIn("NDX checks: V1 fail", p.health_row()["note"])
+            note = p.health_row()["note"]
+            self.assertIn("NDX: ", note)
+            self.assertIn("failed: open interest vs OCC", note)
+            self.assertNotIn("V1", note)
+
+    def test_check_summary_in_words(self):
+        res = [{"id": "V1", "status": "not comparable"}, {"id": "V2", "status": "pass"},
+               {"id": "V3", "status": "fail"}, {"id": "V4", "status": "not comparable"}]
+        self.assertEqual(tradier.check_summary("NDX", res), "NDX: 1 of 4 checks passed; failed: quote age; "
+                                                              "not comparable now: open interest vs OCC, index price vs Yahoo")
+        self.assertEqual(tradier.check_summary("QQQ", [{"id": "V2", "status": "pass"}]), "QQQ: 1 of 1 check passed")
 
 
 if __name__ == "__main__":

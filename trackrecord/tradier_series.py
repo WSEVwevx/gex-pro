@@ -133,6 +133,16 @@ def paired_stats(pairs: list[tuple[str, dict, dict]], defn: dict, roll_week: Cal
     return dict(out, status="tested")
 
 
+def when_et(iso: str) -> str:
+    """"Sun 13 Dec 1:11 AM ET" from an ISO time; the input back unchanged if it is not one (12 Dec 2026: Data health
+    showed the raw 2026-12-13T06:11:31.316125+00:00)."""
+    try:
+        t = datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(NY)
+    except ValueError:
+        return str(iso)
+    return f"{t:%a} {t.day} {t:%b} {t.hour % 12 or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'} ET"
+
+
 class TradierTrackRecord(TrackRecordComponent):
     name = "trackrecord_tradier"
 
@@ -247,8 +257,9 @@ class TradierTrackRecord(TrackRecordComponent):
         missed = [s["session"] for s in ss if s.get("status") == "missed"]
         detail = "; ".join(x for x in (
             self.readiness() if self.readiness else None,
-            f"{len(missed)} missed session(s), newest {max(missed)}" if missed else None,
-            (f"copy in the private repo: {b.get('pushed', 0)} file(s), newest {b['last_ok']}" if b.get("last_ok") else
+            f"{len(missed)} missed session{'' if len(missed) == 1 else 's'}, newest {max(missed)}" if missed else None,
+            (f"copy in the private repo: {b.get('pushed', 0)} file{'' if b.get('pushed', 0) == 1 else 's'}, "
+             f"newest {when_et(b['last_ok'])}" if b.get("last_ok") else
              "copy in the private repo: not written yet") if self.backup else None) if x)
         err = "; ".join(x for x in (b.get("error"), b.get("refused") and
                                     f"{len(b['refused'])} file(s) refused by the copy (a graded file changed: check by hand)")
