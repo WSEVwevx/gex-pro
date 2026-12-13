@@ -159,7 +159,9 @@ class Measures(unittest.TestCase):
 class Component(unittest.TestCase):
     def test_never_public_and_writes_once(self):
         with tempfile.TemporaryDirectory() as tmp:
-            st = {"days": {"2026-12-07": {"status": "done", "settled": True}}}
+            st = {"days": {"2026-12-04": {"status": "done", "want": {}}, "2026-12-07": {"status": "done", "settled": True}}}
+            for u in ("NDX", "SPX"):
+                (Path(tmp) / "tradier_raw" / u / "20261207").mkdir(parents=True)   # Tradier's first day here
             c = F.FlowStudy(Path(tmp), Path(tmp) / "snapshots", lambda: st,
                             clock=lambda: datetime(2026, 12, 8, 3, 0, tzinfo=timezone.utc))
             self.assertEqual(c.build_static(Path(tmp), Path(tmp)), {})
@@ -168,7 +170,9 @@ class Component(unittest.TestCase):
                                             "2026-12-07_NQ.json", "2026-12-07_ES.json"])
             self.assertEqual(c.run_once(), [])
             row = json.loads((Path(tmp) / "flow" / "2026-12-07_NQ.json").read_text())
-            self.assertEqual((row["qualifies"], row["why"]), (False, "no Tradier response was saved that day"))
+            self.assertEqual((row["qualifies"], row["why"]),
+                             (False, "no complete calculation pass was saved between 10:55 and 11:00 AM ET"))
+            self.assertFalse((Path(tmp) / "flow" / "2026-12-04_NQ.json").exists())   # before Tradier: not a session
             p = c.payload()
             self.assertEqual((p["measures"]["status"], p["measures"]["qualifying"], p["waiting_for_tape"]),
                              ("unproven", 0, []))
@@ -176,6 +180,8 @@ class Component(unittest.TestCase):
     def test_the_pass_waits_for_11_and_part_2_for_the_tape(self):
         with tempfile.TemporaryDirectory() as tmp:
             st = {"days": {"2026-12-14": {"status": "partial"}}}
+            for u in ("NDX", "SPX"):
+                (Path(tmp) / "tradier_raw" / u / "20261214").mkdir(parents=True)
             now = {"t": datetime(2026, 12, 14, 16, 5, tzinfo=timezone.utc)}       # 11:05 AM ET
             c = F.FlowStudy(Path(tmp), Path(tmp), lambda: st, clock=lambda: now["t"])
             self.assertEqual(c.run_once(), [])                                    # not 11:10 yet
@@ -205,3 +211,20 @@ class AuditL12(unittest.TestCase):
             bad = audit.audit_flow(Path(tmp))
             self.assertEqual(len(bad), 2)
             self.assertTrue(all(b.startswith("L12") for b in bad))
+
+
+class Days(unittest.TestCase):
+    def test_a_refused_day_names_the_cause_and_old_days_are_final(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for u in ("NDX", "SPX"):
+                (Path(tmp) / "tradier_raw" / u / "20261209").mkdir(parents=True)
+            why = "Tradier refused the key that day (HTTP 401/403), so no chain was saved"
+            st = {"days": {"2026-12-09": {"status": "no chain", "settled": True, "want": {}, "why": why},
+                           "2026-12-10": {"status": "no chain", "want": {}}}}           # never settled
+            c = F.FlowStudy(Path(tmp), Path(tmp), lambda: st, clock=lambda: datetime(2026, 12, 19, 3, 0, tzinfo=timezone.utc))
+            c.run_once()
+            self.assertEqual(json.loads((Path(tmp) / "flow" / "2026-12-09_NQ.json").read_text())["why"], why)
+            self.assertTrue(c.final(date(2026, 12, 10)))         # out of Tradier's 5-day window: nothing can change
+            self.assertNotIn("2026-12-10", c.payload()["waiting_for_tape"])   # 14-18 Dec still wait: in the window
+            self.assertFalse(F.FlowStudy(Path(tmp), Path(tmp), lambda: st,
+                                         clock=lambda: datetime(2026, 12, 11, 3, 0, tzinfo=timezone.utc)).final(date(2026, 12, 10)))
