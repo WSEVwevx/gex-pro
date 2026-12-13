@@ -39,6 +39,13 @@ class Polish(unittest.TestCase):
         self.assertEqual(got, ["nothing to grade since Nov 20 (Nov 23 to Dec 11)", "history Nov 7, 2024 to Nov 11",
                                "the last calculation was degraded", "Dec 10: 1 day lost", "", "at 2026-12-10T12:00:00Z"])
 
+    def test_ago_in_words(self):
+        src = re.search(r"^function ago\(iso\)\{.*\}$", JS, re.M).group(0)
+        out = subprocess.run(["node"], input=src + "\nconst t = m => new Date(Date.now() - m * 60000).toISOString();"
+                             "\nconsole.log(JSON.stringify([ago(t(0.5)), ago(t(5)), ago(t(65)), ago(t(5 * 1440))]))",
+                             capture_output=True, encoding="utf-8", check=True).stdout
+        self.assertEqual(json.loads(out), ["just now", "5 min ago", "1 h 5 min ago", "5 days ago"])
+
     def test_definition_version_label(self):
         self.assertEqual(run("defVer", [["studies/rules/opex_pin_v1.json"], ["positioning_v2.json"], ["other"], [None]]),
                          ["v1", "v2", "other", ""])
@@ -58,6 +65,16 @@ class Wired(unittest.TestCase):
         self.assertNotIn("Definition studies/quant/", JS)
         self.assertIn("vol pts · ${sdayY(R.first)} to ${sdayY(R.last)}", JS)
 
+
+
+class BacktestCard(unittest.TestCase):
+    def test_findings_on_the_card_why_behind_the_help(self):
+        note = re.search(r'\$\("btNote"\)\.innerHTML = `(.*?)`;\n', JS, re.S).group(1)
+        self.assertNotIn("Option sellers are paid", note)
+        self.assertIn("Proxy: the 30-day ${B.vol_index}, not GEX PRO's own same-day IV.", note)
+        self.assertLess(len(note), 420)
+        self.assertIn("option sellers are paid for taking risk", JS)          # the why, in the ? help
+        self.assertIn("free history of that IV does not exist", JS)
 
 
 class TradierRecordRow(unittest.TestCase):
