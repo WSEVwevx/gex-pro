@@ -614,7 +614,7 @@ $("mcRun").onclick = async () => {
   loadMathCheck();
 };
 
-function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : r < 2880 ? `${Math.floor(r/60)} h ${r%60} min ago` : `${Math.floor(r/1440)} d ago`; }
+function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : r < 2880 ? `${Math.floor(r/60)} h ${r%60} min ago` : `${Math.floor(r/1440)} days ago`; }
 
 function render(){
   document.documentElement.classList.remove("booting");                  // drawn in this same task: no frame with old heights
@@ -1511,7 +1511,7 @@ const HELP = {
   track_log: {title: "Every session", tldr: "The plan and its grade, one row per market per day.",
     body: `<p><b>Close</b> shows the close and how far it moved from the plan's price in expected moves (σ). <b>In band</b> means the close landed inside ± one expected move. Hover a wall result to see its price.</p><p>A plan marked <b>rebuilt</b> was frozen after the open from snapshots saved before it. Its data is still timestamped before the open, so no later information is used.</p>`},
   backtest: {title: "Historical backtest", tldr: "Decades of data on how well implied volatility predicts the next day's range.",
-    body: `<p>Free history of option open interest doesn't exist, so the gamma levels can only be graded from the day GEX PRO started saving them. Implied volatility history does exist: <b>VIX</b> (S&P 500, since 1990) and <b>VXN</b> (Nasdaq-100, since 2009) are the 30-day implied vols of the same index options.</p><p>Each session's band is: previous close × IV × √(calendar days ÷ 365), the same convention GEX PRO uses for its daily expected move.</p><p>It's a proxy. GEX PRO's own band uses the same-day expiration's IV, which is usually different from the 30-day VIX.</p>`},
+    body: `<p>Free history of option open interest doesn't exist, so the gamma levels can only be graded from the day GEX PRO started saving them. Implied volatility history does exist: <b>VIX</b> (S&P 500, since 1990) and <b>VXN</b> (Nasdaq-100, since 2009) are the 30-day implied vols of the same index options.</p><p>Each session's band is: previous close × IV × √(calendar days ÷ 365), the same convention GEX PRO uses for its daily expected move.</p><p>It's a proxy. GEX PRO's own band uses the same-day expiration's IV, which is usually different from the 30-day VIX; free history of that IV does not exist. The live track record above uses GEX PRO's actual band.</p><p><b>Why the band usually holds more than 68%</b>: option sellers are paid for taking risk, so implied moves tend to run larger than realized ones. Breaks lean down because falls come faster than rallies. The band counts calendar days, so a weekend counts as three days of risk; a band that holds more often after weekends means that count overstates weekend risk.</p>`},
   backtest_year: {title: "Close inside the band, by year", tldr: "How often the next close stayed within one expected move, year by year.",
     body: `<p>The dashed line is 68.3%, what a perfectly fair one-sigma forecast would give. Bars above it are years where implied vol overstated the moves, which is the usual case. Dips mark stressed years, when realized moves caught up with implied ones. Faded bars are partial years (the first and the current one).</p>`},
   backtest_dist: {title: "Size of the daily move", tldr: "Every day's close-to-close move measured in expected moves.",
@@ -1902,7 +1902,7 @@ function renderTrackOcc(){
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls (live) · baseline ${pct(bi.baseline)}` : "no directional calls graded yet (live)");
   const pend = mine.filter(s => s.status === "pending").length, early = (trkOcc.early_close || []).map(sday);
   $("trkOccNote").textContent = "Levels graded: C1 and P1 only."
-    + (early.length ? ` Early close${early.length === 1 ? "" : "s"} (1:00 PM ET, a full session's ±1σ): ${early.join(", ")}.` : "")
+    + (early.length ? ` Early close${early.length === 1 ? "" : "s"} at 1:00 PM ET, graded with a full session's ±1σ band: ${early.join(", ")}.` : "")
     + (pend ? ` ${pend} plan${pend === 1 ? "" : "s"} waiting for the close.` : "")
     + (cp && cp.error ? ` The last copy from GitHub failed (${cp.error}); these figures are from the copy before it.` : "");
 }
@@ -2493,10 +2493,10 @@ function renderBacktest(){
     + kpi("Broke above / below", `${pct(O.up_break.rate)} / ${pct(O.down_break.rate)}`, "share of sessions")
     + kpi("Last 12 months", pct(R.close_in.rate), `close inside · ${R.n} sessions · avg ${B.vol_index} ${num(R.avg_vol, 1)}`);
   const rich = O.close_in.rate > 0.683;
-  const side = O.down_break.rate > O.up_break.rate ? `Breaks were more often to the downside (${pct(O.down_break.rate)} vs ${pct(O.up_break.rate)} up): falls come faster than rallies.` : `Breaks were more often to the upside (${pct(O.up_break.rate)} vs ${pct(O.down_break.rate)} down).`;
-  $("btNote").innerHTML = `${rich ? `Implied volatility has usually <b>overstated</b> the next day's move: the close landed inside the band ${pct(O.close_in.rate)} of the time, more than the 68% a fair forecast would give. Option sellers are paid for taking risk, so implied moves tend to run larger than realized ones.` : `The close landed inside the band ${pct(O.close_in.rate)} of the time, close to or below the 68% a fair forecast would give.`}
-    ${side} After weekends and holidays the band held ${pct(gw.close_in.rate)} vs ${pct(g1.close_in.rate)} after one-day gaps${gw.close_in.rate > g1.close_in.rate + 0.05 ? ", so counting calendar days overstates weekend risk" : ""}.
-    <br><b>Proxy:</b> this uses the 30-day ${B.vol_index} because free history of GEX PRO's own same-day IV does not exist. The live track record above uses GEX PRO's actual band.`;
+  // the findings only; why they happen and the proxy's method are behind the card's ? (12 Dec 2026 sweep: 621 chars)
+  const side = O.down_break.rate > O.up_break.rate ? `more often down (${pct(O.down_break.rate)} vs ${pct(O.up_break.rate)} up)` : `more often up (${pct(O.up_break.rate)} vs ${pct(O.down_break.rate)} down)`;
+  $("btNote").innerHTML = `Implied vol has ${rich ? "<b>overstated</b>" : "not overstated"} the next day's move. Breaks: ${side}. After weekends and holidays the band held ${pct(gw.close_in.rate)} vs ${pct(g1.close_in.rate)} after one-day gaps.
+    <span class="qt-dim">Proxy: the 30-day ${B.vol_index}, not GEX PRO's own same-day IV.</span>`;
   // by year
   const ys = B.by_year, wrap = $("btYearWrap"), svg = $("btYear");
   const W = Math.max(wrap.clientWidth, 280), H = 260, pl = 44, pr = 10, pt = 12, pb = 26, lo = 0.4, hi = 1.0;
