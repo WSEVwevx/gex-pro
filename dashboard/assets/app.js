@@ -3997,7 +3997,10 @@ function renderCockpit(){
     if(!ckDrag){ $("ckMsg").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update(); }
     const se = CKC.series;
     ckCurtainAt(ckReplay);
-    se.applyOptions({priceLineVisible: ckReplay == null, lastValueVisible: ckReplay == null});   // the live price is not shown on a past time ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
+    se.applyOptions({priceLineVisible: ckReplay == null, lastValueVisible: ckReplay == null});   // the live price is not shown on a past time
+    // the last draw's level lines go before this draw's: 12 Dec 2026 this line sat inside the comment above, every
+    // refresh added a full set and the price axis filled with P1 / P2 tags (owner, 13 Dec 2026)
+    ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
     if(k.price != null && k.sigma) for(const q of [-2, -1, 1, 2]) ckLines.push(se.createPriceLine({price: k.price + q * k.sigma, color: `rgba(${cssVar("--fg-rgb")},.10)`, lineWidth: 1, lineStyle: 3, axisLabelVisible: false, title: ""}));
     for(const r of rows) if(r.sig == null || Math.abs(r.sig) <= 3) ckLines.push(se.createPriceLine({price: r.p, color: lcVar(r.names.some(n => /^(C|CW)/.test(n)) ? "--pos" : r.names.some(n => /^(P|PW)/.test(n)) ? "--neg" : "--zg"), lineWidth: r.state === "near" ? 2 : 1, lineStyle: r.state === "broken" ? 2 : 0, axisLabelVisible: true, title: r.names[0]}));
     ckBandStripe(bands, rows);
