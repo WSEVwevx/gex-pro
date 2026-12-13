@@ -20,6 +20,10 @@ NY = ZoneInfo("America/New_York")
 KINDS = ("nyam", "asia", "weekly")
 TITLES = {"nyam": "NY AM briefing", "asia": "Asia session briefing", "weekly": "Weekly recap"}
 SLOT = {"nyam": time(9, 0), "asia": time(19, 0), "weekly": time(17, 0)}
+# the regular cash session: this package may not import gexsys (tests/test_architecture.py); the app passes
+# marketcal's session_close, these stand in only without it, and tests/test_one_calendar.py proves they equal
+# gexsys.marketcal's on a regular day
+CASH_OPEN, CASH_CLOSE = time(9, 30), time(16, 0)
 
 
 def _slot_for_day(kind: str, d: date, is_trading_day: Callable,
@@ -31,7 +35,7 @@ def _slot_for_day(kind: str, d: date, is_trading_day: Callable,
     if kind == "nyam":
         if not is_trading_day(d):
             return None
-        end = session_close(d) if session_close else datetime.combine(d, time(16, 0), NY)
+        end = session_close(d) if session_close else datetime.combine(d, CASH_CLOSE, NY)
         return datetime.combine(d, SLOT[kind], NY), d, end
     nxt = d + timedelta(days=1)
     if not is_trading_day(nxt):

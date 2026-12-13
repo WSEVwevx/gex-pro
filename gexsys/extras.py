@@ -236,9 +236,19 @@ def expected_moves(snap: ChainSnapshot, basket: list[str], asof: datetime, ivs_f
     e_today = _session_close_expiry(w, sd) if rth else None
     e_next = _session_close_expiry(w, nxt if rth else sd)
     dvar, used = None, None
-    if rth and e_today and e_next and w[e_next] > w[e_today]:
-        dvar, used, method = w[e_next] - w[e_today], e_next, "forward variance between session expirations"
-    elif not rth and e_next:
+    if rth:
+        # one full session of forward variance, between the first two session closes with an expiration: today's and
+        # the next session's in the usual case. Without one of them (no next-session expiration, or no IV for today's:
+        # the previous session's smile leaves 0DTE out) the variance between the two is shared over the sessions after
+        # the first. Dividing the variance from now by the sessions left counted today's remaining hours as a whole
+        # session (verify-all golden case; NQ occ+lse 2 Dec 2026 9:30 AM ET: 306 points where a full session read ~380)
+        closes = sorted({_session_close_expiry(w, e.astimezone(marketcal.NY).date()) for e in w})
+        if len(closes) >= 2 and w[closes[1]] > w[closes[0]]:
+            e1, e2 = closes[0], closes[1]
+            n = max(_sessions(e1.astimezone(marketcal.NY).date() + timedelta(days=1), e2.astimezone(marketcal.NY).date()), 1)
+            dvar, used = (w[e2] - w[e1]) / n, e2
+            method = "forward variance between session expirations" + (f", per session over {n} sessions" if n > 1 else "")
+    elif e_next:
         dvar, used, method = w[e_next], e_next, "variance to the next session's expiration"
     if dvar is None:
         used = min(w)

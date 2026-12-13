@@ -389,8 +389,8 @@ function renderBriefings(){
     <div class="bsec"><div class="eyebrow">Game plan</div><p>${esc(m.plan)}</p></div>
     ${(m.changes || []).length ? `<div class="bsec"><div class="eyebrow">What changed</div>${m.changes.map(c => `<p>${esc(c)}</p>`).join("")}</div>` : ""}
     ${m.data ? `<div class="expl">${esc(m.data)}</div>` : ""}</section>`).join("");
-  $("briefCal").innerHTML = (b.calendar || []).map(c => v2 && !(c.items || []).length          // an empty calendar is one line, not a section
-    ? `<div class="expl" style="margin-top:${c === b.calendar[0] ? 0 : 10}px"><b class="c-ink2">${esc(c.title.replace(" (ET)", ""))}:</b> no high- or medium-impact events.</div>`
+  $("briefCal").innerHTML = (b.calendar || []).map(c => c.unavailable || v2 && !(c.items || []).length   // an empty calendar is one line, not a section
+    ? `<div class="expl" style="margin-top:${c === b.calendar[0] ? 0 : 10}px"><b class="c-ink2">${esc(c.title.replace(" (ET)", ""))}:</b> ${c.unavailable ? `unavailable: ${esc(c.unavailable)}.` : "no high- or medium-impact events."}</div>`
     : `<div class="head" style="margin:${c === b.calendar[0] ? 0 : 18}px 0 6px"><h2>${esc(c.title)}</h2></div>`
     + ((c.items || []).map(e => `<div class="bev${oneDay ? " today" : ""}"><span class="tm">${oneDay ? "" : esc(e.day) + " "}${esc(e.clock)}</span><span class="imp ${esc(e.impact)}">${esc(e.impact === "Medium" ? "Med" : e.impact)}</span><span>${esc(e.title)} <span class="c-ink3 mono-sm">${esc(e.country)}</span></span><span class="fp">${esc(e.detail || "")}</span></div>`).join("")
        || `<div class="expl mt-0">No high- or medium-impact events.</div>`)
@@ -3009,7 +3009,7 @@ function hmPrep(hm){
 // cfg: data() the heatmap data it draws, span() "today" | "2d" | "all", showLv(), showVw(), optional heat() (false: no heat image), redraw() (the owner's full
 // redraw after a real resize), and optional lens(price, col): more lines for the hover readout
 function heatChart(el, tip, msg, cfg){
-  let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null;
+  let hmChart = null, hmCandles = null, hmLines = {}, hmPrim = null, hmMarket = null, hmVw = null, hmWait = null;
   let hmReset = true;          // next draw starts at the latest candles with auto-scaled prices (open, market or timeframe change)
   // the plot's real width (the chart minus its price axis); the old 300 px floor overstated a phone's plot, and the
   // profile then took nearly half of it (final audit 2026-11-21: "2 days" squeezed on a 375 px phone)
@@ -3065,7 +3065,9 @@ function heatChart(el, tip, msg, cfg){
     if(keep) hmChart.timeScale().setVisibleLogicalRange(keep);
     else if(el.clientWidth < 100){                 // not laid out yet (a hidden tab): set the view once it has a size
       hmReset = true;
-      const ro0 = new ResizeObserver(() => { if(el.clientWidth >= 100){ ro0.disconnect(); cfg.redraw(); } }); ro0.observe(el);
+      // one waiting observer, however many redraws come while it is hidden (each used to add one, and showing the page
+      // then ran one redraw per refresh missed: verify-all 3.2, 13 Dec 2026)
+      if(!hmWait){ hmWait = new ResizeObserver(() => { if(el.clientWidth >= 100){ hmWait.disconnect(); hmWait = null; cfg.redraw(); } }); hmWait.observe(el); }
     } else {
       hmCandles.priceScale().applyOptions({autoScale: true}); hmReset = false;
       const n = hm.candles.length, st = hm._starts || [0];
@@ -3942,7 +3944,7 @@ function renderCockpit(){
     <div class="ck-ro"><span class="eyebrow">σ to zero gamma</span><b class="ck-big">${sz == null ? "-" : ckSg(sz, 2) + "σ"}</b><span class="ck-tag">${k.price != null && k.zg != null ? `${ckSg(k.price - k.zg, 0)} pts · ZG ${num(k.zg, 0)} · σ ${num(k.sigma, 0)}` : "unavailable: no price"}</span></div>
     <div class="ck-ro"><span class="eyebrow">${esc(market)} futures</span><b class="ck-big">${k.price != null ? num(k.price, 2) : "-"}</b><span class="ck-tag">${k.priceT ? `Yahoo ${k.priceSrc} · ${esc(tmET(k.priceT))} ET` : "unavailable: the 1-minute bars have not loaded"}</span></div>
     <div class="ck-ro"><span class="eyebrow">Session</span><b class="ck-mid">${esc(ph.label)}</b>${ph.roll ? `<span class="ck-tag c-warn">Roll week: two contracts trade</span>` : ""}</div>
-    <div class="ck-ro ck-ev"><span class="eyebrow">Next high-impact US</span><b class="ck-big ${ev ? "c-warn" : ""}">${cd || "none ahead"}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news ? "in the loaded calendar" : "calendar unavailable"}</span></div>
+    <div class="ck-ro ck-ev"><span class="eyebrow">Next high-impact US</span><b class="ck-big ${ev ? "c-warn" : ""}">${cd || (news && news.fetched_at ? "none ahead" : "unavailable")}</b><span class="ck-tag">${ev ? `${esc(ev.title)} · ${esc(tmET(Date.parse(ev.time)))} ET` : news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}</span></div>
     <div class="ck-wide"><span class="eyebrow">Regime line · σ to ZG at each saved snapshot since the session start${from != null ? ` (${esc(tmET(from * 1000))} ET)` : ""}</span>${ckLineSvg(line)}</div>
     <div class="ck-wide">${ckStrip(rows, k)}</div>`;
   // the field ladder

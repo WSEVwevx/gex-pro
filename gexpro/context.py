@@ -7,12 +7,15 @@ Shape: see briefings/compose.py.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import date, datetime, timedelta, timezone
 
 from feeds import hostswitch, weekinfo
 from gexsys import bias, export, marketcal, session
 from gexsys.mapping import FUTURES, round_to_tick
 from trackrecord import prices
+
+log = logging.getLogger(__name__)
 
 
 def _p(v):
@@ -72,15 +75,24 @@ def market_snapshot(w) -> dict | None:
 def snapshot(gex, feeds) -> dict:
     """gex: GexComponent (its workers), feeds: FeedsComponent."""
     markets = [m for m in (market_snapshot(w) for w in gex.workers.values() if not getattr(w, "silent", False)) if m]
+    # an empty list must mean "nothing scheduled", never "the calendar did not load" (verify-all 3.3, 13 Dec 2026: the
+    # brief said "no high- or medium-impact events" whatever the reason)
+    cal_off = None
     try:
-        events = feeds.calendar.get().get("events", [])
+        cal = feeds.calendar.get()
+        events = cal.get("events", [])
+        if not cal.get("fetched_at"):
+            cal_off = "the economic calendar has not loaded yet"
     except Exception:
-        events = []
+        log.warning("briefing context: the economic calendar could not be read", exc_info=True)
+        events, cal_off = [], "the economic calendar could not be read"
     try:
         posts = feeds.posts.get().get("posts", [])
     except Exception:
+        log.warning("briefing context: the posts feed could not be read", exc_info=True)
         posts = []
-    return {"now": datetime.now(timezone.utc).isoformat(), "markets": markets, "events": events, "posts": posts}
+    return {"now": datetime.now(timezone.utc).isoformat(), "markets": markets, "events": events, "posts": posts,
+            "calendar_off": cal_off}
 
 
 # ---------------------------------------------------------------- the weekly recap's prices
@@ -96,12 +108,14 @@ def week_data(feeds, end: date) -> dict:
     try:
         w = feeds.screener.weights()
     except Exception:
+        log.warning("weekly recap: index weights could not be read", exc_info=True)
         w = {}
     weights = {"S&P 500": w.get("ES") or {}, "Nasdaq-100": w.get("NQ") or {}}
     monday = end - timedelta(days=end.weekday())
     try:
         held = feeds.positioning.get().get("markets") or {}
     except Exception:
+        log.warning("weekly recap: positioning could not be read", exc_info=True)
         held = {}
     return {"positioning": held, "indexes": bars(WEEK_INDEXES), "markets": bars(WEEK_MARKETS), "sectors": bars(WEEK_SECTORS), "weights": weights,
             "closes": weekinfo.closes(sorted({s for t in weights.values() for s in t})),

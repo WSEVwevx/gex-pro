@@ -35,6 +35,9 @@ from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
+# the cash open: this package may not import gexsys (tests/test_architecture.py), so it keeps the one constant, and
+# tests/test_one_calendar.py proves it equals gexsys.marketcal.RTH_OPEN
+OPEN = time(9, 30)
 HORIZONS = (5, 15, 60)
 TOUCH = 0.01            # a touch: within 1% of the daily expected move (well inside the 5-minute bounce distance)
 MOVE = 0.25             # a bounce or break: a quarter of the move expected over the horizon
@@ -91,14 +94,14 @@ def session_levels(plan: dict, paste: Optional[str] = None) -> list[tuple[str, f
 def session_minutes(close: datetime) -> int:
     """Minutes from 09:30 to the cash close (the app shell's session_close): 390, or 210 on a 13:00 early close."""
     c = close.astimezone(NY)
-    return (c.hour * 60 + c.minute) - (9 * 60 + 30)
+    return (c.hour * 60 + c.minute) - (OPEN.hour * 60 + OPEN.minute)
 
 
 def parse_minutes(raw: bytes, d: date, end: int = 390) -> list[list]:
     """[[minute after 09:30, open, high, low, close]] for session d, from 09:30 to `end` minutes later (the close)."""
     res = json.loads(raw)["chart"]["result"][0]
     q = res["indicators"]["quote"][0]
-    o = datetime.combine(d, time(9, 30), NY)
+    o = datetime.combine(d, OPEN, NY)
     out = []
     for i, ts in enumerate(res.get("timestamp") or []):
         m = int((datetime.fromtimestamp(ts, NY) - o).total_seconds() // 60)

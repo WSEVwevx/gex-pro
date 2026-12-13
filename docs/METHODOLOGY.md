@@ -79,7 +79,9 @@ the price (relative error < 1e-3), checks put-call parity, the IV round trip, an
 
 ES uses SPX and SPY options; NQ uses NDX and QQQ. With r = index price / ETF price, each ETF option
 becomes an index-equivalent contract: strike K·r (exact; it is only *grouped* with the nearest listed
-index strike when levels, walls and max-pain candidates are built), open interest OI/r, same IV. An ETF
+index strike when levels, walls and max-pain candidates are built: the nearest of every listed index strike in the
+chain, the lower one on a tie, if it is within 0.75 × the median gap between listed strikes, else K·r itself to the
+cent), open interest OI/r, same IV. An ETF
 option without a Cboe IV gets one solved from its own bid/ask before conversion (IV is scale-invariant). BSM gamma is homogeneous of degree -1 in (S, K), so
 Γ(rS, rK) = Γ(S, K)/r and
 
@@ -310,11 +312,13 @@ DTE ≤ `max_dte` (45), including 0DTE. `include_0dte=false` removes the same-da
 
 The method is sticky-strike re-pricing over a price grid:
 
-1. Grid: P ∈ [S(1−g), S(1+g)], with g = `grid_pct` (default 5%) and `grid_steps` points (default 201).
+1. Grid: Pᵢ = S(1−g) + 2gS · i/(n−1) for i = 0 … n−1, with g = `grid_pct` (default 5%) and n = `grid_steps`
+   (default 201).
 2. At each P, every contract keeps its IV, T, OI and sign. **Gamma is recomputed** with BSM/Black-76
    at P, and the unit scale uses P. Time does not decay across the grid.
 3. Net(P) = Σ sᵢ · OIᵢ · Γᵢ(P) · Mᵢ · scale(P).
-4. Crossings are sign changes between adjacent grid points, located by linear interpolation.
+4. Crossings are sign changes between adjacent grid points, located by linear interpolation; a grid point where
+   Net(P) is exactly 0 is itself a crossing.
 5. **Selection rule:** the crossing nearest the reference price. All crossings are exported as
    alternatives.
 6. Zero gamma is **not** returned in these cases:
@@ -335,7 +339,7 @@ The current sign of net GEX is never used as a zero-gamma level.
 | Near-price clusters | runs of adjacent significant strikes within ±`cluster_window_pct` | exposure-weighted centre |
 | Expected move | S · IV_ATM · √T to the nearest expiry, plus the ATM straddle mid when quoted. ATM: the strike of the nearest expiry closest to S that has both a call and a put with an IV (its own or borrowed, section 4b), over every root in the basket (ETF strikes in index terms, so a QQQ strike × the ratio can win over an NDXP strike); IV_ATM: the mean of every IV at that strike (`gexsys/engine.py` `expected_move`) | points |
 | Gamma-weighted distance | Σ\|net_k\|·\|K−S\| / Σ\|net_k\| | points |
-| Near-spot concentration | gross within ±1% of S / total gross | share |
+| Near-spot concentration | gross at grouping strikes within ±1% of S, edges included / total gross | share |
 
 Walls use the magnitude of *gamma exposure*, not raw OI, and they do not depend on the sign model.
 By default (`wall_side_filter=true`) the call wall is searched at or above S and the put wall at or
@@ -350,7 +354,7 @@ Set `"levels": {"wall_side_filter": false}` to search all strikes.
 | Volume walls | Strike within ±5% of S with the most call (put) **volume** summed over the basket. Volume is today's, 15-min delayed, so it moves intraday; outside RTH it is the last session's. |
 | OI walls | Strike within ±5% of S with the most raw call (put) open interest. |
 | Max pain (per expiration) | argmin over that expiration's strikes K* of Σ calls OI·max(0, K*−K) + Σ puts OI·max(0, K−K*). A popular statistic, not a price target. |
-| Daily expected move | anchor ± S·√V, V = implied variance of one full session from w(e) = IV_atm(e)²·T(e) (T in calendar years, as the IVs are annualized). Market closed: w of the expiration at the next session's close, with T counted from the quote time (never before the last close), since free quotes and IVs stay frozen overnight; on the OCC backup the vol curve is read at that same T. Market open: forward variance w(next session) − w(today). No daily expirations: w(first) ÷ sessions until it. OCC backup, market closed: V = VIX1D² ÷ 252, one session whatever the calendar gap (VIX1D × VXN/VIX for NDX; study weekend_move v1, `tools/stress/weekend_move.py`); without a VIX1D close, the rule above. |
+| Daily expected move | anchor ± S·√V, V = implied variance of one full session from w(e) = IV_atm(e)²·T(e) (T in calendar years, as the IVs are annualized). Market closed: w of the expiration at the next session's close, with T counted from the quote time (never before the last close), since free quotes and IVs stay frozen overnight; on the OCC backup the vol curve is read at that same T. Market open: one full session of forward variance, (w(e₂) − w(e₁)) ÷ n, with e₁ < e₂ the first two session closes that have an expiration with an IV (normally today's and the next session's, n = 1) and n the sessions after e₁ through e₂ (until 13 Dec 2026, with no next-session expiration or no IV for today's, the variance from now was divided by the sessions left, which counted today's remaining hours as a whole session). Only one expiration: w(first) ÷ sessions until it. OCC backup, market closed: V = VIX1D² ÷ 252, one session whatever the calendar gap (VIX1D × VXN/VIX for NDX; study weekend_move v1, `tools/stress/weekend_move.py`); without a VIX1D close, the rule above. |
 | Weekly expected move | anchor ± S·√V, V = w(this week's last expiration), never less than the daily V; during RTH today's full-session variance + w(week) − w(today). |
 | Expected-move anchor | Previous session close during RTH; the last close outside RTH. The bands stay fixed for the session. |
 | GEX profile | Net exposure summed into equal-width bins (≈40 bins over ±2.5% of S, width from 0.5/1/2/2.5/5/10/25/50/100/250), scaled to −99..99 of the largest bin. |

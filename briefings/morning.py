@@ -37,7 +37,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Optional
 
-from .schedule import NY, TITLES
+from .schedule import CASH_OPEN, NY, TITLES
 
 VERSION = 2
 MIN = 20
@@ -250,7 +250,10 @@ def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: O
     cal = {"title": "US releases today (ET)" if kind == "nyam" else f"US releases {session:%a %b} {session.day} (ET)", "items": items,
            "history": event_history(_graded(record or [], sid), [b for b in past or [] if b.get("session", "9") < sid]) if high else None}
     cals = [cal] if kind == "nyam" else [{"title": "Overnight: Asia and Europe (ET)", "history": None,
-                                          "items": ev(slot - timedelta(hours=1), sess.replace(hour=9, minute=30), OVERNIGHT)}, cal]
+                                          "items": ev(slot - timedelta(hours=1), datetime.combine(sess.date(), CASH_OPEN, sess.tzinfo), OVERNIGHT)}, cal]
+    if ctx.get("calendar_off"):               # no list at all: say so, never "no events" (gexpro/context.py)
+        for c in cals:
+            c["unavailable"] = ctx["calendar_off"]
     head = " ".join(f"{mb['market']}: {REGIME.get(mb['regime'], 'no clear regime')}"
                     + (f", {abs(mb['sigma']):.1f}σ {'above' if mb['sigma'] >= 0 else 'below'} zero gamma." if mb["sigma"] is not None else ".")
                     for mb in markets) or "No GEX levels available yet."
