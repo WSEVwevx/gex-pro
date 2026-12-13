@@ -510,7 +510,8 @@ class OneRateBudget(unittest.TestCase):
 
 class Dropped(unittest.TestCase):
     """13 Dec 2026: one connection reset right after the PC woke left QQQ and SPY out of a pass; a call with no answer
-    is now tried again after 1 s and 3 s (tradier.RETRY_WAIT_S). An HTTP error is an answer and is not."""
+    is now tried again after 1 s and 3 s (tradier.RETRY_WAIT_S). An HTTP error is an answer and is not, except a gateway
+    error (502/503/504: on 7 Dec 2026 two 504s cost QQQ in one pass and ES its levels in another)."""
     def flaky(self, fails, match="symbol=QQQ"):
         fake, left = Fake(), {"n": fails}
         def opener(req, timeout=None):
@@ -540,6 +541,33 @@ class Dropped(unittest.TestCase):
         self.assertIn("forcibly closed", w)
         self.assertIn("tried 3 times", w)
         self.assertEqual(waits, [1.0, 3.0])
+
+    def test_a_gateway_error_is_tried_again(self):
+        fake, left = Fake(), {"n": 1}
+        def opener(req, timeout=None):
+            if "symbol=NDX" in req.full_url and "/chains" in req.full_url and left["n"] > 0:
+                left["n"] -= 1
+                raise urllib.error.HTTPError(req.full_url, 504, "Gateway Time-out", {}, io.BytesIO(b"<!DOCTYPE html>"))
+            return fake(req, timeout)
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(opener)
+            waits = []
+            p.sleep = waits.append
+            s = p.fetch_snapshot("NDX", 45, True)
+        self.assertTrue(any(c.root.startswith("NDX") for c in s.contracts))
+        self.assertEqual(waits, [1.0])
+
+    def test_a_gateway_error_every_time_gives_up_and_says_so(self):
+        def opener(req, timeout=None):
+            if "/chains" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 504, "Gateway Time-out", {}, io.BytesIO(b"<!DOCTYPE html>"))
+            return Fake()(req, timeout)
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(opener)
+            p.sleep = lambda s: None
+            with self.assertRaises(tradier.ProviderUnavailable) as e:
+                p.fetch_snapshot("NDX", 45, True)
+        self.assertIn("HTTP 504 from Tradier (tried 3 times)", str(e.exception))
 
     def test_an_http_error_is_not_tried_again(self):
         with mock.patch.dict(os.environ, CLEAN, clear=True):

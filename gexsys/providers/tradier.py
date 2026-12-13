@@ -58,9 +58,11 @@ NEAR_DTE = 7                  # tiers: expiries this many calendar days out or f
 FAR_S = 300                   # later expiries at most this often
 TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
 SOURCE, LABEL = "tradier", "TRADIER"
-# a dropped or refused connection, or a timeout, is tried again after these waits (13 Dec 2026: one connection reset
-# right after the PC woke left QQQ and SPY out of a pass, so both markets' levels came from the index options alone)
+# a dropped or refused connection, a timeout, or a gateway error (502/503/504) is tried again after these waits (13 Dec
+# 2026: one connection reset right after the PC woke left QQQ and SPY out of a pass, so both markets' levels came from
+# the index options alone; 7 Dec 2026: two 504s from Tradier's gateway cost QQQ in one pass and ES its levels in another)
 RETRY_WAIT_S = (1.0, 3.0)
+RETRY_HTTP = (502, 503, 504)
 _SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
 
 
@@ -143,7 +145,7 @@ def check_summary(sym: str, res: list[dict]) -> str:
 
 
 class _Dropped(Exception):
-    """A call that got no answer (connection dropped or refused, timeout); its cause is the OSError."""
+    """A call that got no answer (connection dropped or refused, timeout) or a gateway error: tried again."""
 
 
 class TradierProvider:
@@ -195,7 +197,7 @@ class TradierProvider:
                 return self._get_once(path, params, token)
             except _Dropped as e:
                 if attempt == len(RETRY_WAIT_S):
-                    raise ProviderUnavailable(f"Tradier: {e.__cause__} (tried {attempt + 1} times)") from e.__cause__
+                    raise ProviderUnavailable(f"Tradier: {e} (tried {attempt + 1} times)") from e.__cause__
 
     def _get_once(self, path: str, params: dict, token: str) -> dict:
         self.limiter.wait()
@@ -223,9 +225,11 @@ class TradierProvider:
                 raise AuthError(f"HTTP {e.code}: Tradier refused the key" + (f" ({fault})" if fault else "")) from e
             if e.code == 429 or (e.code == 400 and "quota" in body.lower()):
                 raise RateLimitError("Tradier rate limit (Quota Violation)") from e
+            if e.code in RETRY_HTTP:                 # the gateway, not Tradier's answer: tried again
+                raise _Dropped(f"HTTP {e.code} from Tradier") from e
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e
         except OSError as e:                         # no answer at all: tried again (an HTTP error is an answer)
-            raise _Dropped() from e
+            raise _Dropped(str(e)) from e
         except ValueError as e:                      # an answer that is not JSON: not tried again
             raise ProviderUnavailable(f"Tradier: {e}") from e
 
