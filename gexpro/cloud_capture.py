@@ -239,21 +239,33 @@ class CloudCapture:
         return datetime.fromtimestamp(self.clock(), timezone.utc)
 
     # -------------------------------------------------------------------------------- heartbeat
+    def _providers(self) -> list:
+        return [p for w in (self.workers() or {}).values()
+                if (p := getattr(getattr(w, "provider", None), "primary", None)) is not None]
+
+    def _live_ok(self) -> Optional[datetime]:
+        """The newest successful Tradier pass of any market since this app started (what the heartbeat trusts)."""
+        ts = [t for p in self._providers() if isinstance(t := getattr(p, "last_ok", None), datetime)]
+        return max(ts, default=None)
+
     def tradier_ok_at(self) -> Optional[datetime]:
-        """The newest successful Tradier pass of any market on this PC."""
-        best = None
-        for w in (self.workers() or {}).values():
-            p = getattr(getattr(w, "provider", None), "primary", None)
-            t = getattr(p, "last_ok", None)
-            if isinstance(t, datetime) and (best is None or t > best):
-                best = t
-        return best
+        """The newest successful Tradier pass of any market on this PC, kept across restarts (the state file): just
+        after a restart the page said "not working" until the next pass, an hour away in the evening (12 Dec 2026)."""
+        live, saved = self._live_ok(), self.state.get("tradier_ok_at")
+        saved = datetime.fromisoformat(saved) if saved else None
+        return max((t for t in (live, saved) if t), default=None)
+
+    def tradier_error(self) -> Optional[str]:
+        """Why this PC's last Tradier pass failed, when a market's newest pass failed; else None."""
+        return next((str(e) for p in self._providers() if (e := getattr(p, "last_error", None))), None)
 
     def heartbeat(self, now: Optional[datetime] = None) -> bool:
         """While this PC's Tradier pass works, keep PC_ACTIVE_UNTIL (unix seconds) COVER_S ahead, renewed every
         BEAT_S: the private repo skips its captures until then. True when it was renewed now."""
         now = now or self._now()
-        ok = self.tradier_ok_at()
+        ok = self._live_ok()
+        if ok and (not self.state.get("tradier_ok_at") or datetime.fromisoformat(self.state["tradier_ok_at"]) < ok):
+            self.state["tradier_ok_at"] = ok.isoformat()           # saved with the state (the loop saves each minute)
         if ok is None or (now - ok).total_seconds() > BEAT_S:
             return False
         last = self.state.get("beat_at")
