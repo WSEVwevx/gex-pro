@@ -412,7 +412,7 @@ class TradierArchive:
         detail = (f"{len(done)} days verified on GitHub ({gb:.2f} GB), {waiting} waiting"
                   + (f"; this PC {free:.0f} GB free" if free is not None else "")
                   + ". Every Tradier response is kept for good: on this PC and, each night, uploaded to the private "
-                    "repo and downloaded back to check it (V19); the compact copy must rebuild the same contracts (V20)")
+                    "repo and downloaded back to check it; the compact copy must rebuild the same contracts")   # checks V19, V20
         return [{"name": "Tradier archive (private GitHub repo)", "provider": f"GitHub release assets, {REPO} (private)",
                  "pages": [], "last_ok": st.get("last_ok"), "error": err, "fresh_h": 36, "detail": detail,
                  "note": f"{bad} unreadable responses kept and flagged" if bad else None}]

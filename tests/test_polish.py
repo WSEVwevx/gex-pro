@@ -92,6 +92,16 @@ class OneSpelling(unittest.TestCase):
         self.assertEqual([m for s in strings for m in self.UK.findall(s)], [])
 
 
+
+class NoCheckCodes(unittest.TestCase):
+    def test_data_health_strings_carry_no_internal_check_ids(self):
+        # 13 Dec 2026: "(V19)", "(V20)" and "NDX checks: V1 fail" reached the Data health page; the ids stay in code
+        for f in ("gexpro/tradier_archive.py", "gexsys/providers/tradier.py"):
+            code = "\n".join(re.sub(r"(^|\s)#.*$", "", l) for l in (ROOT / f).read_text(encoding="utf-8").splitlines())
+            for s in re.findall(r'"(?:[^"\\\n]|\\.)*"', code):
+                self.assertIsNone(re.search(r"\(V\d{1,2}\)|checks: V\d", s), (f, s))
+
+
 class TradierRecordRow(unittest.TestCase):
     def test_times_in_et_words(self):
         from trackrecord.tradier_series import when_et
