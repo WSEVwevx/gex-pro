@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from gexsys import engine, flow, levels, marketcal
 from gexsys.extras import compute_extras
@@ -211,6 +212,69 @@ class AuditL12(unittest.TestCase):
             bad = audit.audit_flow(Path(tmp))
             self.assertEqual(len(bad), 2)
             self.assertTrue(all(b.startswith("L12") for b in bad))
+
+    def test_the_data_time_is_the_pass_own_clock_just_before_its_first_response(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "stress"))
+        import lookahead_audit as audit
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "pass").mkdir()
+            p = {"session": "2026-12-14", "start": "2026-12-14T15:56:00.565+00:00", "end": "2026-12-14T15:57:00+00:00",
+                 "asof": "2026-12-14T15:55:59.746+00:00"}                     # 0.8 s before (12 Dec: as live)
+            (Path(tmp) / "pass" / "2026-12-14_NQ.json").write_text(json.dumps(p))
+            self.assertEqual(audit.audit_flow(Path(tmp)), [])
+            (Path(tmp) / "pass" / "2026-12-14_NQ.json").write_text(json.dumps(dict(p, asof="2026-12-14T15:55:29+00:00")))
+            self.assertEqual(len(audit.audit_flow(Path(tmp))), 1)                # 31 s before: not this pass
+
+
+class RebuildClock(unittest.TestCase):
+    """The rebuild is dated at the saved snapshot's as-of time, as the live pass was (12 Dec 2026: dated at its first
+    response instead, 0.8 s later, the real 9:49 PM ET pass gave a net 5.9e-7 (NQ) and 2.4e-7 (ES) off the saved one,
+    so every session would have failed the 1e-9 check; dated at the as-of, both matched exactly)."""
+    def snap(self, root, asof, **kw):
+        a = datetime.fromisoformat(asof)
+        folder = root / "NQ-TRADIER" / a.astimezone(timezone.utc).strftime("%Y%m%d")
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / (a.astimezone(timezone.utc).strftime("%H%M%S_%f") + ".json")).write_text(
+            json.dumps(dict({"asof": asof, "chain": "tradier", "net": -1.0}, **kw)))
+
+    def test_saved_asof_is_the_pass_just_before_its_first_response(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            t0 = datetime(2026, 12, 14, 15, 56, 0, 565000, tzinfo=timezone.utc)
+            self.assertIsNone(F.saved_asof(root, "NQ", t0))
+            self.snap(root, "2026-12-14T15:55:00+00:00")                       # the pass before: too early
+            self.snap(root, "2026-12-14T15:55:59.900000+00:00", backup=True)    # the OCC fallback: never
+            self.snap(root, "2026-12-14T15:55:59.746000+00:00", chain="occ+vix")
+            self.assertIsNone(F.saved_asof(root, "NQ", t0))
+            self.snap(root, "2026-12-14T15:55:59.746655+00:00")
+            self.assertEqual(F.saved_asof(root, "NQ", t0), datetime(2026, 12, 14, 15, 55, 59, 746655, tzinfo=timezone.utc))
+            # a pass just after midnight UTC finds its snapshot in the previous UTC day's folder
+            self.snap(root, "2026-12-14T23:59:59.500000+00:00")
+            self.assertEqual(F.saved_asof(root, "NQ", datetime(2026, 12, 15, 0, 0, 0, 300000, tzinfo=timezone.utc)),
+                             datetime(2026, 12, 14, 23, 59, 59, 500000, tzinfo=timezone.utc))
+
+    def test_the_rebuild_is_dated_at_the_saved_asof(self):
+        t0, t1 = (datetime(2026, 12, 14, 15, 56, 0, 565000, tzinfo=timezone.utc),
+                  datetime(2026, 12, 14, 15, 57, 0, tzinfo=timezone.utc))
+        asof = datetime(2026, 12, 14, 15, 55, 59, 746655, tzinfo=timezone.utc)
+        seen = {}
+
+        class Prov:
+            def __init__(self, **kw):
+                seen["clock"] = kw["clock"]()
+
+            def fetch_snapshot(self, *a):
+                raise RuntimeError("stop here")
+
+        cut = datetime(2026, 12, 14, 16, 0, tzinfo=timezone.utc)
+        with mock.patch.object(F, "load", return_value=({}, [(t0, "NDX,x"), (t1, "NDX,x")])), \
+                mock.patch.object(F.tradier, "TradierProvider", Prov):
+            res, why, span = F.pass_at(Path("."), "NDX", cut, None, when=lambda t: asof if t == t0 else None)
+            self.assertEqual((res, span, seen["clock"]), (None, (t0, t1), asof.timestamp()))
+            self.assertIn("could not be rebuilt", why)
+            F.pass_at(Path("."), "NDX", cut, None)                                # no saved snapshot: its first response
+            self.assertEqual(seen["clock"], t0.timestamp())
 
 
 class Days(unittest.TestCase):

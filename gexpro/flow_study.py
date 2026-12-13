@@ -110,9 +110,13 @@ def read_day(raw_root: Path, under: str, d: date, cutoff: datetime) -> dict:
 
 
 # ---------------------------------------------------------------- the 11:00 pass
-def pass_at(folder: Path, under: str, cutoff: datetime, cfg) -> tuple[Optional[engine.GexResult], str, Optional[tuple]]:
+def pass_at(folder: Path, under: str, cutoff: datetime, cfg,
+            when: Callable[[datetime], Optional[datetime]] = lambda t0: None
+            ) -> tuple[Optional[engine.GexResult], str, Optional[tuple]]:
     """(result, why, (start, end)): the last pass whose next pass starts at or before the cutoff (so every response
-    of it was fetched before the cutoff), rebuilt through the provider and the engine."""
+    of it was fetched before the cutoff), rebuilt through the provider and the engine, dated when(start) if given (the
+    saved snapshot's as-of time: the live pass took its clock just before its first response, and a rebuild dated at
+    that response, 0.8 s later, gave a net 6e-7 off, so every session would have failed the 1e-9 check; 12 Dec 2026)."""
     calls, starts = load(folder, until=cutoff.astimezone(marketcal.NY).strftime("%H%M%S"))
     st = sorted(t for t, s in starts if s.split(",")[0] == under)
     open_ = marketcal.rth_open_dt(cutoff.astimezone(marketcal.NY).date())
@@ -120,7 +124,8 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg) -> tuple[Optional[e
     if not ok:
         return None, "no complete calculation pass was saved between 10:55 and 11:00 AM ET", None
     t0, t1 = ok[-1]
-    p = tradier.TradierProvider(token="replay", opener=Opener(calls, t0, t1), clock=t0.timestamp,
+    at = when(t0) or t0
+    p = tradier.TradierProvider(token="replay", opener=Opener(calls, t0, t1), clock=at.timestamp,
                                 limiter=type("L", (), {"wait": lambda self: None})())
     try:
         snap = p.fetch_snapshot(under, cfg.max_dte, cfg.include_0dte)
@@ -132,6 +137,26 @@ def pass_at(folder: Path, under: str, cutoff: datetime, cfg) -> tuple[Optional[e
     res = engine.compute(snap, cfg, snap.fetched_at)
     res.extras_em = (compute_extras(snap, cfg, res).get("expected_move") or {}).get("daily_points")   # the site's EM
     return res, "", (t0, t1)
+
+
+def saved_asof(snap_root: Path, market: str, t0: datetime) -> Optional[datetime]:
+    """The as-of time of the saved Tradier snapshot of the pass whose first response was saved at t0: the latest
+    as-of from 30 s before t0 to 1 s after (passes in the session are about a minute apart)."""
+    best = None
+    for day in sorted({(t0 - timedelta(seconds=30)).astimezone(timezone.utc).date(), t0.astimezone(timezone.utc).date()}):
+        folder = snap_root / f"{market}-TRADIER" / day.strftime("%Y%m%d")
+        for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+            if f.name.endswith(".chain.json"):
+                continue
+            try:
+                s = json.loads(f.read_text(encoding="utf-8"))
+                a = datetime.fromisoformat(s["asof"])
+            except (OSError, ValueError, KeyError):
+                continue
+            if s.get("chain") == "tradier" and not s.get("backup") and \
+                    t0 - timedelta(seconds=30) <= a <= t0 + timedelta(seconds=1) and (best is None or a > best):
+                best = a
+    return best
 
 
 def saved_net(snap_root: Path, market: str, asof: datetime) -> Optional[float]:
@@ -180,7 +205,7 @@ def capture_pass(raw_root: Path, snap_root: Path, d: date, market: str, under: s
     folder = raw_root / under / d.strftime("%Y%m%d")
     if not folder.is_dir():
         return dict(out, why="no Tradier response was saved that day")
-    res, why, span = pass_at(folder, under, cut, cfg)
+    res, why, span = pass_at(folder, under, cut, cfg, when=lambda t0: saved_asof(snap_root, market, t0))
     if res is None:
         return dict(out, why=why)
     out.update(start=span[0].isoformat(), end=span[1].isoformat(), asof=res.asof.isoformat())

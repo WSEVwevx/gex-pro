@@ -8,7 +8,7 @@
   "data": {
     "trades": "Tradier timesales ticks saved by the nightly tape (gexpro/tradier_tape.py), by their millisecond timestamp",
     "quotes": "the bid and ask of the same contract in the newest saved /markets/options/chains response fetched at or before the trade",
-    "pass_11": "the last complete calculation pass that starts after the open and ends at or before 11:00 AM ET, at most 5 minutes before it (else the session is excluded and named), rebuilt the same day by the code that made the day's snapshots from the saved responses through the Tradier provider and gexsys/engine.py compute; its net must equal the saved snapshot's net within 1e-9 relative, else the session is excluded and named",
+    "pass_11": "the last complete calculation pass that starts after the open and ends at or before 11:00 AM ET, at most 5 minutes before it (else the session is excluded and named), rebuilt the same day by the code that made the day's snapshots from the saved responses through the Tradier provider and gexsys/engine.py compute, dated at the saved snapshot's as-of time (the clock the live pass took just before its first response; clarified 12 Dec 2026, before any qualifying session: dated at that first response instead, a real pass was 6e-7 off); its net must equal the saved snapshot's net within 1e-9 relative, else the session is excluded and named",
     "afternoon": "the index's last price in each saved /markets/quotes response from 11:00 AM ET to the close (index points, no futures mapping)"
   },
   "classification": {
