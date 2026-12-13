@@ -90,7 +90,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('Date.parse(/AM/.test(e.tag || "") ? x.open : x.close)', JS)
 
     def test_level_history_names_missing_sessions(self):
-        self.assertIn("Missing: ${gaps.map(", JS)
+        self.assertIn("No calculation from before the open was saved for ${gaps.map(", JS)    # tests/test_level_history.py
 
 
 class Calendar(unittest.TestCase):

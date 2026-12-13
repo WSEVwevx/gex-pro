@@ -1464,7 +1464,7 @@ const HELP = {
     body: `<p>One paste holds every day of the week. On the chart, each day's zero gamma, call wall, put wall, abs gamma and top three call and put levels are drawn only across that day's 9:30 AM to 4:00 PM ET session, so Monday's levels never run into Tuesday's.</p><p>The panel reads "Backtest week" with the dates and alerts stay off. Click <b>Copy for TradingView</b> at the top to go back to live levels.</p>`,
     watch: ["Scroll day by day and note which levels price respected", "Compare with the reaction stats on the Track record page"]},
   level_history: {title: "Level history", tldr: "Each past session's key levels and how that day traded around them.",
-    body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 AM ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the gray column is the expected-move band, the line is the day's range with a tick at the close, and the colored dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis, so they line up with a back-adjusted continuous chart.</p>`,
+    body: `<p>For every session since the track record started: zero gamma, the call and put walls and the absolute-gamma strike from the last calculation before the 9:30 AM ET open, the ±1σ expected-move band, and the day's range and close. A wall <b>held</b> when price reached it and closed back on its side, <b>broke</b> when it closed through, and was <b>not reached</b> otherwise.</p><p>The chart puts each day side by side: the gray column is the expected-move band, the line is the day's range with a tick at the close, and the colored dashes are that day's levels. A level far outside every day's range is left off the chart (it is still in the table).</p><p>Levels are calculated on the index (NDX / SPX) and converted to NQ / ES with today's basis, so they line up with a back-adjusted continuous chart (NQ1! / ES1!). The TradingView indicator draws the last few sessions' levels on the chart ("Past sessions' levels" in its settings).</p><p><b>Where each day comes from.</b> The first record that saved a plan before that day's open: on this PC the <b>Tradier</b> record (the full quoted chain this site showed), then the public full-chain record (untagged), then an <b>estimate</b> from OCC open interest (with the previous session's smile, else one VIX-family vol per expiry). The hosted site has the public record and the OCC estimate. Point at a tag for its record. A day no record saved before its open is counted in the header as "not saved"; point at it for the dates. Each record's grades are on the Track record page.</p>`,
     watch: ["A wall that keeps holding day after day is a level the market respects", "Days that closed outside the gray band were bigger than the options priced in"]},
   plan: {title: "Today's plan", tldr: "The regime, the key levels and what each side of them means, built from the latest data.",
     body: `<p>The plan uses the first expiry's levels (the same C / P / Ab as the TradingView indicator) and the gamma flip. Each line is a zone: <b>above C1</b> (positive-gamma extension), <b>between the flip and C1</b> (positive gamma: two-way trade), <b>between P1 and the flip</b> (negative gamma: moves extend) and <b>below P1</b>. The highlighted line is where price is now.</p><p><b>Day range ±1σ</b> is the range the options market prices in from the previous close. <b>Data today</b> lists the medium- and high-impact US releases still ahead; <b>Earnings ahead</b> lists drivers reporting before the next open, with the move their options price in and what that is worth in index points.</p>`},
@@ -3300,32 +3300,41 @@ function planEarnings(k){
 // ---------- level history (Levels page): each past session's levels from the last calculation before its 9:30 ET
 // open, frozen by the track record, with how that day traded. Index levels are converted with today's basis, so
 // they line up with a back-adjusted continuous chart (NQ1! / ES1!) the same way the indicator's past levels do
-let lhAt = 0;
+// Each session comes from the first record that froze a plan for it: on this PC the Tradier record (the levels this
+// site showed), the public full-chain record, then the two estimates (smile, then OCC + VIX); the hosted site has the
+// public record and the OCC estimate. Before 12 Dec 2026 only the public record was read, and it has no plan since 20 Nov
+const LH_ORDER = ["tradier", "main", "smile", "occ"], LH_TAG = {tradier: "Tradier", smile: "estimate", occ: "estimate"};
+const lhMerge = (recs, mk) => { const by = {}; for(const [src, r] of recs) for(const s of (r && r.sessions) || []) if(s.market === mk && !(by[s.session] && by[s.session].plan) && (s.plan || !by[s.session])) by[s.session] = Object.assign({}, s, {src}); const all = Object.values(by).sort((a, b) => b.session.localeCompare(a.session)), rows = all.filter(s => s.plan); return {rows, gaps: all.filter(s => !s.plan && s.status !== "pending" && (!rows.length || s.session >= rows[rows.length - 1].session))}; };
+let lhAt = 0, lhRecs = {};
+const lhGet = u => fetchFresh(u).then(r => r.ok ? r.json() : null).catch(() => null);
 function loadLevelHistory(){
   if(trk && trk.sessions && Date.now() - lhAt < 10 * 60e3) return renderLevelHistory();
   lhAt = Date.now();
-  fetchFresh(API.track).then(r => r.json()).then(d => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias" || page === "briefings") render(); })
+  const others = Promise.all([STATIC ? null : lhGet("/api/trackrecord-tradier"), STATIC ? null : lhGet("/api/trackrecord-smile"), lhGet(API.trackOcc)])
+    .then(([tradier, smile, occ]) => { lhRecs = {tradier, smile, occ}; });
+  Promise.all([fetchFresh(API.track).then(r => r.json()), others]).then(([d]) => { trk = d; renderLevelHistory(); if(page === "track") renderTrack(); if(page === "bias" || page === "briefings") render(); })
     .catch(() => { lhAt = 0; if(!trk || !trk.sessions) $("lhTable").innerHTML = `<div class="expl">Level history unavailable: the saved sessions did not load. It tries again with the next data refresh.</div>`; });
 }
 function renderLevelHistory(){
   const w = curW(), mp = w && w.result && w.result.mapped && w.result.mapped.mapping;
   if(!trk || !trk.sessions){ $("lhTable").innerHTML = `<div class="expl"><span class="skeleton sk-line">Loading the saved sessions</span></div>`; return; }
   const f = (mp && mp.factor) || 1, o = (mp && mp.offset) || 0, fut = p => p == null ? null : Math.round((p * f + o) * 4) / 4;
-  const all = trk.sessions.filter(s => s.market === market).sort((a, b) => b.session.localeCompare(a.session));
-  const ss = all.filter(s => s.plan), gaps = all.filter(s => !s.plan && (!ss.length || s.session >= ss[ss.length - 1].session) && s.status !== "pending");
-  $("lhSub").textContent = ss.length ? `${market} · ${ss.length} session${ss.length === 1 ? "" : "s"}, ${sday(ss[ss.length - 1].session)} – ${sday(ss[0].session)}` : "";
-  $("lhNote").textContent = `Levels from the last calculation before each 9:30 AM ET open (the same plan the Track record grades), converted to ${market} with today's basis so they match a back-adjusted continuous chart (${market}1!). The TradingView indicator draws the last few sessions' closing levels on the chart ("Past sessions' levels" in its settings).`;
-  if(!ss.length){ $("lhTable").innerHTML = `<div>${stateHtml("empty", `No ${market} sessions saved yet`, "The 9:30 AM ET paste of each session is saved here once that session has opened.")}</div>`; $("lhChart").innerHTML = ""; return; }
+  const {rows: ss, gaps} = lhMerge(LH_ORDER.map(k => [k, k === "main" ? trk : lhRecs[k]]), market);
   const day = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
+  // the days no record saved a plan for: counted here, the dates on hover, the why in the "?" help
+  $("lhSub").innerHTML = ss.length ? esc(`${market} · ${ss.length} session${ss.length === 1 ? "" : "s"}, ${sday(ss[ss.length - 1].session)} – ${sday(ss[0].session)}`)
+    + (gaps.length ? ` · <span title="${esc(`No calculation from before the open was saved for ${gaps.map(s => day(s.session)).join(", ")}`)}">${gaps.length} not saved</span>` : "") : "";
+  const tag = s => !LH_TAG[s.src] ? "" : ` <span class="trk-tag" title="${esc([(lhRecs[s.src] || {}).label, s.plan.rebuilt ? "rebuilt after the session from the responses saved before the open" : ""].filter(Boolean).join("; "))}">${LH_TAG[s.src]}</span>`;
+  if(!ss.length){ $("lhTable").innerHTML = `<div>${stateHtml("empty", `No ${market} sessions saved yet`, "The 9:30 AM ET paste of each session is saved here once that session has opened.")}</div>`; $("lhChart").innerHTML = ""; return; }
   const wl = x => !x ? `<span class="dim">-</span>` : x.held ? `<span class="trk-tag good">held</span>` : x.closed_beyond ? `<span class="trk-tag bad">broke</span>` : `<span class="dim">not reached</span>`;
   const px = v => v == null ? "-" : num(fut(v), 2);
   $("lhTable").innerHTML = `<table class="trk-table"><tr><th>Session</th><th>Regime</th><th>Zero gamma</th><th>Call wall</th><th>Put wall</th><th>Abs gamma</th><th>±1σ band</th><th>Range</th><th>Close</th></tr>${ss.map(s => {
     const p = s.plan, oc = s.outcome, reg = (p.regime || "").toLowerCase(), col = p.regime === "POSITIVE" ? "var(--pos)" : p.regime === "NEGATIVE" ? "var(--neg)" : "var(--zg)";
-    return `<tr><td>${esc(day(s.session))}</td><td><span style="color:${col}">${esc(reg || "-")}</span></td><td class="m">${px(p.zg)}</td>
+    return `<tr><td>${esc(day(s.session))}${tag(s)}</td><td><span style="color:${col}">${esc(reg || "-")}</span></td><td class="m">${px(p.zg)}</td>
       <td class="m">${px(p.cw)} ${oc ? wl(oc.cw) : ""}</td><td class="m">${px(p.pw)} ${oc ? wl(oc.pw) : ""}</td><td class="m">${px(p.ag)}</td>
       <td class="m">${p.ref && p.em ? `${px(p.ref - p.em)} – ${px(p.ref + p.em)}` : "-"}</td>
       <td class="m">${oc ? `${px(oc.low)} – ${px(oc.high)}` : `<span class="dim">${esc(s.status === "pending" ? "waiting for the close" : s.status)}</span>`}</td>
-      <td class="m">${oc ? px(oc.close) : "-"}</td></tr>`; }).join("")}</table>${gaps.length ? `<div class="expl mt-2">Missing: ${gaps.map(s => `${esc(day(s.session))} (${esc(s.why || s.status || "no plan saved")})`).join("; ")}.</div>` : ""}`;
+      <td class="m">${oc ? px(oc.close) : "-"}</td></tr>`; }).join("")}</table>`;
   renderLevelHistoryChart(ss.slice(0, 20).reverse(), fut);
 }
 // oldest left: a column per session with its ±1σ band, the day's range and close, and dashes at its levels
@@ -3348,7 +3357,8 @@ function renderLevelHistoryChart(ss, fut){
     for(const [k, c] of [["cw", "var(--pos)"], ["pw", "var(--neg)"], ["zg", "var(--zg)"]])
       if(inside(p[k])) g += `<line x1="${cx - half}" x2="${cx + half}" y1="${y(p[k])}" y2="${y(p[k])}" stroke="${c}" stroke-width="2.5"${k === "zg" ? ` stroke-dasharray="3 2"` : ""}/>`;
     g += `<rect x="${cx - bw / 2}" y="${pt}" width="${bw}" height="${H - pt - pb}" fill="transparent"/></g>`;
-    if(i % Math.max(1, Math.ceil(ss.length / Math.max(2, Math.floor((W - pl - pr) / 70)))) === 0 || i === ss.length - 1)
+    // counted back from the newest day, so it always has its date and the last two labels never touch (12/1012/11)
+    if((ss.length - 1 - i) % Math.max(1, Math.ceil(ss.length / Math.max(2, Math.floor((W - pl - pr) / 70)))) === 0)
       g += `<text x="${Math.max(cx, pl + 16)}" y="${H - 8}" text-anchor="middle" fill="var(--ink4)" font-size="10.5" font-family="var(--mono)">${esc(new Date(s.session + "T12:00:00Z").toLocaleDateString("en-US", {month: "numeric", day: "numeric", timeZone: "UTC"}))}</text>`;
   });
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
