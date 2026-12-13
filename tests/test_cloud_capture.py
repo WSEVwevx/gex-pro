@@ -104,6 +104,8 @@ class FakeGh:
             return json.dumps(self.runs)
         if args[:2] == ["variable", "set"]:
             return ""
+        if args[:2] == ["secret", "list"]:                   # GitHub gives a secret's date, never its value
+            return json.dumps([{"name": "TRADIER_KEY", "updatedAt": "2026-12-07T22:42:44Z"}])
         raise AssertionError(args)
 
     def assets(self, tag):
@@ -253,7 +255,8 @@ class Minutes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}, runs))
             got = c._runs(et(2026, 12, 8, 16, 0))
-        self.assertEqual(got, {"month": "2026-12", "started": 3, "captured": 1, "failed": 0, "minutes": 3,
+        # the 4-second success ran and was billed a minute; only a "skipped" job (the PC captures) costs nothing
+        self.assertEqual(got, {"month": "2026-12", "started": 3, "captured": 2, "failed": 0, "minutes": 4,
                                "newest": "2026-12-08T15:30:05Z", "failed_in_a_row": 0, "failing_since": None,
                                "pending": False, "at": et(2026, 12, 8, 16, 0).isoformat()})
 
@@ -272,7 +275,7 @@ class Minutes(unittest.TestCase):
             got, row = c.state["runs"], c.sources()[0]
         self.assertEqual((got["captured"], got["failed"], got["minutes"]), (1, 3, 5))
         self.assertEqual((got["failed_in_a_row"], got["failing_since"]), (3, "2026-12-11T14:20:02Z"))
-        self.assertIn("the last 3 cloud captures failed, since 9:20 AM ET", row["error"])
+        self.assertIn("the last 3 cloud captures failed, since Fri 11 Dec 9:20 AM ET", row["error"])
         self.assertIn("1 capture and 3 failed runs used about 5 of 2,000 free minutes", row["detail"])
 
 
@@ -377,3 +380,37 @@ class Workflows(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WhyFailing(unittest.TestCase):
+    def comp(self, tmp, ok_at):
+        c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}, []))
+        c.tradier_ok_at = lambda: ok_at
+        c.state["secret_at"] = "2026-12-07T22:42:44Z"
+        return c
+
+    def test_an_old_secret_while_this_pc_works_is_named(self):
+        now = datetime(2026, 12, 13, 2, 30, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            c = self.comp(tmp, now - timedelta(minutes=2))
+            got = c.why_failing(now, key_changed=datetime(2026, 12, 11, 22, 1, tzinfo=timezone.utc))
+            self.assertEqual(got, "this PC's Tradier key works, and the private repo's TRADIER_KEY secret (set Mon 7 Dec "
+                             "5:42 PM ET) is older than this PC's key (changed Fri 11 Dec 5:01 PM ET): the cloud still has "
+                             "the old key; the owner updates the secret in WSEVwevx/gex-pro-data's settings")
+            # a newer secret, or this PC's pass not working: the run log is the place to look
+            got = c.why_failing(now, key_changed=datetime(2026, 12, 6, tzinfo=timezone.utc))
+            self.assertEqual(got, "the reason is in the run log of WSEVwevx/gex-pro-data's capture.yml; a refused "
+                             "Tradier key fails this PC too, and this PC's key works now")
+            c.tradier_ok_at = lambda: None
+            self.assertTrue(c.why_failing(now, key_changed=datetime(2026, 12, 11, tzinfo=timezone.utc))
+                            .endswith("a refused Tradier key fails this PC too"))
+
+    def test_the_streak_has_its_day(self):
+        self.assertEqual(cc.when_et("2026-12-09T14:20:04Z"), "Wed 9 Dec 9:20 AM ET")
+
+    def test_a_fast_failure_counts_and_bills_a_minute(self):
+        runs = [{"createdAt": "2026-12-11T21:20:04Z", "startedAt": "2026-12-11T21:20:04Z",
+                 "updatedAt": "2026-12-11T21:20:16Z", "conclusion": "failure", "status": "completed"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            got = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}, runs))._runs(et(2026, 12, 12, 16, 0))
+        self.assertEqual((got["failed"], got["minutes"], got["failed_in_a_row"]), (1, 1, 1))
