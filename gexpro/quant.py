@@ -183,10 +183,12 @@ class QuantComponent:
         if time.monotonic() - self._count_started >= COUNT_EVERY_S:
             self._count_started = time.monotonic()
             threading.Thread(target=self.recount, daemon=True, name="quant-counts").start()
-        try:
-            return json.loads((self.state / "studies.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        for name in ("studies-tradier.json", "studies.json"):      # the growing Tradier series first (fix 5), local
+            try:
+                return json.loads((self.state / name).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+        return None
 
     def pair(self) -> Optional[dict]:
         """The NDX-SPX Engle-Granger test on the Tradier daily closes, recomputed only when a new close arrives."""
@@ -247,6 +249,7 @@ class QuantComponent:
                                   rules.tries())
         out["strategies"] = edge.strategy_rows(self.studies_cached, market, self.pair())
         out["studies_at"] = (self.studies_cached or {}).get("computed_at")
+        out["studies_series"] = ((self.studies_cached or {}).get("series") or {}).get("name")
         for r in out["rows"]:
             if r["key"] in ("band_width", "pin"):
                 r["counted_at"] = self.counts["at"]
