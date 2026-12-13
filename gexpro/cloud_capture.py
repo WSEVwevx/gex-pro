@@ -17,7 +17,12 @@ How it runs:
   3. This PC (CloudCapture.pull, every 10 minutes) downloads new captures, checks each SHA-256, and copies their
      snapshots into its own Tradier snapshot folders, never over a file and never where it has its own snapshot
      within a minute. The heatmap, the history and the levels' history then cover the time the PC was off, each
-     cloud column named "GitHub: Tradier cloud capture". The raw responses stay in the private release (kept for good).
+     cloud column named "GitHub: Tradier cloud capture". Each imported snapshot gets a "cloud_seal": the release,
+     the asset, its SHA-256 and GitHub's own upload time (`createdAt`), the proof a morning plan frozen later from it
+     was fixed before the open (trackrecord/tradier_series.py). The capture's raw responses are copied too, into
+     tradier_raw_cloud/ (same layout as tradier_raw/, never over a file, never archived again: they are already in
+     the private release), so the nightly trade tape finds the contracts of a day the PC was off.
+     Each pull scans back to the day before its last good pull, however long the PC was off.
 
 Capture times: 10 minutes before the open (the plan's inputs), every 15 minutes in the session, and 20 minutes after
 the close (grading and history). About 28 a day. A capture takes about 2 minutes of the private repo's 2,000 free
@@ -55,6 +60,11 @@ KEEP_DAYS = 10                         # releases looked at by each pull
 MINUTES_FREE = 2000                    # GitHub Free: private repos' Actions minutes a month
 CLOUD_LABEL = "GitHub: Tradier cloud capture"
 SNAP = re.compile(r"^snapshots/(NQ|ES)-TRADIER/(\d{8})/(\d{6}_\d{6})\.json$")
+RAW = re.compile(r"^tradier_raw/([A-Z]+)/(\d{8})/([\w.-]+)$")
+CLOUD_RAW = "tradier_raw_cloud"        # this PC's copy of the captures' raw responses (gexpro/tradier_tape.py reads it)
+READY_AFTER = timedelta(minutes=30)    # a pull this long after the open has the 9:20 capture, or it failed
+RELEASES = 200                         # releases listed per pull: about 8 months of cloud days plus the archive's
+PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
 
 
@@ -159,6 +169,22 @@ def snapshot_members(tf: tarfile.TarFile) -> list[tuple[tarfile.TarInfo, str, st
     return out
 
 
+def utc_iso(x: Optional[str]) -> Optional[str]:
+    """GitHub's "2026-12-07T23:31:03Z" as an ISO time with its zone; None stays None."""
+    return datetime.fromisoformat(x.replace("Z", "+00:00")).astimezone(timezone.utc).isoformat() if x else None
+
+
+def _secs_run(r: dict) -> float:
+    return (datetime.fromisoformat(r["updatedAt"].replace("Z", "+00:00"))
+            - datetime.fromisoformat(r["startedAt"].replace("Z", "+00:00"))).total_seconds()
+
+
+def _ran(r: dict) -> bool:
+    """A capture job that ran (and was billed): a skipped job ends in seconds."""
+    return r.get("conclusion") in ("success", "failure") and bool(r.get("startedAt")) and bool(r.get("updatedAt")) \
+        and _secs_run(r) > 20
+
+
 def _secs(stem: str) -> int:
     return int(stem[0:2]) * 3600 + int(stem[2:4]) * 60 + int(stem[4:6])
 
@@ -179,6 +205,7 @@ class CloudCapture:
                  clock: Callable[[], float] = time.time):
         self.base = Path(base)
         self.snapshots = self.base / "snapshots"
+        self.cloud_raw = self.base / CLOUD_RAW
         self.workers = workers
         self.gh = gh or Gh()
         self.clock = clock
@@ -232,9 +259,10 @@ class CloudCapture:
 
     # -------------------------------------------------------------------------------- pull
     def pull(self, now: Optional[datetime] = None) -> dict:
-        """Bring in every new capture of the last KEEP_DAYS days. Returns {"captures": n, "snapshots": n}."""
+        """Bring in every new capture since the day before the last good pull (at least the last KEEP_DAYS days).
+        Returns {"captures": n, "snapshots": n, "raw": n}."""
         now = now or self._now()
-        got = {"captures": 0, "snapshots": 0}
+        got = {"captures": 0, "snapshots": 0, "raw": 0}
         with self._lock:
             self.state["last_pull"] = now.isoformat()
             runs_error = None
@@ -243,28 +271,49 @@ class CloudCapture:
             except (RuntimeError, OSError, ValueError) as e:
                 runs_error = f"run list: {type(e).__name__}: {str(e)[:200]}"
             try:
-                first = (now.astimezone(marketcal.NY).date() - timedelta(days=KEEP_DAYS)).strftime("%Y%m%d")
-                tags = [t for t in self.gh.run(["release", "list", "-R", REPO, "-L", "60", "--json", "tagName",
+                first = self.first_day(now).strftime("%Y%m%d")
+                tags = [t for t in self.gh.run(["release", "list", "-R", REPO, "-L", str(RELEASES), "--json", "tagName",
                                                 "-q", ".[].tagName"]).split()
                         if re.match(r"^cloud-\d{8}$", t) and t[6:] >= first]
                 for tag in sorted(tags):
-                    assets = self.gh.assets(tag) or {}
+                    assets = self.gh.asset_info(tag) or {}
                     for name in sorted(n for n in assets if n.endswith(".tar.gz")):
                         if name in self.state["imported"] or name + ".sha256" not in assets:
                             continue                       # done, or its checksum is not up yet
-                        n = self._import(tag, name)
+                        n, r = self._import(tag, name, utc_iso(assets[name].get("created_at")))
                         self.state["imported"][name] = n
                         got["captures"] += 1
                         got["snapshots"] += n
+                        got["raw"] += r
                 self.state.update(last_ok=now.isoformat(), error=runs_error)
             except (RuntimeError, OSError, ValueError, tarfile.TarError) as e:
                 self.state["error"] = f"{type(e).__name__}: {str(e)[:200]}"
             self._save()
         return got
 
-    def _import(self, tag: str, name: str) -> int:
-        """Copy one capture's snapshots in. Returns how many were added."""
-        added = 0
+    def first_day(self, now: datetime) -> date:
+        """The oldest ET day a pull looks at: KEEP_DAYS back, or the day before the last good pull if that is older
+        (a PC off for three weeks still brings in every capture)."""
+        first = now.astimezone(marketcal.NY).date() - timedelta(days=KEEP_DAYS)
+        last = self.state.get("last_ok")
+        if last:
+            first = min(first, datetime.fromisoformat(last).astimezone(marketcal.NY).date() - timedelta(days=1))
+        return first
+
+    def ready(self, d: date) -> bool:
+        """Whether session d's morning captures are all on this PC: true where this PC runs no cloud capture, or
+        once a pull succeeded READY_AFTER after d's open with no capture run still queued or running (the 9:20 AM
+        capture is uploaded within minutes of its slot, or it failed). The Tradier record waits for this before it
+        freezes d or calls it missed (trackrecord/tradier_series.py)."""
+        if not self.started:
+            return True
+        ok = self.state.get("last_ok")
+        return bool(ok) and datetime.fromisoformat(ok) >= marketcal.rth_open_dt(d) + READY_AFTER \
+            and not (self.state.get("runs") or {}).get("pending")
+
+    def _import(self, tag: str, name: str, uploaded_at: Optional[str] = None) -> tuple[int, int]:
+        """Copy one capture's snapshots (each sealed) and raw responses in. Returns (snapshots, raw files) added."""
+        added = raw = 0
         with tempfile.TemporaryDirectory() as tmp:
             tgz = self.gh.download(tag, name, Path(tmp))
             want = self.gh.download(tag, name + ".sha256", Path(tmp)).read_text(encoding="utf-8").split()[0]
@@ -279,29 +328,49 @@ class CloudCapture:
                     data = json.loads(tf.extractfile(m).read().decode("utf-8"))
                     if data.get("capture") != "cloud":
                         raise RuntimeError(f"{name}: {m.name} is not marked as a cloud capture")
+                    # added here, not by the cloud: where the snapshot was sealed and when GitHub says it was uploaded
+                    data["cloud_seal"] = {"release": tag, "asset": name, "sha256": want, "uploaded_at": uploaded_at}
                     folder.mkdir(parents=True, exist_ok=True)
                     atomic.write_text(dest, json.dumps(data, separators=(",", ":")))
                     added += 1
-        return added
+                for m in tf.getmembers():                  # every member was checked by snapshot_members above
+                    g = RAW.match(m.name)
+                    if not g:
+                        continue
+                    dest = self.cloud_raw / g.group(1) / g.group(2) / g.group(3)
+                    if dest.exists():
+                        continue
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    atomic.write_bytes(dest, tf.extractfile(m).read())
+                    raw += 1
+        return added, raw
 
     def _runs(self, now: datetime) -> dict:
-        """This month's capture runs from GitHub's run list: started, captured (not skipped), and billed minutes
-        (each job rounded up to a whole minute, as GitHub bills; from the runs' start and end times)."""
+        """This month's capture runs from GitHub's run list: started, captured (ran and succeeded), failed, and billed
+        minutes (each job that ran rounded up to a whole minute, as GitHub bills; from the runs' start and end times).
+        Over every run listed: how many of the newest ones that ran failed in a row (skipped runs passed over) and
+        since when, and whether one is still queued or running."""
         out = self.gh.run(["run", "list", "-R", REPO, "-w", "capture.yml", "-L", "500", "--json",
                            "createdAt,startedAt,updatedAt,conclusion,status"])
+        every = sorted(json.loads(out or "[]"), key=lambda r: str(r.get("createdAt", "")), reverse=True)
         month = now.strftime("%Y-%m")
-        runs = [r for r in json.loads(out or "[]") if str(r.get("createdAt", "")).startswith(month)]
-        mins, ran = 0, 0
+        runs = [r for r in every if str(r.get("createdAt", "")).startswith(month)]
+        mins = ran = failed = 0
         for r in runs:
-            if r.get("conclusion") in ("success", "failure") and r.get("startedAt") and r.get("updatedAt"):
-                s = (datetime.fromisoformat(r["updatedAt"].replace("Z", "+00:00"))
-                     - datetime.fromisoformat(r["startedAt"].replace("Z", "+00:00"))).total_seconds()
-                if s > 20:                         # a skipped job ends in seconds and is not billed
-                    ran += 1
-                    mins += math.ceil(s / 60)
-        newest = max((r["createdAt"] for r in json.loads(out or "[]") if r.get("createdAt")), default=None)
-        return {"month": month, "started": len(runs), "captured": ran, "minutes": mins, "newest": newest,
-                "at": now.isoformat()}
+            if _ran(r):
+                mins += math.ceil(_secs_run(r) / 60)
+                ran += r.get("conclusion") == "success"
+                failed += r.get("conclusion") == "failure"
+        streak, since = 0, None
+        for r in every:
+            if r.get("conclusion") == "failure":
+                streak, since = streak + 1, r.get("createdAt")
+            elif _ran(r) and r.get("conclusion") == "success":
+                break
+        newest = every[0].get("createdAt") if every else None
+        return {"month": month, "started": len(runs), "captured": ran, "failed": failed, "minutes": mins,
+                "newest": newest, "failed_in_a_row": streak, "failing_since": since,
+                "pending": any(r.get("status") in PENDING for r in every), "at": now.isoformat()}
 
     # -------------------------------------------------------------------------------- app component
     def routes(self) -> dict:
@@ -359,14 +428,22 @@ class CloudCapture:
                  if beat and (now - datetime.fromisoformat(beat)).total_seconds() < COVER_S else
                  "this PC is not capturing now: the cloud captures every 15 minutes in the session")
         detail = (f"{cover}. {n} cloud captures brought in"
-                  + (f"; this month {runs.get('captured', 0)} capture{'' if runs.get('captured') == 1 else 's'} used about {runs.get('minutes', 0)} of "
+                  + (f"; this month {runs.get('captured', 0)} capture{'' if runs.get('captured') == 1 else 's'}"
+                     + (f" and {runs['failed']} failed run{'' if runs['failed'] == 1 else 's'}" if runs.get("failed") else "")
+                     + f" used about {runs.get('minutes', 0)} of "
                      f"{MINUTES_FREE:,} free minutes (from run times"
                      + (f", counted {marketcal.clock(datetime.fromisoformat(runs['at']))} ET" if runs.get("at") else "")
                      + ")" if runs else "")
                   + f". Captures 10 minutes before the open, every 15 minutes in the session and 20 minutes after "
                     f"the close, in the private repo {REPO}; the PC's own captures always win.")
+        streak = runs.get("failed_in_a_row") or 0
+        failing = streak and (f"the last {streak} cloud capture{'' if streak == 1 else 's'} failed"
+                              + (f", since {marketcal.clock(datetime.fromisoformat(runs['failing_since'].replace('Z', '+00:00')))} ET"
+                                 if runs.get("failing_since") else "")
+                              + f" (the reason is in the run log of {REPO}'s capture.yml; a refused Tradier key fails "
+                                "both this PC and the cloud)")
         err = "; ".join(x for x in (st.get("error"), st.get("beat_error") and f"heartbeat: {st['beat_error']}",
-                                    self.trigger_late(now)) if x) or None
+                                    failing, self.trigger_late(now)) if x) or None
         if runs and runs.get("minutes", 0) > 0.8 * MINUTES_FREE:
             err = (err + "; " if err else "") + f"{runs['minutes']} of {MINUTES_FREE:,} free minutes used this month"
         return [{"name": "Tradier cloud capture (private GitHub repo)", "provider": f"GitHub Actions, {REPO} (private)",

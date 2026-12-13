@@ -93,8 +93,8 @@ def make_capture(folder: Path, snaps: dict, extra: dict = None) -> None:
 
 class FakeGh:
     """The private repo's releases in a folder: {tag: {name: path}}."""
-    def __init__(self, releases: dict, runs: list = ()):
-        self.releases, self.runs, self.calls = releases, list(runs), []
+    def __init__(self, releases: dict, runs: list = (), uploaded: str = "2026-12-08T15:03:00Z"):
+        self.releases, self.runs, self.calls, self.uploaded = releases, list(runs), [], uploaded
 
     def run(self, args):
         self.calls.append(args)
@@ -109,6 +109,11 @@ class FakeGh:
     def assets(self, tag):
         r = self.releases.get(tag)
         return None if r is None else {n: 1 for n in r}
+
+    def asset_info(self, tag):
+        self.calls.append(["release", "view", tag])
+        r = self.releases.get(tag)
+        return None if r is None else {n: {"size": 1, "created_at": self.uploaded} for n in r}
 
     def download(self, tag, name, dest):
         out = Path(dest) / name
@@ -150,17 +155,35 @@ class Pull(unittest.TestCase):
         (own / "151530_000000.json").write_text('{"mine": 1}')       # the PC's own pass 30 s later: it wins
         gh = FakeGh({tag: files, "2026-12": {}})
         c = self.comp(gh)
-        self.assertEqual(c.pull(), {"captures": 1, "snapshots": 2})
+        self.assertEqual(c.pull(), {"captures": 1, "snapshots": 2, "raw": 1})
         self.assertTrue((own / "150001_000001.json").exists())
+        seal = json.loads((own / "150001_000001.json").read_text())["cloud_seal"]
+        tgz = next(p for n, p in files.items() if n.endswith(".tar.gz"))
+        self.assertEqual(seal, {"release": "cloud-20261208", "asset": tgz.name, "sha256": cc._sha(tgz),
+                                "uploaded_at": "2026-12-08T15:03:00+00:00"})       # GitHub's upload time, UTC
         self.assertFalse((own / "151500_000003.json").exists())
         self.assertTrue((self.base / "snapshots" / "ES-TRADIER" / "20261208" / "150002_000002.json").exists())
-        self.assertFalse((self.base / "tradier_raw").exists())         # the raw responses stay in the private repo
+        self.assertFalse((self.base / "tradier_raw").exists())         # never mixed with this PC's own responses
+        cloud_raw = self.base / "tradier_raw_cloud" / "NDX" / "20261208" / "100000_1.gz"
+        self.assertEqual(cloud_raw.read_bytes(), b"x")                 # their own folder, for the tape
+        self.assertFalse((self.base / "tradier_raw_cloud" / "report.json").exists())
         self.assertIsNone(c.state["error"])
-        self.assertEqual(c.pull(), {"captures": 0, "snapshots": 0})    # once only
+        self.assertEqual(c.pull(), {"captures": 0, "snapshots": 0, "raw": 0})    # once only
+        cloud_raw.write_bytes(b"kept")
         (own / "150001_000001.json").write_text('{"changed": 1}')
         c.state["imported"] = {}
         c.pull()
         self.assertEqual(json.loads((own / "150001_000001.json").read_text()), {"changed": 1})   # never overwritten
+        self.assertEqual(cloud_raw.read_bytes(), b"kept")
+
+    def test_a_pull_after_weeks_off_reaches_back_to_its_last_good_pull(self):
+        tag, files = self.capture({"NQ-TRADIER/20261116/142100_000001": {"asof": "x", "capture": "cloud"}},
+                                  et(2026, 11, 16, 9, 20))
+        c = self.comp(FakeGh({tag: files}))
+        c.state["last_ok"] = et(2026, 11, 16, 9, 0).isoformat()         # the PC's last good pull, three weeks ago
+        self.assertEqual(c.first_day(self.now), date(2026, 11, 15))
+        self.assertEqual(c.pull()["captures"], 1)
+        self.assertEqual(c.first_day(self.now), date(2026, 11, 28))     # then the usual KEEP_DAYS
 
     def test_a_bad_checksum_brings_in_nothing_and_says_so(self):
         tag, files = self.capture({"NQ-TRADIER/20261208/150001_000001": {"asof": "x", "capture": "cloud"}},
@@ -175,8 +198,8 @@ class Pull(unittest.TestCase):
                                   et(2026, 12, 8, 10, 0))
         files = {n: p for n, p in files.items() if not n.endswith(".sha256")}
         c = self.comp(FakeGh({tag: files, "cloud-20261101": {}}))
-        self.assertEqual(c.pull(), {"captures": 0, "snapshots": 0})
-        self.assertFalse(any(a[:2] == ["release", "view"] for a in c.gh.calls))
+        self.assertEqual(c.pull(), {"captures": 0, "snapshots": 0, "raw": 0})
+        self.assertNotIn(["release", "view", "cloud-20261101"], c.gh.calls)
 
     def test_unexpected_members_are_refused(self):
         src = self.t / "evil"
@@ -230,8 +253,44 @@ class Minutes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}, runs))
             got = c._runs(et(2026, 12, 8, 16, 0))
-        self.assertEqual(got, {"month": "2026-12", "started": 3, "captured": 1, "minutes": 3, "newest": "2026-12-08T15:30:05Z",
-                               "at": et(2026, 12, 8, 16, 0).isoformat()})
+        self.assertEqual(got, {"month": "2026-12", "started": 3, "captured": 1, "failed": 0, "minutes": 3,
+                               "newest": "2026-12-08T15:30:05Z", "failed_in_a_row": 0, "failing_since": None,
+                               "pending": False, "at": et(2026, 12, 8, 16, 0).isoformat()})
+
+    def test_failures_in_a_row_are_named_and_counted_apart(self):
+        run = lambda c, s, e, k, st="completed": {"createdAt": c, "startedAt": s, "updatedAt": e, "conclusion": k, "status": st}
+        runs = [run("2026-12-11T15:00:02Z", "2026-12-11T15:00:10Z", "2026-12-11T15:01:00Z", "failure"),
+                run("2026-12-11T14:45:02Z", "2026-12-11T14:45:05Z", "2026-12-11T14:45:08Z", "skipped"),
+                run("2026-12-11T14:30:02Z", "2026-12-11T14:30:10Z", "2026-12-11T14:31:00Z", "failure"),
+                run("2026-12-11T14:20:02Z", "2026-12-11T14:20:10Z", "2026-12-11T14:21:00Z", "failure"),
+                run("2026-12-08T14:20:02Z", "2026-12-08T14:20:10Z", "2026-12-08T14:22:00Z", "success")]
+        with tempfile.TemporaryDirectory() as tmp:
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}, runs))
+            c.started = True
+            c.pull(et(2026, 12, 11, 10, 5))
+            c._now = lambda: et(2026, 12, 11, 10, 6)
+            got, row = c.state["runs"], c.sources()[0]
+        self.assertEqual((got["captured"], got["failed"], got["minutes"]), (1, 3, 5))
+        self.assertEqual((got["failed_in_a_row"], got["failing_since"]), (3, "2026-12-11T14:20:02Z"))
+        self.assertIn("the last 3 cloud captures failed, since 9:20 AM ET", row["error"])
+        self.assertIn("1 capture and 3 failed runs used about 5 of 2,000 free minutes", row["detail"])
+
+
+class Ready(unittest.TestCase):
+    """The Tradier record waits for this before it freezes a morning or calls it missed."""
+    def test_ready_once_a_pull_after_the_open_has_run_and_nothing_is_running(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({}))
+            d = date(2026, 12, 14)
+            self.assertTrue(c.ready(d))                                  # no cloud capture runs for this PC
+            c.started = True
+            self.assertFalse(c.ready(d))                                 # never pulled
+            c.state["last_ok"] = et(2026, 12, 14, 9, 59).isoformat()
+            self.assertFalse(c.ready(d))
+            c.state["last_ok"] = et(2026, 12, 14, 10, 0).isoformat()
+            self.assertTrue(c.ready(d))
+            c.state["runs"] = {"pending": True}                          # a capture still queued or running
+            self.assertFalse(c.ready(d))
 
     def test_the_minutes_say_when_they_were_counted_and_refresh_on_each_pull(self):
         runs = [{"createdAt": "2026-12-08T15:00:05Z", "startedAt": "2026-12-08T15:00:10Z", "updatedAt": "2026-12-08T15:02:11Z", "conclusion": "success"}]
