@@ -103,6 +103,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `trackrecord/score.py` | the plan and its grade |
 | `trackrecord/smile_series.py` | the smile estimate's own record, route `/api/trackrecord-smile`, local only; a plan frozen over an hour after its 10:00 freeze is rebuilt (`late`, shared with the OCC record and the look-ahead audit) |
 | `trackrecord/occ_series.py` | the OCC estimate's own record: written on GitHub (`OccPublicRecord`, in the folder occ of branch `track-record`, hosted `trackrecord-occ.json` `pastes-occ.json`, from 25 Nov, backfilled from the archive); this PC's read-only copy from git (`OccMirror`, route `/api/trackrecord-occ`); late freezes are rebuilt |
+| `trackrecord/tradier_series.py` | the Tradier levels' own record (fix 1, 12 Dec 2026), route `/api/trackrecord-tradier`, local only: frozen from this PC or the 9:20 AM cloud capture (live when GitHub's upload time `cloud_seal` is within the live window), waits for the cloud pull (`defer`), rebuilt/backfilled apart, paired with the OCC record (`studies/tradier_vs_occ_v1.json`) |
 | `trackrecord/weeks.py` | a week of 09:30 pastes as one paste |
 
 ### gexpro (the app shell)
@@ -123,6 +124,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/occ_seed.py` | the OCC record's backfill from the `archive` branch (plans, 09:30 pastes, 1-minute bars from 25 Nov), what counts as the occ+vix series, and the git copy for this PC |
 | `gexpro/tradier_archive.py` | the Tradier archive (local only, when Tradier is on): each night packs every complete ET day of the saved responses (verbatim tar + compact `.jsonl.xz`), checks V20, uploads to the PRIVATE repo gex-pro-data (release `YYYY-MM`, manifest in git), downloads back (V19); disk report V21; never deletes |
 | `gexpro/cloud_capture.py` | Tradier while this PC is off: the capture times (10 min before the open, every 15 min, 20 min after the close; marketcal), the PC's `PC_ACTIVE_UNTIL` heartbeat that makes the cloud skip, the capture run in the PRIVATE repo gex-pro-data (`capture.yml` there, its own `TRADIER_KEY` secret), and the PC's pull every 10 min back to the day before its last good pull (SHA-256 checked, never overwrites, snapshots marked `capture: cloud` and sealed with GitHub's upload time `cloud_seal`, raw responses copied to `%LOCALAPPDATA%/gexsys/tradier_raw_cloud/` for the tape, never re-archived); `ready(d)` for the Tradier record; Data health row with the month's Actions minutes and failed runs in a row |
+| `gexpro/record_backup.py` | the Tradier record's copy in the PRIVATE repo's branch `track-record-tradier` (contents API through `Gh`); pending to graded allowed, any other change to a written file refused and shown |
 | `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; ticks from Cboe's overnight open (20:15 ET the evening before, `marketcal.option_trade_window`) to the end of the day; tick sizes checked against the chain's volume; each day's contracts read again once after the next open (`settles`), when its chain window is complete; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
 | `gexpro/studies.py` | the Backtesting tab: route `/api/studies`, hosted `studies.json` |
@@ -150,7 +152,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Settings | `settingsView` | `function setUi(` | none: the look (`gex.ui`) and theme are saved in this browser |
 | Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
 | Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |
-| Track record | `trackView` | `// ---------- Track record:` | `/api/trackrecord` |
+| Track record | `trackView` | `// ---------- Track record:` | `/api/trackrecord`, `/api/trackrecord-tradier` (local) |
 | Briefings | `briefingsView` | `// ---------- Briefings page:` | `/api/briefings` |
 | News | `newsView` | `// ---------- Trump posts` | `/api/news`, `/api/posts` |
 | Indicator | `indicatorView` | `// ---------- Indicator page:` | `/api/indicator`, `/api/pine` |

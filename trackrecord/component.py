@@ -90,8 +90,10 @@ class TrackRecordComponent:
     def __init__(self, pre_open: Callable[[date], dict], is_trading_day: Callable[[date], bool],
                  session_close: Callable[[date], datetime], store_dir: Optional[Path] = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), source=prices,
-                 proof_url: Optional[str] = None, missed_why: Optional[Callable[[date, str], Optional[str]]] = None):
+                 proof_url: Optional[str] = None, missed_why: Optional[Callable[[date, str], Optional[str]]] = None,
+                 defer: Optional[Callable[[date], bool]] = None):
         self.missed_why = missed_why                   # (session, market) -> a known reason a day has no plan, or None
+        self.defer = defer                             # session -> True while its inputs may still arrive: wait
         self.pre_open, self.is_trading_day, self.session_close, self.clock = pre_open, is_trading_day, session_close, clock
         self.up_since = clock()                        # when this app started: a missed day says if it was down
         self.dir = Path(store_dir) if store_dir else _default_dir()
@@ -317,6 +319,8 @@ class TrackRecordComponent:
             for back in range(LOOKBACK_DAYS, -1, -1):
                 d = today - timedelta(days=back)
                 if d in self._frozen or not self.is_trading_day(d) or now < datetime.combine(d, OPEN, NY) + FREEZE_AFTER:
+                    continue
+                if self.defer and self.defer(d):         # neither frozen nor missed yet: its inputs are on their way
                     continue
                 ins = self._pre_open(d) or {}
                 for m, inp in ins.items():

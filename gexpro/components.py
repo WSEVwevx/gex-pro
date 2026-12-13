@@ -16,7 +16,7 @@ endpoints (or data/*.json files on the hosted site).
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Protocol
 
 from briefings.component import BriefingsComponent
@@ -26,6 +26,7 @@ from gexsys.component import GexComponent
 from trackrecord.component import TrackRecordComponent
 from trackrecord.occ_series import OccMirror, OccPublicRecord
 from trackrecord.smile_series import SmileTrackRecord
+from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord
 
 from .about import AboutComponent
 from .archive import ArchiveComponent
@@ -37,8 +38,9 @@ from .quant import QuantComponent
 from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture
+from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
-from .tradier_tape import TradierTape
+from .tradier_tape import TradierTape, refused
 from .vixspx import VixSpxComponent
 
 
@@ -82,11 +84,54 @@ def default_components(gex_configs) -> list:
     tape = TradierTape(base=tradier_root(gex.configs))          # every trade, from Tradier's timesales, each night
     # the private repo's Tradier captures while this PC is off, pulled back here; its heartbeat keeps them quiet meanwhile
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
+    # the Tradier levels' own record (fix 1, 12 Dec 2026): this PC or the 9:20 AM cloud capture, copied to the private repo
+    trad = tradier_record(gex, cloud, track) if tradier_series_on() else []
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
     quant = quant_component(gex, st.state)            # the Quant tab: local app only (it reads Tradier data, which stays here)
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *vix, quant, MathCheckComponent(),
-            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *vix, quant])]
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *trad, *vix, quant, MathCheckComponent(),
+            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *vix, quant])]
+
+
+def tradier_record(gex, cloud: CloudCapture, track) -> list:
+    """[the Tradier record, its copy in the private repo]. After `cloud` in the start order, so the record's first
+    freeze already waits for the cloud pull (CloudCapture.ready)."""
+    from trackrecord.occ_series import _public_copy_dir
+    from trackrecord.tradier_series import _default_dir
+    raw = tradier_root(gex.configs) / "tradier_raw"
+    backup = RecordBackup(_default_dir())
+    rec = TradierTrackRecord(
+        pre_open=lambda d: pre_open(gex, d, chain="tradier"), is_trading_day=marketcal.is_trading_day,
+        session_close=track.session_close, occ_dir=_public_copy_dir(), roll_week=marketcal.roll_week,
+        readiness=lambda: tradier_readiness(cloud), backup=backup,
+        missed_why=lambda d, m: tradier_missed(raw, d, m),
+        defer=lambda d: not cloud.ready(d) and datetime.now(timezone.utc) < marketcal.rth_open_dt(d) + HOLD)
+    return [rec, backup]
+
+
+def tradier_missed(raw, d: date, m: str) -> str:
+    why = "no Tradier calculation from before the open was saved, on this PC or by the 9:20 AM cloud capture"
+    if refused(raw, d):
+        why += " (Tradier refused the key that day: HTTP 401/403)"
+    return why + f"; the OCC estimate's grade of that day: {OCC_GRADE_URL.format(session=d.isoformat(), market=m)}"
+
+
+def tradier_readiness(cloud: CloudCapture, now: datetime | None = None) -> str:
+    """Where the next Tradier plan will come from, as things stand (Data health and the Track record page)."""
+    now = now or datetime.now(timezone.utc)
+    d = now.astimezone(marketcal.NY).date()
+    while not (marketcal.is_trading_day(d) and now < marketcal.rth_open_dt(d) + timedelta(minutes=30)):
+        d += timedelta(days=1)
+    ok = cloud.tradier_ok_at()
+    pc = (f"this PC's Tradier pass works (last {marketcal.clock(ok)} ET)" if ok and now - ok < timedelta(minutes=10)
+          else "this PC's Tradier pass is not working now" + (f" (last worked {ok.astimezone(marketcal.NY):%a %d %b} "
+                                                            f"{marketcal.clock(ok)} ET)" if ok else ""))
+    runs = cloud.state.get("runs") or {}
+    k = runs.get("failed_in_a_row") or 0
+    cl = (f"the last {k} cloud capture{'' if k == 1 else 's'} failed" if k else
+          "no cloud capture has run yet" if not runs.get("newest") else "the cloud captures are not failing")
+    return (f"next plan, {d:%a %d %b}: from this PC's last Tradier calculation before 9:30 AM ET, else the 9:20 AM cloud "
+            f"capture; {pc}; {cl}")
 
 
 def quant_component(gex, state=None) -> QuantComponent:
@@ -125,6 +170,14 @@ def occ_public_on() -> bool:
     ($GEXPRO_TRACK_DIR, .github/workflows/website.yml). Never in the local app, which only copies it (OccMirror)."""
     import os
     return bool(os.environ.get("GEXPRO_TRACK_DIR"))
+
+
+def tradier_series_on() -> bool:
+    """The Tradier record runs where Tradier does: this PC with GEX_TRADIER=1, never on GitHub or in the hosted build
+    (Tradier data stays private)."""
+    from gexsys.providers import tradier
+    return not os.environ.get("GITHUB_ACTIONS") and os.environ.get("GEX_NO_LSE") != "1" and tradier.enabled() \
+        and tradier.why_not_here() is None
 
 
 def smile_series_on() -> bool:

@@ -13,6 +13,11 @@ may disappear after the fact, and nothing may be rewritten once graded. Checks, 
 The OCC estimate's public record (occ/ in the same branch, trackrecord/occ_series.py OccPublicRecord) passes L1-L6 and
 S1-S3 the same way, and, for occ/ only:
   L2b a plan frozen after its session's open + FREEZE_AFTER + LIVE_WINDOW (trackrecord) is labelled rebuilt
+The Tradier record (this PC; its copy in the PRIVATE repo's branch track-record-tradier, read from a temporary bare
+clone, never fetched into this repo; SKIP when it cannot be read) passes L1-L6, L2b and S1-S3 the same way, except
+that a late plan from a cloud capture GitHub received within the live window is live, and:
+  L2c a live plan from a cloud capture has a seal whose upload time is not before its data time and is within the
+      live window (trackrecord/tradier_series.py sealed_in_time)
 Survivorship:
   S1  every trading day from the first recorded session to the last has a file for NQ and ES
       (graded, missed or no_prices: never silently absent)
@@ -74,6 +79,7 @@ def main() -> int:
     bad += audit_rules(bad)
     bad += audit_weekend_move()
     bad += audit_strategies(bad)
+    bad += audit_tradier()
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
     occ_days = sorted({s["session"] for s in occ.values()})
     print(f"occ: sessions {len(occ)}, pastes {len(occ_pastes)}, minute records {len(occ_minutes)}"
@@ -90,8 +96,39 @@ def late_freeze(d: date, frozen_at: datetime) -> bool:
     return late(d, frozen_at.isoformat())
 
 
-def audit_track(files: list[str], prefix: str, late_needs_rebuilt: bool = False) -> tuple[dict, dict, dict, list[str]]:
-    """L1-L6 and S1-S3 on one record: the main one (prefix "") or the OCC estimate's (prefix "occ/")."""
+def audit_tradier() -> list[str]:
+    """The Tradier record's copy in the private repo: L1-L6, L2b, L2c, S1-S3."""
+    import shutil
+    import tempfile
+    from gexpro.record_backup import BRANCH
+    from gexpro.tradier_archive import REPO
+    tmp = tempfile.mkdtemp(prefix="tradier-audit-")
+    try:
+        r = subprocess.run(["git", "clone", "-q", "--bare", "--single-branch", "-b", BRANCH,
+                            f"https://github.com/{REPO}.git", tmp], capture_output=True, text=True, encoding="utf-8")
+        if r.returncode:
+            print(f"tradier: SKIP (the private branch {BRANCH} could not be read: "
+                  f"{(r.stderr.strip().splitlines() or ['no message'])[-1][:120]})")
+            return []
+        g = lambda *a: subprocess.run(["git", "-C", tmp, *a], capture_output=True, text=True, encoding="utf-8").stdout
+        files = g("ls-tree", "-r", "--name-only", BRANCH).split()
+        sessions, pastes, minutes, bad = audit_track(files, "", late_needs_rebuilt=True, src=(g, BRANCH), sealed=True)
+        days = sorted({s["session"] for s in sessions.values()})
+        print(f"tradier: sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}"
+              + (f", days {days[0]} to {days[-1]}" if days else " (not written yet)"))
+        return bad
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def audit_track(files: list[str], prefix: str, late_needs_rebuilt: bool = False, src=None,
+                sealed: bool = False) -> tuple[dict, dict, dict, list[str]]:
+    """L1-L6 and S1-S3 on one record: the main one (prefix "") or the OCC estimate's (prefix "occ/"); src = (git
+    function, branch) for another repository (the Tradier record); sealed: a timely cloud seal makes a late plan live
+    (L2b) and is checked (L2c)."""
+    from trackrecord.tradier_series import sealed_in_time
+    git_, br = src or (git, BR)
+    show = lambda path, rev=br: git_("show", f"{rev}:{path}")
     rel = lambda f: f[len(prefix):]
     sessions = {f: json.loads(show(f)) for f in files if f.startswith(prefix + "sessions/")}
     pastes = {f: show(f).strip() for f in files if f.startswith(prefix + "pastes/")}
@@ -110,8 +147,16 @@ def audit_track(files: list[str], prefix: str, late_needs_rebuilt: bool = False)
                 bad.append(f"L1 {f}: data {asof.isoformat()} is not before the open {o.isoformat()}")
             if datetime.fromisoformat(p["frozen_at"]) < asof:
                 bad.append(f"L2 {f}: frozen before its own data time")
-            if late_needs_rebuilt and late_freeze(d, datetime.fromisoformat(p["frozen_at"])) and not p.get("rebuilt"):
+            timely = sealed and sealed_in_time(d, p.get("cloud_seal"))
+            if late_needs_rebuilt and late_freeze(d, datetime.fromisoformat(p["frozen_at"])) and not p.get("rebuilt") \
+                    and not timely:
                 bad.append(f"L2b {f}: frozen at {p['frozen_at']}, after the live window, but not labelled rebuilt")
+            if sealed and p.get("frozen_from") == "cloud" and not p.get("rebuilt"):
+                seal = p.get("cloud_seal") or {}
+                up = seal.get("uploaded_at")
+                if not up or datetime.fromisoformat(up) < asof or (late_freeze(d, datetime.fromisoformat(p["frozen_at"]))
+                                                                    and not timely):
+                    bad.append(f"L2c {f}: a live cloud plan without a timely seal ({seal or 'none'})")
         if s.get("status") == "graded":
             if datetime.fromisoformat(s["graded_at"]) <= c:
                 bad.append(f"L3 {f}: graded at {s['graded_at']}, before the close {c.isoformat()}")
@@ -148,7 +193,7 @@ def audit_track(files: list[str], prefix: str, late_needs_rebuilt: bool = False)
         d += timedelta(days=1)
     # S2: nothing rewritten after grading
     for f in sorted(sessions):
-        revs = git("log", "--format=%H", "--reverse", BR, "--", f).split()
+        revs = git_("log", "--format=%H", "--reverse", br, "--", f).split()
         graded = None
         for rev in revs:
             try:
