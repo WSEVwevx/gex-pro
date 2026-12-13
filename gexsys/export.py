@@ -62,7 +62,7 @@ def pine_payload(summary: dict, market: str, source_key: str, method: str,
         "fv": FORMAT_VERSION,
         "prov": "".join(ch for ch in provider.upper() if ch.isalnum())[:8] or "?",
         "mkt": market, "src": source_key, "kind": src.kind.value, "tv": src.tv_symbol, "map": method,
-        "fac": _n(factor, 6) if factor else "0", "off": _n(offset, 4),
+        "fac": _n(factor, 9) if factor else "0", "off": _n(offset, 4),       # fac: the site's factor (mapping.FACTOR_DP)
         "ts": str(int(asof.timestamp() * 1000)), "ref": _n(summary.get("ref_price")),
         "q": summary.get("ref_quality", quote_quality),
         "oi": "SYN" if summary.get("ref_quality") == "SYN" else "EOD", "gk": greeks_quality,

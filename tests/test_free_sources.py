@@ -147,7 +147,8 @@ class TestCombined(unittest.TestCase):
             # launch audit P3: the saved copy keeps the mapping with its inputs, and they recount the factor
             fm = next(SnapshotStore(tmp).iter_summaries("NQ-OCC"))["futures_map"]
             self.assertEqual(fm["factor"], r["mapped"]["mapping"]["factor"])
-            self.assertAlmostEqual(fm["futures_ref"] / fm["source_ref"], fm["factor"], delta=1e-12)
+            # the paste's 9-decimal factor, the same on the site (tests/test_paste_exact.py)
+            self.assertEqual(round(fm["futures_ref"] / fm["source_ref"], 9), fm["factor"])
             self.assertEqual((fm["method"], fm["offset"]), ("ratio", 0.0))
             self.assertTrue(fm["futures_ref_mode"].startswith("carry-model"))
 

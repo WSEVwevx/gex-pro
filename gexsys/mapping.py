@@ -16,6 +16,8 @@ Every mapped level keeps the source instrument, method, factor and timestamps.
 """
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
@@ -104,10 +106,16 @@ class MappingContext:
         if self.method == "calendar_offset" and self.calendar_spread is None:
             raise MappingError("calendar_offset requires calendar_spread (charted minus option-underlying contract)")
 
+    # The site maps exactly what the TradingView paste carries: the factor to FACTOR_DP decimals (the paste's `fac`)
+    # and index prices to PRICE_DP (the paste's prices), so the indicator's "Snapshot factor" mode draws every level
+    # on the same tick as the site. With a 6-decimal `fac` and unrounded prices, 2.75% of NQ and 1.21% of ES levels
+    # landed one tick apart (verify-all F5, 13 Dec 2026, seed 20261213).
+    FACTOR_DP, PRICE_DP = 9, 2
+
     @property
     def factor(self) -> float:
         if self.method == "ratio":
-            return self.futures_price / self.source_price
+            return round(self.futures_price / self.source_price, self.FACTOR_DP)
         return 1.0
 
     @property
@@ -121,7 +129,7 @@ class MappingContext:
     def map_price(self, p: Optional[float]) -> Optional[float]:
         if p is None:
             return None
-        return p * self.factor + self.offset
+        return round(p, self.PRICE_DP) * self.factor + self.offset
 
     def describe(self) -> dict:
         return {"market": self.market, "source": self.source, "source_kind": SOURCES[self.source].kind.value,
@@ -133,7 +141,8 @@ class MappingContext:
 
 
 def round_to_tick(p: float, tick: float) -> float:
-    return round(round(p / tick) * tick, 10)
+    """The nearest tick, a tie rounding up, as Pine's math.round_to_mintick (Python's round() takes the even one)."""
+    return round(math.floor(p / tick + 0.5) * tick, 10)
 
 
 def distance(price: float, level: float, tick: float) -> dict:
