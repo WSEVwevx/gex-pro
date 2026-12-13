@@ -14,10 +14,10 @@
   "classification": {
     "window": "trades from the regular session's open to 11:00 AM ET (gexsys/marketcal.py), the end excluded",
     "max_quote_age_s": 90,
-    "tick": {"index_roots": ["NDX", "NDXP", "SPX", "SPXW"], "index_below_3": 0.05, "index_from_3": 0.10, "etf": 0.01},
+    "tick": {"index_roots": ["NDX", "NDXP", "SPX", "SPXW"], "by": "the trade price", "index_below_3": 0.05, "index_from_3": 0.10, "etf": 0.01},
     "outside": "a price outside [bid - 1 tick, ask + 1 tick]: excluded and counted",
     "rule": "price above the mid: customer buy; below: customer sell; at the mid: the tick test against the contract's previous different trade price (up: buy, down: sell), flagged; no previous different price: unsigned",
-    "no_quote": "no quote of the contract within 90 s before the trade, or a quote without both bid and ask: unclassified, counted"
+    "no_quote": "no quote of the contract within 90 s before the trade, or a quote with a missing (null) bid or ask, or with both at 0: unclassified, counted (one side at 0 with the other quoted is a quote)"
   },
   "formula": {
     "N_c": "classified customer buys - sells of contract c (contracts), open to 11:00 AM ET",
