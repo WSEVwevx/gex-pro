@@ -8,7 +8,7 @@
   "data": {
     "trades": "Tradier timesales ticks saved by the nightly tape (gexpro/tradier_tape.py), by their millisecond timestamp",
     "quotes": "the bid and ask of the same contract in the newest saved /markets/options/chains response fetched at or before the trade",
-    "pass_11": "the last complete calculation pass that ends at or before 11:00 AM ET, rebuilt from the saved responses through the Tradier provider and gexsys/engine.py compute; its net must equal the saved snapshot's net within 1e-9 relative, else the session is excluded and named",
+    "pass_11": "the last complete calculation pass that starts after the open and ends at or before 11:00 AM ET, at most 5 minutes before it (else the session is excluded and named), rebuilt the same day by the code that made the day's snapshots from the saved responses through the Tradier provider and gexsys/engine.py compute; its net must equal the saved snapshot's net within 1e-9 relative, else the session is excluded and named",
     "afternoon": "the index's last price in each saved /markets/quotes response from 11:00 AM ET to the close (index points, no futures mapping)"
   },
   "classification": {
@@ -24,7 +24,7 @@
     "GEX_adj": "GEX_OI + sum over c of (-N_c) x gamma_c x multiplier_c x scale, scale the engine's unit at the pass (usd_per_1pct: S x S x 0.01), gamma_c the engine's own row gamma",
     "walls": "gexsys/levels.py's rule (largest |call| or |put| exposure strike, on its side of spot when wall_side_filter) on the per-strike exposures, OI-only and adjusted"
   },
-  "qualifies": "a session counts when at least 80% of the volume of 0-7 DTE contracts with strikes within 5% of the 11:00 spot is classified; the others are listed with their coverage; roll weeks are flagged and counted",
+  "qualifies": "a session counts when at least 80% of the volume of 0-7 DTE contracts whose index-scaled strike (the engine's level_strike: QQQ and SPY strikes times the ETF ratio) is within 5% of the 11:00 spot is classified; the others are listed with their coverage; roll weeks are flagged and counted",
   "measures": [
     {"name": "M1", "what": "Spearman rho over sessions, per market, between net GEX at 11:00 and (high - low from 11:00 to the close) / the 11:00 expected move (daily points); the statistic is the mean over the two markets of Fisher z(rho_adjusted) - z(rho_OI_only)", "better": "lower"},
     {"name": "M2", "what": "share of walls (call and put) touched after 11:00 that held (touched within 0.05 of the 11:00 expected move; held when the close stays on the near side), adjusted walls - OI-only walls", "better": "higher"}

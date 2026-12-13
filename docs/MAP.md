@@ -27,6 +27,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
 | `gexsys/extras.py` | extra levels beyond the core set |
+| `gexsys/flow.py` | who bought, who sold: each option trade against the newest quote at most 90 s before it (above the mid a buy, below a sell, at the mid the tick test), pure |
 | `gexsys/quant/stats.py` | Quant tab: plain-Python statistics (realized and Parkinson variance, moments, coverage, Wilson, histogram) |
 | `gexsys/quant/garch.py` | Quant tab: GARCH(1,1) with Student-t errors, maximum likelihood (Nelder-Mead), no numpy |
 | `gexsys/quant/history.py` | Quant tab: Tradier daily NDX/SPX/VIX history cache (this PC only; only new days fetched) |
@@ -57,6 +58,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/providers/lse.py` | London Strategic Edge client: local only, keyed (`~/.lse_key`), never on GitHub |
 | `gexsys/providers/lse_stream.py` | LSE's live option-trade WebSocket: one per app, the session only, newest trade per contract, saved minutes kept for good, bytes capped at 80% of 50 GiB a month; local only |
 | `gexsys/providers/tradier.py` | the owner's Tradier chain: full quotes, local only (`~/.tradier_key`, `GEX_TRADIER=1`), read-only, OCC fallback; tiers: 0-7 DTE every refresh (60 s in the session), later expiries every 5 min, expirations once a day |
+| `gexsys/providers/tradier_replay.py` | saved Tradier responses served back to the provider (no network): the loader `tools/forward_replay.py` and the flow test share |
 | `gexsys/providers/tradier_raw.py` | every Tradier response kept byte for byte, for good (`%LOCALAPPDATA%/gexsys/tradier_raw/`), durable writes, never deletes |
 | `gexsys/datachecks.py` | data checks V1-V4 on the Tradier chain (OI vs OCC, complete chain, quote age by the server's clock, spot vs Yahoo) |
 | `gexsys/providers/occ.py` | the chain: OCC open interest + VIX-family vol per expiry + Yahoo prices; each distinct raw file kept gzipped in `%LOCALAPPDATA%/gexsys/occ_cache/raw/<UTC day>/` (never rewritten) |
@@ -124,6 +126,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexpro/occ_seed.py` | the OCC record's backfill from the `archive` branch (plans, 09:30 pastes, 1-minute bars from 25 Nov), what counts as the occ+vix series, and the git copy for this PC |
 | `gexpro/tradier_archive.py` | the Tradier archive (local only, when Tradier is on): each night packs every complete ET day of the saved responses (verbatim tar + compact `.jsonl.xz`), checks V20, uploads to the PRIVATE repo gex-pro-data (release `YYYY-MM`, manifest in git), downloads back (V19); disk report V21; never deletes |
 | `gexpro/cloud_capture.py` | Tradier while this PC is off: the capture times (10 min before the open, every 15 min, 20 min after the close; marketcal), the PC's `PC_ACTIVE_UNTIL` heartbeat that makes the cloud skip, the capture run in the PRIVATE repo gex-pro-data (`capture.yml` there, its own `TRADIER_KEY` secret), and the PC's pull every 10 min back to the day before its last good pull (SHA-256 checked, never overwrites, snapshots marked `capture: cloud` and sealed with GitHub's upload time `cloud_seal`, raw responses copied to `%LOCALAPPDATA%/gexsys/tradier_raw_cloud/` for the tape, never re-archived); `ready(d)` for the Tradier record; Data health row with the month's Actions minutes and failed runs in a row |
+| `gexpro/flow_study.py` | the dealer-sign test (`studies/positioning_v1.json`, local only, route `/api/flow`): the 11:00 AM ET pass rebuilt and checked the same day (`%LOCALAPPDATA%/gexsys/flow/pass/`), the morning's flow added once the tape is final (one file per session and market beside it), M1/M2, one test at 60 sessions; audit L12 |
 | `gexpro/record_backup.py` | the Tradier record's copy in the PRIVATE repo's branch `track-record-tradier` (contents API through `Gh`); pending to graded allowed, any other change to a written file refused and shown |
 | `gexpro/tradier_tape.py` | Tradier's trade tape (local only, when Tradier is on): each night, one timesales tick call per contract that traded on each of the last 5 trading days (contracts from the chains saved between that day's open and the next), saved byte for byte; ticks from Cboe's overnight open (20:15 ET the evening before, `marketcal.option_trade_window`) to the end of the day; tick sizes checked against the chain's volume; each day's contracts read again once after the next open (`settles`), when its chain window is complete; quiet 08:30 ET to close + 15 |
 | `gexpro/catchup.py` | the catch-up: rebuilds a morning this PC slept through from the `raw` branch (labelled `rebuilt`; LSE may correct its history, so a rebuilt day can differ from what was knowable live) |
@@ -159,7 +162,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Library | `libraryView` | `// ---------- Library:` | `dashboard/assets/library.js` |
 | Glossary | `glossaryView` | `// ---------- glossary:` | in app.js |
 | Data health | `healthView` | `// ---------- data health:` | `/api/sources` (gexpro/health.py) |
-| Quant | `quantView` | `// ---------- Quant desk` | `/api/quant` (gexpro/quant.py; local only) |
+| Quant | `quantView` | `// ---------- Quant desk` | `/api/quant` (gexpro/quant.py; local only), `/api/flow` (the "Who bought, who sold" card) |
 | Backtesting | `backtestView` | `// ---------- Backtesting studies` | `/api/studies`, `/api/archive`, `/api/pastes` |
 
 Shared parts: `// ---------- clock and session state`, `// ---------- ticker:`, `// ---------- explain drawer:`,

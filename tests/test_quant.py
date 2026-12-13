@@ -570,7 +570,7 @@ class Page(unittest.TestCase):
         self.assertIn('data-p="quant"', self.HTML)
         self.assertIn('<div id="quantView" hidden>', self.HTML)
         self.assertIn('"quant", "Quant", "QNT"', self.JS)
-        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+\]")
+        self.assertRegex(self.JS, r"quantView:\[\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+,\d+\]")   # nine cards: the flow card (12 Dec)
 
     def test_the_hosted_site_says_local_only(self):
         self.assertIn('if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}', self.JS)

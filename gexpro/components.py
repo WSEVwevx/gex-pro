@@ -38,6 +38,7 @@ from .quant import QuantComponent
 from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture
+from .flow_study import FlowStudy
 from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
 from .tradier_tape import TradierTape, refused
@@ -86,11 +87,14 @@ def default_components(gex_configs) -> list:
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
     # the Tradier levels' own record (fix 1, 12 Dec 2026): this PC or the 9:20 AM cloud capture, copied to the private repo
     trad = tradier_record(gex, cloud, track) if tradier_series_on() else []
+    # who bought, who sold (fix 2, 12 Dec 2026): the dealer-sign test from the saved quotes and the nightly tape
+    flowst = [FlowStudy(tradier_root(gex.configs), tradier_root(gex.configs) / "snapshots", lambda: tape.state)] \
+        if tradier_series_on() else []
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
     quant = quant_component(gex, st.state)            # the Quant tab: local app only (it reads Tradier data, which stays here)
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *trad, *vix, quant, MathCheckComponent(),
-            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *vix, quant])]
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *trad, *flowst, *vix, quant, MathCheckComponent(),
+            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *flowst, *vix, quant])]
 
 
 def tradier_record(gex, cloud: CloudCapture, track) -> list:
