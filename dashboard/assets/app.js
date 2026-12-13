@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,330,300,300,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,353,289,351]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,382,406,563]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,330,300,300,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -1423,6 +1423,8 @@ const HELP = {
   quant_odds: {title: "Level odds", tldr: "Each level of this session's frozen plan as a chance of being reached before the close, beside how often that kind of level really was.",
     body: `<p><b>Touch by close</b> (a model): the price as a martingale whose move over the window is the plan's implied move; the chance of reaching a level H from S is the first-passage probability Φ((m−b)/s) + (S/H)·Φ((−b−m)/s) above (mirrored below), b = ln(H/S), s = implied move / price, m = −s²/2. Before the open it uses the plan's price and its whole move; in the cash session the index now and the share of the session left. A level the session has already reached says <b>touched</b>.</p><p><b>First</b>: for the nearest level above and below, the chance the upper one is reached first, (S−L)/(U−L).</p><p><b>Record</b>, beside it: over the graded sessions before this one, how often that kind of level was touched (the level between the plan's price and the cash session's range) and, once touched, how often the close stayed on the plan's side (held), with 95% Wilson intervals and n. <b>Model at plan</b> is the model's average chance over the same sessions: if it sits far from the touch rate, the model is miscalibrated.</p>`,
     watch: ["The nearest level's chance above 50% with a record that agrees", "Model at plan far from the touch rate: trust the record over the model"]},
+  quant_flow: {title: "Who bought, who sold", tldr: "Is the dealer-sign assumption right? Today's classified customer flow, added to the open-interest gamma, tested against the afternoon.",
+    body: `<p>The levels assume market makers are long the calls and short the puts in open interest. This card tests that. Each trade from 9:30 to 11:00 AM ET is compared with the contract's newest saved quote, at most 90 seconds older: above the mid a customer bought, below the mid a customer sold. At the mid the price move from the previous trade decides. Outside the quote, or with no recent quote, the trade is not counted. Market makers are assumed to take the other side.</p><p>The 11:00 AM ET calculation is rebuilt the same day from the saved responses and checked against the saved levels. The flow is added to it per contract, and both versions are compared from 11:00 AM ET to the close: does more dealer gamma mean a quieter afternoon, and do the walls hold more often?</p><p>A session counts when at least 80% of near-term volume close to the money was classified. One test at 60 sessions (study positioning v1, written before any result); until then the card says unproven. This is not a live layer: it runs from the nightly tape. A live one needs a live trade feed. Hypothetical; not advice.</p>`},
   quant_edge: {title: "Edge lab", tldr: "Does each system signal beat its baseline? One pre-registered study per row, with a plain verdict.",
     body: `<p>Each row is a study written down before its result. <b>Too few (n)</b>: below the study's minimum sample, so no test is run. <b>Edge</b>: the hit rate's Wilson interval, widened for every test ever run (the Šidák level 1 − 0.95<sup>1/N</sup>, N from <b>studies/rules/tries.json</b>), clears the baseline. Otherwise <b>no edge found</b>, a valid result.</p><p>The ring is sessions collected against sessions needed: the study's minimum, or the sample that would show the effect written in the study with 80% power at the same Šidák level the verdict uses. The interval shown beside a rate is the usual 95% one; the verdict uses the wider Šidák interval, so a 95% interval that clears the baseline can still read "no edge found". <b>Chance at least one is luck</b> = 1 − 0.95<sup>N</sup>: exact if the tests were independent; they are not (a rule's grid points move together), so read it as an upper-bound style figure.</p><p>The wall rows come from the Backtesting tab's level-reaction study, with that study's own verdict.</p><p><b>Hypothetical strategies</b>: each rule is written down in <b>studies/rules/</b> before its first run and registered as one more try. A trade row's verdict needs at least 30 trades, a Šidák-level hit-rate interval above 50% and a <b>Deflated Sharpe</b> above 95% (the Sharpe ratio discounted for the number of tries). <b>Per trade</b>: average dollars for one contract with its Newey-West standard error. <b>Half-Kelly</b>: half the Kelly fraction from the lower end of the hit-rate interval. The pair row is a cointegration test only: no pair rule is registered while the two indices are not cointegrated. Everything here is hypothetical, not advice.</p>`,
     watch: ["A ring filling up: a verdict is coming", "\"No edge found\" with a full ring is an answer, not a failure"]},
@@ -1996,12 +1998,44 @@ let stHasTradier = !STATIC;              // the Tradier series is local only; a 
 // ---------- Quant desk (local app only; gexpro/quant.py)
 let quant = null, quantPrev = {};
 async function loadQuant(){
+  loadFlow();
   if(STATIC || !API.quant){ quant = {status: "unavailable", why: "computed on this PC only"}; return renderQuant(); }
   try { quant = await (await fetchFresh(`${API.quant}?market=${encodeURIComponent(market)}`)).json(); }
   catch(e){ quant = {status: "unavailable", why: offline()}; }
   renderQuant();
 }
 setInterval(() => { if(page === "quant" && !document.hidden) loadQuant(); }, 60000);
+// Who bought, who sold (gexpro/flow_study.py, studies/positioning_v1.json): this PC only; a 404 hides the card
+let flowRes = null;
+async function loadFlow(){
+  if(STATIC){ $("qtFlowCard").hidden = true; return; }
+  try { const r = await fetchFresh("/api/flow"); flowRes = r.ok ? await r.json() : null; } catch(e){ flowRes = null; }
+  renderFlow();
+}
+function renderFlow(){
+  const F = flowRes;
+  $("qtFlowCard").hidden = !F;
+  if(!F) return;
+  const M = F.measures || {}, mk = market === "ES" ? "ES" : "NQ", B = x => x == null ? "-" : `${x < 0 ? "−" : ""}${num(Math.abs(x) / 1e9, 1)}B`;
+  $("qtFlowSub").textContent = `${M.status === "tested" ? "tested" : "unproven"} · ${M.qualifying_days || 0} of ${M.need || 60} sessions · ${F.definition} ${F.hash}`;
+  const own = (F.sessions || []).filter(s => s.market === mk);
+  const N = F.newest && F.newest.market === mk ? F.newest : null;
+  let html = "";
+  if(N){
+    const c = N.counts || {}, tot = Object.values(c).reduce((a, b) => a + b, 0);
+    html += `<div class="qt-meta"><b>${sday(N.session)}, 9:30-11:00 AM ET</b>: ${num(100 * N.coverage, 0)}% of near-term volume classified (${num(tot ? 100 * ((c.buy_tick || 0) + (c.sell_tick || 0)) / tot : 0, 0)}% at the mid, by the tick test)</div>`
+      + `<div class="qt-meta">customers net ${N.customers_net.calls >= 0 ? "bought" : "sold"} ${num(Math.abs(N.customers_net.calls), 0)} calls, ${N.customers_net.puts >= 0 ? "bought" : "sold"} ${num(Math.abs(N.customers_net.puts), 0)} puts</div>`
+      + `<div class="qt-meta">dealer gamma at 11:00 AM ET: OI only ${B(N.net_oi)} · with the morning's flow ${B(N.net_adj)} ($ per 1% move)</div>`;
+  } else {
+    html += `<div class="qt-na">No qualifying ${mk} session yet: it needs Tradier's quotes from 9:30 to 11:00 AM ET (this PC on) and the night's tape.</div>`;
+  }
+  const recent = own.slice(0, 5).map(s => `${sday(s.session)}: ${s.qualifies ? "qualifies" : esc(s.why || "-")}`).join(" · ");
+  if(recent) html += `<div class="qt-meta">${recent}</div>`;
+  if((F.waiting_for_tape || []).length) html += `<div class="qt-meta">waiting for the tape: ${F.waiting_for_tape.map(sday).join(", ")}</div>`;
+  if(M.status === "tested") html += `<div class="qt-meta">test (sessions 31-60): ${Object.entries(M.test || {}).map(([k, v]) => `${k} ${esc(v.verdict || "-")}`).join(" · ")}</div>`;
+  if(F.error) html += `<div class="qt-meta">last run failed: ${esc(F.error)}</div>`;
+  $("qtFlow").innerHTML = html + `<div class="qt-meta">as of ${qtWhen(F.now)} · hypothetical, not advice</div>`;
+}
 const qtWhen = iso => iso ? `${sday(new Date(iso).toLocaleDateString("en-CA", ET))} ${etTime(iso)} ET` : "-";
 function qtK(key, label, val, meta, tone){
   key = market + ":" + key;                          // a market switch is not a change

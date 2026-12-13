@@ -14,75 +14,16 @@ import argparse
 import json
 import statistics
 import sys
-import urllib.parse
-from bisect import bisect_left
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gexsys import config as gconfig, engine, levels  # noqa: E402
-from gexsys.providers import tradier, tradier_raw  # noqa: E402
+from gexsys.providers import tradier  # noqa: E402
+from gexsys.providers.tradier_replay import Opener, load  # noqa: E402,F401  (load: kept importable here)
 
 MARKETS = (("NQ", "NDX", "free_nq.json"), ("ES", "SPX", "free_es.json"))
-
-
-def _key(path: str, params: dict) -> str:
-    return path + "?" + "&".join(f"{k}={params[k]}" for k in sorted(params))
-
-
-def load(folder: Path) -> tuple[dict, list]:
-    """{call key: [(time, body bytes), ...] sorted}, and the pass start times (the index quotes)."""
-    calls, starts = {}, []
-    for f in sorted(folder.glob("*.gz")):
-        try:
-            head, body = tradier_raw.read(f)
-            if body is None and head.get("same_as"):
-                body = tradier_raw.read(folder / head["same_as"])[1]
-        except Exception:                # noqa: BLE001 - unreadable: skipped (the archive flags it)
-            continue
-        if body is None or head.get("status") != 200:
-            continue
-        t = datetime.fromisoformat(head["fetched_at"])
-        calls.setdefault(_key(head["path"], head["params"]), []).append((t, body))
-        if head["path"] == "/markets/quotes":
-            starts.append((t, head["params"].get("symbols", "")))
-    for v in calls.values():
-        v.sort(key=lambda x: x[0])
-    return calls, starts
-
-
-class Opener:
-    def __init__(self, calls: dict, start: datetime, end: datetime):
-        self.calls, self.start, self.end = calls, start, end
-
-    def __call__(self, req, timeout=None):
-        u = urllib.parse.urlsplit(req.full_url)
-        params = dict(urllib.parse.parse_qsl(u.query))
-        hist = self.calls.get(_key(u.path.replace("/v1", "", 1), params), [])
-        times = [t for t, _ in hist]
-        i = bisect_left(times, self.start)
-        if i < len(hist) and hist[i][0] < self.end:
-            body = hist[i][1]
-        elif i > 0:
-            body = hist[i - 1][1]
-        else:
-            raise tradier.ProviderError(f"replay: no saved response for {u.path} {params}")
-        return _Resp(body)
-
-
-class _Resp:
-    def __init__(self, body):
-        self._b, self.status, self.headers = body, 200, {}
-
-    def read(self):
-        return self._b
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
 
 
 def _lv(s: dict, k: str):

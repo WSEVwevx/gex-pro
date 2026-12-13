@@ -1,0 +1,35 @@
+{
+  "name": "positioning",
+  "version": 1,
+  "written": "2026-12-12",
+  "written_before_any_result": true,
+  "question": "Does netting the morning's classified customer option flow into dealer gamma (instead of assuming dealers are long calls and short puts by open interest alone) describe the afternoon better?",
+  "assumption_tested": "the engine's sign rule (dealers long call open interest, short put open interest); the alternative adds today's flow with market makers on the other side of every classified customer trade",
+  "data": {
+    "trades": "Tradier timesales ticks saved by the nightly tape (gexpro/tradier_tape.py), by their millisecond timestamp",
+    "quotes": "the bid and ask of the same contract in the newest saved /markets/options/chains response fetched at or before the trade",
+    "pass_11": "the last complete calculation pass that starts after the open and ends at or before 11:00 AM ET, at most 5 minutes before it (else the session is excluded and named), rebuilt the same day by the code that made the day's snapshots from the saved responses through the Tradier provider and gexsys/engine.py compute; its net must equal the saved snapshot's net within 1e-9 relative, else the session is excluded and named",
+    "afternoon": "the index's last price in each saved /markets/quotes response from 11:00 AM ET to the close (index points, no futures mapping)"
+  },
+  "classification": {
+    "window": "trades from the regular session's open to 11:00 AM ET (gexsys/marketcal.py), the end excluded",
+    "max_quote_age_s": 90,
+    "tick": {"index_roots": ["NDX", "NDXP", "SPX", "SPXW"], "by": "the trade price", "index_below_3": 0.05, "index_from_3": 0.10, "etf": 0.01},
+    "outside": "a price outside [bid - 1 tick, ask + 1 tick]: excluded and counted",
+    "rule": "price above the mid: customer buy; below: customer sell; at the mid: the tick test against the contract's previous different trade price (up: buy, down: sell), flagged; no previous different price: unsigned",
+    "no_quote": "no quote of the contract within 90 s before the trade, or a quote with a missing (null) bid or ask, or with both at 0: unclassified, counted (one side at 0 with the other quoted is a quote)"
+  },
+  "formula": {
+    "N_c": "classified customer buys - sells of contract c (contracts), open to 11:00 AM ET",
+    "GEX_adj": "GEX_OI + sum over c of (-N_c) x gamma_c x multiplier_c x scale, scale the engine's unit at the pass (usd_per_1pct: S x S x 0.01), gamma_c the engine's own row gamma",
+    "walls": "gexsys/levels.py's rule (largest |call| or |put| exposure strike, on its side of spot when wall_side_filter) on the per-strike exposures, OI-only and adjusted"
+  },
+  "qualifies": "a session counts when at least 80% of the volume of 0-7 DTE contracts whose index-scaled strike (the engine's level_strike: QQQ and SPY strikes times the ETF ratio) is within 5% of the 11:00 spot is classified; the others are listed with their coverage; roll weeks are flagged and counted",
+  "measures": [
+    {"name": "M1", "what": "Spearman rho over sessions, per market, between net GEX at 11:00 and (high - low from 11:00 to the close) / the 11:00 expected move (daily points); the statistic is the mean over the two markets of Fisher z(rho_adjusted) - z(rho_OI_only)", "better": "lower"},
+    {"name": "M2", "what": "share of walls (call and put) touched after 11:00 that held (touched within 0.05 of the 11:00 expected move; held when the close stays on the near side), adjusted walls - OI-only walls", "better": "higher"}
+  ],
+  "null": "OI-only gamma: the same sessions, the same rules",
+  "bootstrap": {"B": 10000, "seed": 20261212, "unit": "session day, both markets together", "p": "two-sided: 2 x the smaller share of draws at or below 0 and at or above 0, capped at 1"},
+  "test": {"sessions": 60, "test_half": "qualifying sessions 31 to 60 (oldest first); 1 to 30 are for looking only", "alpha": 0.05, "correction": "Holm over M1 and M2", "ci": "1 - alpha/2", "before": "descriptive only, labelled unproven, with N", "after": "it passes, or the flow layer is removed"}
+}

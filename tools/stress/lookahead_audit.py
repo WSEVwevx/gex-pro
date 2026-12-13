@@ -34,6 +34,9 @@ Study replays (gexpro/reaction_lab.py):
       snapshot both before the open); its other inputs are the L7 sessions and vol closes of the previous trading day
   L9  the rule tester (gexpro/rules.py) reads only archive bar days that pass A2 and A3, and every out-of-sample
       session's parameters are recomputed here from the sessions dated strictly before it: they must match
+  L12 the flow test (gexpro/flow_study.py, this PC only): each saved 11:00 pass starts at or after the open and ends,
+      with its data time, at or before 11:00 AM ET; trades count only before 11:00 and only against a quote fetched at
+      or before them (gexsys/flow.py classify; tests/test_flow.py)
   L11 the Edge lab strategies (gexsys/quant/strategies.py) read only the L9 sessions; every trade's entry and side
       come out the same when every bar from its entry bar on is replaced by noise (the entry bar's open kept), and
       the variance-premium call reads only the previous trading day's bars
@@ -80,6 +83,7 @@ def main() -> int:
     bad += audit_weekend_move()
     bad += audit_strategies(bad)
     bad += audit_tradier()
+    bad += audit_flow()
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
     occ_days = sorted({s["session"] for s in occ.values()})
     print(f"occ: sessions {len(occ)}, pastes {len(occ_pastes)}, minute records {len(occ_minutes)}"
@@ -94,6 +98,35 @@ def late_freeze(d: date, frozen_at: datetime) -> bool:
     """L2b: frozen after the session's open + FREEZE_AFTER + LIVE_WINDOW (the OCC record's live window)."""
     from trackrecord.smile_series import late
     return late(d, frozen_at.isoformat())
+
+
+def audit_flow(folder: Path | None = None) -> list[str]:
+    """L12, the flow test's saved 11:00 passes (this PC only; SKIP without them): each starts at or after its
+    session's open and ends, with its data time, at or before 11:00 AM ET; a session's flow result uses that pass."""
+    from gexpro.flow_study import CUTOFF
+    import os as _os
+    folder = folder or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "flow"
+    passes = sorted((folder / "pass").glob("*.json")) if (folder / "pass").is_dir() else []
+    if not passes:
+        print("flow: SKIP (no saved 11:00 pass on this PC yet)")
+        return []
+    bad, n = [], 0
+    for f in passes:
+        p = json.loads(f.read_text(encoding="utf-8"))
+        if not p.get("start"):
+            continue                                    # excluded before any pass was chosen: nothing read
+        n += 1
+        d = date.fromisoformat(p["session"])
+        cut, open_ = datetime.combine(d, CUTOFF, marketcal.NY), marketcal.rth_open_dt(d)
+        s, e = datetime.fromisoformat(p["start"]), datetime.fromisoformat(p["end"])
+        a = datetime.fromisoformat(p["asof"]) if p.get("asof") else s
+        if s < open_ or e > cut or a > cut or a < s:
+            bad.append(f"L12 {f.name}: pass {p['start']} to {p['end']}, data time {p.get('asof')}, outside the open to 11:00")
+        r = folder / f.name
+        if r.exists() and json.loads(r.read_text(encoding="utf-8")).get("asof") not in (None, p.get("asof")):
+            bad.append(f"L12 {r.name}: its result does not use its saved pass")
+    print(f"flow: {n} saved 11:00 pass(es) checked")
+    return bad
 
 
 def audit_tradier() -> list[str]:
