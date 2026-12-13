@@ -646,7 +646,7 @@ function render(){
   const prov = (s && s.provider) || w.provider, used = !STATIC && prov === "OCCLSE" ? "OCC + LSE" : provName(prov), rt = s && s.ref_quality === "RT", bk = s && s.backup;
   const opts = s ? esc(s.options_source || w.source) + (s.etf ? "+" + esc(s.etf) : "") : esc(w.source);
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
-    <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real time" : s && s.chain === "tradier" ? (cashNow ? "not confirmed real-time" : "cash session closed") : "15-min delayed"}</b></span>
+    <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real-time" : s && s.chain === "tradier" ? (cashNow ? "not confirmed real-time" : "cash session closed") : "15-min delayed"}</b></span>
     ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
     ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip">Updated <b>${ago(s.asof)}</b></span>`) : ""}
     <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(hm12(h.next_publish_et.slice(11))) + " ET" : "-"}</b></span>
@@ -2251,7 +2251,7 @@ const STUDY_NAME = {level_reaction: "Levels vs random", splits: "When it works",
 // server-written prose as a reader sees it (12 Dec 2026 sweep): "14 session(s)" -> "14 sessions", "1 day(s)" -> "1 day",
 // 2026-11-20 -> Nov 20 (the year only when it is not this one), DEGRADED -> degraded
 const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const polish = (s, year = new Date().getFullYear()) => String(s == null ? "" : s).replace(/([A-Za-z][A-Za-z-]*)\((e?s)\)/g, (m, w, suf, off, str) => { const n = (str.slice(Math.max(0, off - 48), off).match(/(\d[\d,]*)(?=\D*$)/) || [])[1]; return n && +n.replace(/,/g, "") === 1 ? w : w + suf; }).replace(/\b(20\d\d)-(\d\d)-(\d\d)\b/g, (m, y, mo, d) => `${MON3[+mo - 1]} ${+d}${+y === year ? "" : `, ${y}`}`).replace(/\b(DEGRADED|UNAVAILABLE|PARTIAL)\b/g, w => w.toLowerCase());
+const polish = (s, year = new Date().getFullYear()) => String(s == null ? "" : s).replace(/([A-Za-z][A-Za-z-]*)\((e?s)\)/g, (m, w, suf, off, str) => { const n = (str.slice(Math.max(0, off - 48), off).match(/(\d[\d,]*)(?=\D*$)/) || [])[1]; return n && +n.replace(/,/g, "") === 1 ? w : w + suf; }).replace(/\b(20\d\d)-(\d\d)-(\d\d)\b(?!T\d)/g, (m, y, mo, d) => `${MON3[+mo - 1]} ${+d}${+y === year ? "" : `, ${y}`}`).replace(/\b(DEGRADED|UNAVAILABLE|PARTIAL)\b/g, w => w.toLowerCase());
 const sday = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"}) : "-";
 const sdayY = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : "-";
 const sgn = (x, d=3) => x == null ? "-" : (x > 0 ? "+" : "") + num(x, d);

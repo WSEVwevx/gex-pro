@@ -35,9 +35,9 @@ class Polish(unittest.TestCase):
     def test_dates_and_shouting(self):
         got = run("polish", [["nothing to grade since 2026-11-20 (2026-11-23 to 2026-12-11)", 2026],
                              ["history 2024-11-07 to 2026-11-11", 2026], ["the last calculation was DEGRADED", 2026],
-                             ["2026-12-10: 1 day(s) lost", 2026], [None, 2026]], extra=("MON3",))
+                             ["2026-12-10: 1 day(s) lost", 2026], [None, 2026], ["at 2026-12-10T12:00:00Z", 2026]], extra=("MON3",))
         self.assertEqual(got, ["nothing to grade since Nov 20 (Nov 23 to Dec 11)", "history Nov 7, 2024 to Nov 11",
-                               "the last calculation was degraded", "Dec 10: 1 day lost", ""])
+                               "the last calculation was degraded", "Dec 10: 1 day lost", "", "at 2026-12-10T12:00:00Z"])
 
     def test_definition_version_label(self):
         self.assertEqual(run("defVer", [["studies/rules/opex_pin_v1.json"], ["positioning_v2.json"], ["other"], [None]]),
@@ -58,6 +58,14 @@ class Wired(unittest.TestCase):
         self.assertNotIn("Definition studies/quant/", JS)
         self.assertIn("vol pts · ${sdayY(R.first)} to ${sdayY(R.last)}", JS)
 
+
+
+class TradierRecordRow(unittest.TestCase):
+    def test_times_in_et_words(self):
+        from trackrecord.tradier_series import when_et
+        self.assertEqual(when_et("2026-12-13T06:11:31.316125+00:00"), "Sun 13 Dec 1:11 AM ET")
+        self.assertEqual(when_et("2026-07-06T16:05:00Z"), "Mon 6 Jul 12:05 PM ET")      # summer: EDT
+        self.assertEqual(when_et("not a time"), "not a time")
 
 if __name__ == "__main__":
     unittest.main()
