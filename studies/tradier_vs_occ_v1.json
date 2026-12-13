@@ -11,7 +11,7 @@
     {"name": "walls_held", "better": "higher", "what": "walls held when touched (the record's rule: touched within 0.05 EM, held if the close stays on the near side), Tradier minus OCC, over all touched walls of the pairs"},
     {"name": "bias_right", "better": "higher", "what": "directional bias calls right, Tradier minus OCC, over the calls each made in the pairs"}
   ],
-  "bootstrap": {"B": 10000, "seed": 20261212, "unit": "session day: both markets of a day are drawn together", "ci": "2.5th and 97.5th percentiles", "p": "two-sided: 2 x the smaller share of draws on either side of 0"},
+  "bootstrap": {"B": 10000, "seed": 20261212, "unit": "session day: both markets of a day are drawn together", "ci": "2.5th and 97.5th percentiles", "p": "two-sided: 2 x the smaller share of draws at or below 0 and at or above 0 (a draw of exactly 0 counts on both sides), capped at 1"},
   "test": {"min_pairs": 20, "alpha": 0.05, "correction": "Holm over the measures that can be computed", "below_min": "descriptive only, with N"},
   "null": "no difference: the same sessions, the same grade rules"
 }
