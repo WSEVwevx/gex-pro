@@ -204,13 +204,20 @@ class Gh:
 
     def assets(self, tag: str) -> Optional[dict]:
         """{name: size} of a release's assets, or None when the release doesn't exist."""
+        info = self.asset_info(tag)
+        return None if info is None else {n: a["size"] for n, a in info.items()}
+
+    def asset_info(self, tag: str) -> Optional[dict]:
+        """{name: {"size", "created_at"}} of a release's assets, created_at being GitHub's own upload time
+        ("2026-12-07T23:31:03Z"), or None when the release doesn't exist."""
         try:
             out = self.run(["release", "view", tag, "-R", REPO, "--json", "assets"])
         except RuntimeError as e:
             if "not found" in str(e).lower():
                 return None
             raise
-        return {a["name"]: a.get("size") for a in json.loads(out or "{}").get("assets", [])}
+        return {a["name"]: {"size": a.get("size"), "created_at": a.get("createdAt")}
+                for a in json.loads(out or "{}").get("assets", [])}
 
     def create(self, tag: str) -> None:
         self.run(["release", "create", tag, "-R", REPO, "--title", f"Tradier archive {tag}",

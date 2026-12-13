@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gexsys import atomic, marketcal
+from gexpro.cloud_capture import CLOUD_RAW
 from gexpro.tradier_archive import quiet_hours
 from gexsys.providers import tradier, tradier_raw
 from gexsys.providers.base import AuthError, ProviderError, RateLimiter, RateLimitError
@@ -128,6 +129,7 @@ class TradierTape:
                  clock: Callable[[], float] = time.time):
         self.base = Path(base)
         self.raw_root = self.base / "tradier_raw"
+        self.cloud_root = self.base / CLOUD_RAW      # the cloud captures' responses, for days this PC was off
         self.provider = provider
         self.clock = clock
         self.state_path = self.base / "tradier_tape.json"
@@ -192,13 +194,13 @@ class TradierTape:
                     if st.get("window") != WINDOW and st["status"] in ("done", "partial"):
                         self._requeue(st)
                     if "want" in st and not st.get("settled") and now >= settles(d) and st["status"] != "missed":
-                        self._settle(st, traded(self.raw_root, d))
+                        self._settle(st, self._traded(d))
                         if st["status"] == "no chain":
                             st["why"] = self._why_none(d)
                     if st["status"] in ("done", "missed", "no chain"):
                         continue
                     if "want" not in st:
-                        st["want"] = {s: [u, v] for s, (u, v) in traded(self.raw_root, d).items()}
+                        st["want"] = {s: [u, v] for s, (u, v) in self._traded(d).items()}
                         st["settled"] = now >= settles(d)
                     if not st["want"]:
                         st.update(status="no chain", why=self._why_none(d))
@@ -236,6 +238,15 @@ class TradierTape:
                 self.state["error"] = f"{type(e).__name__}: {e}"[:300]
             self._save()
             return dict(self.state)
+
+    def _traded(self, d: date) -> dict:
+        """traded() over this PC's own chains and the cloud captures' (the larger volume of a contract counts): a day
+        the PC was off still gets its tape when the PC is back within TAPE_DAYS."""
+        out = traded(self.raw_root, d)
+        for s, (u, v) in traded(self.cloud_root, d).items():
+            if v > out.get(s, ("", 0))[1]:
+                out[s] = (u, v)
+        return out
 
     def _why_none(self, d: date) -> str:
         return ("Tradier refused the key that day (HTTP 401/403), so no chain was saved" if refused(self.raw_root, d)

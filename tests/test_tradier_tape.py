@@ -143,6 +143,16 @@ class Fetch(Base):
         self.assertNotIn("SPXW261207C3", got)                             # Monday's session: not Friday's
         self.assertIn("SPXW261207C3", tt.traded(self.tmp / "tradier_raw", date(2026, 12, 7)))
 
+    def test_a_contract_seen_only_in_a_cloud_capture_is_fetched(self):
+        cloud = tradier_raw.RawStore(self.tmp / "tradier_raw_cloud")   # the PC was off: the cloud saved this chain
+        got = {"options": {"option": [opt("NDXP261207C5", "NDXP", 3), opt("NDXP261207C3", "NDXP", 9)]}}
+        cloud.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-07"}, 200, {},
+                   json.dumps(got).encode(), now=FRI + timedelta(minutes=2))
+        want = self.tape._traded(date(2026, 12, 4))
+        self.assertEqual(want["NDXP261207C5"], ("NDX", 3))
+        self.assertEqual(want["NDXP261207C3"], ("NDX", 9))              # the larger volume of the two counts
+        self.assertEqual(want["NDXP261207C2"], ("NDX", 4))              # this PC's own chain still counts
+
     def test_after_the_next_open_the_day_is_read_again(self):
         # 7 Dec 2026: read only at the close, 455 traded contracts were never fetched and 416 volumes were short
         st = tradier_raw.RawStore(self.tmp / "tradier_raw")
