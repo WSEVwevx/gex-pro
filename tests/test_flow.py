@@ -292,3 +292,19 @@ class Days(unittest.TestCase):
             self.assertNotIn("2026-12-10", c.payload()["waiting_for_tape"])   # 14-18 Dec still wait: in the window
             self.assertFalse(F.FlowStudy(Path(tmp), Path(tmp), lambda: st,
                                          clock=lambda: datetime(2026, 12, 11, 3, 0, tzinfo=timezone.utc)).final(date(2026, 12, 10)))
+
+    def test_rows_written_before_the_rule_are_served_with_the_cause(self):
+        """8-10 Dec 2026 were written before #254 and said "no complete calculation pass..."; files are written once,
+        so the cause is applied where the rows are served."""
+        why = "Tradier refused the key that day (HTTP 401/403), so no chain was saved"
+        st = {"days": {"2026-12-08": {"status": "no chain", "why": why}, "2026-12-07": {"status": "done"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            c = F.FlowStudy(Path(tmp), Path(tmp), lambda: st, clock=lambda: datetime(2026, 12, 19, 3, 0, tzinfo=timezone.utc))
+            c.dir.mkdir(parents=True, exist_ok=True)
+            old = "no complete calculation pass was saved between 10:55 and 11:00 AM ET"
+            for d in ("2026-12-08", "2026-12-07"):
+                (c.dir / f"{d}_NQ.json").write_text(json.dumps({"session": d, "market": "NQ", "qualifies": False, "why": old}))
+            got = {r["session"]: r["why"] for r in c.payload()["sessions"]}
+            self.assertEqual(got, {"2026-12-08": why, "2026-12-07": old})
+            self.assertEqual(json.loads((c.dir / "2026-12-08_NQ.json").read_text())["why"], old)     # the file is untouched
+        self.assertIsNone(F.cause({"session": "2026-12-08", "qualifies": True, "why": None}, st))

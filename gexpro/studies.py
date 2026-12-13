@@ -36,6 +36,8 @@ import logging
 import math
 import os
 import subprocess
+import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -54,6 +56,10 @@ STRATEGIES = ("gamma_reversion", "opening_range", "variance_premium", "opex_pin"
 STRAT_DEFS = {n: L.ROOT / "studies" / "rules" / f"{n}_v1.json" for n in STRATEGIES}
 STRAT_CODE = [L.ROOT / "gexsys" / "quant" / f for f in ("strategies.py", "edge.py", "stats.py")]
 SHIFT_UP, SHIFT_DOWN = {"NQ": 5.0, "ES": 1.0}, {"NQ": -5.0, "ES": -1.0}
+FETCH_EVERY_S = 300        # 12 Dec 2026: every request ran `git fetch` (~0.6 s) and the first visitor after a new
+WARM_EVERY_S = 300         # commit waited 2-7 s for the recompute; now fetched at most every 5 min and recomputed
+_fetched = {"at": None}    # in the background, one run per series at a time
+_locks = {"main": threading.Lock(), "tradier": threading.Lock()}
 PAUSE_AFTER = 5                                  # closed sessions with no grade before a series counts as stopped
 SERIES = "main track record"                     # the hosted site's studies read it (paused since 20 Nov 2026)
 # fix 5 (12 Dec 2026): locally the studies also run on the Tradier record (trackrecord/tradier_series.py), the same
@@ -88,7 +94,9 @@ def key(series: str = "main") -> str:
     """Branch heads (or the Tradier record's files), the build's own commit (any code the studies call), definitions
     and study code: any change recomputes."""
     git = lambda *a: subprocess.run(["git", *a], cwd=L.ROOT, capture_output=True, text=True).stdout.strip()
-    git("fetch", "-q", "origin", "track-record", "archive")
+    if _fetched["at"] is None or time.monotonic() - _fetched["at"] >= FETCH_EVERY_S:
+        _fetched["at"] = time.monotonic()
+        git("fetch", "-q", "origin", "track-record", "archive")
     h = hashlib.sha256(series.encode())
     for part in (git("rev-parse", "origin/track-record"), git("rev-parse", "origin/archive"), git("rev-parse", "HEAD")):
         h.update(part.encode())
@@ -329,6 +337,11 @@ def rebuilt_count(files: dict[str, bytes], sessions: list[dict]) -> int:
 def current(state: Path, series: str = "main") -> dict:
     """The saved result when its key still matches, else a fresh run (a failure keeps the last good one, flagged)."""
     f = state / ("studies.json" if series == "main" else f"studies-{series}.json")
+    with _locks.setdefault(series, threading.Lock()):           # a request waits for a run in progress, never a second one
+        return _current(f, series)
+
+
+def _current(f: Path, series: str) -> dict:
     try:
         old = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -342,8 +355,8 @@ def current(state: Path, series: str = "main") -> dict:
         log.exception("studies failed")
         msg = f"{type(e).__name__}: {e}"[:300]
         return dict(old, error=msg) if old else {"unavailable": f"the studies could not run: {msg}"}
-    state.mkdir(parents=True, exist_ok=True)
-    atomic.write_text(f, json.dumps(res))           # two requests may recompute at once: one temp file each
+    f.parent.mkdir(parents=True, exist_ok=True)
+    atomic.write_text(f, json.dumps(res))
     return res
 
 
@@ -353,6 +366,18 @@ class StudiesComponent:
     def __init__(self, state: Optional[Path] = None, tradier: bool = False) -> None:
         self.state = state or Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "gexsys"
         self.tradier = tradier                       # the Tradier series: local only (components.tradier_series_on)
+        self._stop = threading.Event()
+
+    def warm(self) -> list[str]:
+        """Bring each series' saved result up to date, so a page finds it ready. Returns the series checked."""
+        done = []
+        for s in ("main", "tradier") if self.tradier else ("main",):
+            try:
+                current(self.state, s)
+                done.append(s)
+            except Exception:                          # noqa: BLE001 - current() keeps the last good result; retried
+                log.exception("studies warm-up failed (%s)", s)
+        return done
 
     def routes(self) -> dict:
         def get(q):
@@ -363,10 +388,13 @@ class StudiesComponent:
         return {"/api/studies": get}
 
     def start(self) -> None:
-        pass
+        def loop():
+            while not self._stop.wait(WARM_EVERY_S):
+                self.warm()
+        threading.Thread(target=loop, daemon=True, name="studies-warm").start()
 
     def stop(self) -> None:
-        pass
+        self._stop.set()
 
     def build_static(self, data: Path, state: Path) -> dict:
         self.state = state
