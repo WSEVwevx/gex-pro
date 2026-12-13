@@ -398,7 +398,7 @@ window.GEX_LIBRARY = (() => {
     ["3-year rank", "The share of the last 3 years' weekly reports with a lower net position. 90% means longer than 90% of the time. It shows how crowded a position is, not when it will turn.", "dealers", "Dealers & positioning", "Bias page"],
     ["Market breadth", "How many stocks rose compared with how many fell. An index can fall while most of its stocks rise if a few giants drop.", "index-drivers", "Using GEX PRO", "Weekly recap"],
     ["Plain levels", "Price levels with no options meaning, tested the same way as the walls over years of real sessions. A wall has to beat them to show an edge.", "daily-routine", "Using GEX PRO", "Track record page"],
-    ["Track record", "Each session's plan, frozen before the 9:30 open, graded after the close. Kept forever in a public history.", "daily-routine", "Site & indicator", "Track record page"],
+    ["Track record", "Each session's plan, frozen before the 9:30 AM open, graded after the close. Kept forever in a public history.", "daily-routine", "Site & indicator", "Track record page"],
   ];
 
   // which lesson to suggest from each Explain panel

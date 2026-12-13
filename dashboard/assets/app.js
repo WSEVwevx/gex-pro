@@ -138,7 +138,7 @@ async function copyText(text, done){
 }
 $("copyClose").onclick = () => dlgShow("copyBox", false);
 $("copyBox").onclick = e => { if(e.target === $("copyBox")) dlgShow("copyBox", false); };
-// ---------- 9:30 pastes (Backtesting page): each past session's paste as it stood at the open, for backtesting
+// ---------- 9:30 AM pastes (Backtesting page): each past session's paste as it stood at the open, for backtesting
 let pastes = null, pasteWeeks = [];
 async function loadPastes(){
   try { const j = await (await fetchFresh(API.pastes)).json(); pastes = j.pastes || []; pasteWeeks = j.weeks || []; renderWeeks(); }
@@ -146,7 +146,7 @@ async function loadPastes(){
   const days = [...new Set(pastes.map(p => p.session))].sort().reverse();
   const get = (d, m) => (pastes.find(p => p.session === d && p.market === m) || {}).paste;
   $("pastesSub").textContent = days.length ? `${days.length} session${days.length === 1 ? "" : "s"}` : "";
-  if(!days.length){ $("pastesList").innerHTML = `<div class="expl">The first one is saved at the next 9:30 open.</div>`; return; }
+  if(!days.length){ $("pastesList").innerHTML = `<div class="expl">The first one is saved at the next 9:30 AM open.</div>`; return; }
   const btn = (d, which, label) => `<button class="linkbtn" data-d="${esc(d)}" data-w="${which}">${label}</button>`;
   $("pastesList").innerHTML = `<table class="trk-table paste-table"><tr><th>Session</th><th>NQ</th><th>ES</th><th>Both</th></tr>${days.map(d => `<tr>
     <td>${esc(new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", ...(d.slice(0, 4) === String(new Date().getFullYear()) ? {} : {year: "numeric"}), timeZone: "UTC"}))}</td>
@@ -155,7 +155,7 @@ async function loadPastes(){
   $("pastesList").querySelectorAll("button[data-d]").forEach(b => b.onclick = () => {
     const d = b.dataset.d, w = b.dataset.w, when = new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"});
     const text = w === "both" ? [get(d, "NQ"), get(d, "ES")].join("|") : get(d, w);     // one paste for both charts, like the scheduled one
-    copyText(text, `Copied the ${w === "both" ? "NQ + ES" : w} levels from the ${when} 9:30 open. Paste them into Levels payload.`);
+    copyText(text, `Copied the ${w === "both" ? "NQ + ES" : w} levels from the ${when} 9:30 AM open. Paste them into Levels payload.`);
   });
 }
 function renderWeeks(){
@@ -165,7 +165,7 @@ function renderWeeks(){
     return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; })();
   const label = wk => wk === thisMon ? "This week" : "Week of " + new Date(wk + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"});
   $("weeksSub").textContent = wks.length ? `${wks.length} week${wks.length === 1 ? "" : "s"}` : "";
-  if(!wks.length){ $("weeksList").innerHTML = `<div class="expl">The first week appears after the next 9:30 open.</div>`; return; }
+  if(!wks.length){ $("weeksList").innerHTML = `<div class="expl">The first week appears after the next 9:30 AM open.</div>`; return; }
   const btn = (wk, which, txt) => `<button class="linkbtn" data-wk="${esc(wk)}" data-w="${which}">${txt}</button>`;
   $("weeksList").innerHTML = `<table class="trk-table paste-table"><tr><th>Week</th><th>Days</th><th>NQ</th><th>ES</th><th>Both</th></tr>${wks.map(wk => { const n = get(wk, "NQ"), e = get(wk, "ES");
     return `<tr><td>${esc(label(wk))}</td><td class="m">${Math.max((n || {}).days || 0, (e || {}).days || 0)}</td><td>${n ? btn(wk, "NQ", "Copy") : `<span class="dim">-</span>`}</td>
@@ -614,7 +614,8 @@ $("mcRun").onclick = async () => {
   loadMathCheck();
 };
 
-function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : r < 2880 ? `${Math.floor(r/60)} h ${r%60} min ago` : `${Math.floor(r/1440)} days ago`; }
+// beyond two days: whole New York days, as the dates beside it
+function ago(iso){ const m = (Date.now() - Date.parse(iso))/60000, r = Math.round(m); return m < 1 ? "just now" : r < 60 ? `${r} min ago` : r < 2880 ? `${Math.floor(r/60)} h ${r%60} min ago` : `${Math.round((Date.parse(new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"})) - Date.parse(new Date(iso).toLocaleDateString("en-CA", {timeZone: "America/New_York"}))) / 864e5)} days ago`; }
 
 function render(){
   document.documentElement.classList.remove("booting");                  // drawn in this same task: no frame with old heights
@@ -1426,7 +1427,7 @@ const HELP = {
     body: `<p><b>Touch by close</b> (a model): the price as a martingale whose move over the window is the plan's implied move; the chance of reaching a level H from S is the first-passage probability Φ((m−b)/s) + (S/H)·Φ((−b−m)/s) above (mirrored below), b = ln(H/S), s = implied move / price, m = −s²/2. Before the open it uses the plan's price and its whole move; in the cash session the index now and the share of the session left. A level the session has already reached says <b>touched</b>.</p><p><b>First</b>: for the nearest level above and below, the chance the upper one is reached first, (S−L)/(U−L).</p><p><b>Record</b>, beside it: over the graded sessions before this one, how often that kind of level was touched (the level between the plan's price and the cash session's range) and, once touched, how often the close stayed on the plan's side (held), with 95% Wilson intervals and n. <b>Model at plan</b> is the model's average chance over the same sessions: if it sits far from the touch rate, the model is miscalibrated.</p>`,
     watch: ["The nearest level's chance above 50% with a record that agrees", "Model at plan far from the touch rate: trust the record over the model"]},
   quant_flow: {title: "Who bought, who sold", tldr: "Is the dealer-sign assumption right? Today's classified customer flow, added to the open-interest gamma, tested against the afternoon.",
-    body: `<p>The levels assume market makers are long the calls and short the puts in open interest. This card tests that. Each trade from 9:30 to 11:00 AM ET is compared with the contract's newest saved quote, at most 90 seconds older: above the mid a customer bought, below the mid a customer sold. At the mid the price move from the previous trade decides. Outside the quote, or with no recent quote, the trade is not counted. Market makers are assumed to take the other side.</p><p>The 11:00 AM ET calculation is rebuilt the same day from the saved responses and checked against the saved levels. The flow is added to it per contract, and both versions are compared from 11:00 AM ET to the close: does more dealer gamma mean a quieter afternoon, and do the walls hold more often?</p><p>A session counts when at least 80% of near-term volume close to the money was classified. One test at 60 sessions (study positioning v1, written before any result); until then the card says unproven. This is not a live layer: it runs from the nightly tape. A live one needs a live trade feed. Hypothetical; not advice.</p>`},
+    body: `<p>The levels assume market makers are long the calls and short the puts in open interest. This card tests that. Each trade from 9:30 AM to 11:00 AM ET is compared with the contract's newest saved quote, at most 90 seconds older: above the mid a customer bought, below the mid a customer sold. At the mid the price move from the previous trade decides. Outside the quote, or with no recent quote, the trade is not counted. Market makers are assumed to take the other side.</p><p>The 11:00 AM ET calculation is rebuilt the same day from the saved responses and checked against the saved levels. The flow is added to it per contract, and both versions are compared from 11:00 AM ET to the close: does more dealer gamma mean a quieter afternoon, and do the walls hold more often?</p><p>A session counts when at least 80% of near-term volume close to the money was classified. One test at 60 sessions (study positioning v1, written before any result); until then the card says unproven. This is not a live layer: it runs from the nightly tape. A live one needs a live trade feed. Hypothetical; not advice.</p>`},
   quant_edge: {title: "Edge lab", tldr: "Does each system signal beat its baseline? One pre-registered study per row, with a plain verdict.",
     body: `<p>Each row is a study written down before its result. <b>Too few (n)</b>: below the study's minimum sample, so no test is run. <b>Edge</b>: the hit rate's Wilson interval, widened for every test ever run (the Šidák level 1 − 0.95<sup>1/N</sup>, N from <b>studies/rules/tries.json</b>), clears the baseline. Otherwise <b>no edge found</b>, a valid result.</p><p>The ring is sessions collected against sessions needed: the study's minimum, or the sample that would show the effect written in the study with 80% power at the same Šidák level the verdict uses. The interval shown beside a rate is the usual 95% one; the verdict uses the wider Šidák interval, so a 95% interval that clears the baseline can still read "no edge found". <b>Chance at least one is luck</b> = 1 − 0.95<sup>N</sup>: exact if the tests were independent; they are not (a rule's grid points move together), so read it as an upper-bound style figure.</p><p>The wall rows come from the Backtesting tab's level-reaction study, with that study's own verdict.</p><p><b>Hypothetical strategies</b>: each rule is written down in <b>studies/rules/</b> before its first run and registered as one more try. A trade row's verdict needs at least 30 trades, a Šidák-level hit-rate interval above 50% and a <b>Deflated Sharpe</b> above 95% (the Sharpe ratio discounted for the number of tries). <b>Per trade</b>: average dollars for one contract with its Newey-West standard error. <b>Half-Kelly</b>: half the Kelly fraction from the lower end of the hit-rate interval. The pair row is a cointegration test only: no pair rule is registered while the two indices are not cointegrated. Everything here is hypothetical, not advice.</p>`,
     watch: ["A ring filling up: a verdict is coming", "\"No edge found\" with a full ring is an answer, not a failure"]},
@@ -1443,24 +1444,24 @@ const HELP = {
     body: `<p>5-minute futures log returns over the bars kept on this PC, standardized by their own mean and standard deviation. <b>Coverage</b>: the share within 1, 2 and 3σ, with 95% Wilson intervals, against the normal 68.3 / 95.4 / 99.7%. <b>Excess kurtosis</b> m₄/m₂² − 3: 0 for a normal; above 0, more quiet bars and more big ones.</p><p><b>Session move</b>: (close, or the index now) minus the plan's reference price, over the plan's expected move.</p>`,
     watch: ["Coverage above 68% at 1σ with kurtosis above 0: a peaked center and fat tails", "Big tails mean normal-based risk numbers understate the bad days"]},
   studies: {title: "Backtesting studies", tldr: "Do the 9:30 AM levels give an edge? Tested against random levels, split by conditions, and as a rule, with the sample each still needs.",
-    body: `<p>Four studies, each fixed in a written definition file before any result (its hash is on each card, so any result can be rerun exactly). They use only what was known before each session's 9:30 open, checked by a look-ahead audit on every build.</p><p><b>No proven edge yet</b> means no study has an interval that excludes zero, or a split or rule that survives its correction for the number of tests. That is a valid result: with few sessions, real edges and noise look alike.</p><p>Every trade on this page is hypothetical. Nothing here is advice.</p>`,
+    body: `<p>Four studies, each fixed in a written definition file before any result (its hash is on each card, so any result can be rerun exactly). They use only what was known before each session's 9:30 AM open, checked by a look-ahead audit on every build.</p><p><b>No proven edge yet</b> means no study has an interval that excludes zero, or a split or rule that survives its correction for the number of tests. That is a valid result: with few sessions, real edges and noise look alike.</p><p>Every trade on this page is hypothetical. Nothing here is advice.</p>`,
     watch: ["The verdict stays \"no proven edge yet\" until a study has enough sessions", "A study with too few sessions shows its count only, never a rate"]},
   studies_need: {title: "Sample needed", tldr: "How many sessions each study has, how many it needs, and when that is reached at today's rate.",
     body: `<p><b>Levels vs random:</b> the level type touched most often needs 20 touches before its rate is shown. <b>When it works:</b> the split closest to testable needs 20 sessions in its smallest group. <b>Rule tester:</b> 20 training sessions, then 30 out-of-sample trades, at today's touches per session.</p><p>The dates count trading days from the last data day. They are best cases: a rate seen over a few weeks can change, and the rule tester trades at most one position at a time, so it usually needs more.</p><p><b>Paused</b> replaces the date when the record a study reads has stopped growing: more than 5 sessions have closed since its newest graded session. A date would assume new sessions that are not coming; the row's ? says why the record stopped.</p>`,
     watch: ["Dates move as the touch rate changes", "Reached means the study can report, not that it found anything"]},
-  study_levels: {title: "Levels vs random levels", tldr: "Does price turn at a 9:30 level more often than at a random level the same distance away?",
+  study_levels: {title: "Levels vs random levels", tldr: "Does price turn at a 9:30 AM level more often than at a random level the same distance away?",
     body: `<p>For each level type: how often price, on first reaching the level during the cash session, turned back 4 tolerances before a 1-minute close beyond it. <i>Random</i> is the same rule at random levels from the same sessions, on the same side and distance from the open.</p><p>The difference has a 95% interval from resampling whole sessions (touches on one day are not independent). <b>n&lt;20</b>: fewer than 20 touches, no rate shown. <i>Shifted</i>: the same with the levels moved by the typical futures mapping error, so a result that depends on a few points is visible.</p>`,
     watch: ["An interval that includes 0 is no proven edge", "Compare the shifted results: a real level effect survives a few points"]},
   study_splits: {title: "When it works", tldr: "Is the level effect different on some days: regime, volatility, events, opex, weekday?",
-    body: `<p>Seven splits, each known before 9:30, registered before any result: gamma regime, distance from zero gamma, the VIX / VXN third (cutoffs from the past year only), USD high-impact event days, weekday, opex week and the 0DTE share of gamma.</p><p>A split is tested only when every group has 20 sessions, by shuffling whole sessions between groups 10,000 times. With many tests some look good by chance, so Benjamini-Hochberg at q = 0.10 decides which survive; only survivors show their groups' differences.</p>`,
+    body: `<p>Seven splits, each known before 9:30 AM, registered before any result: gamma regime, distance from zero gamma, the VIX / VXN third (cutoffs from the past year only), USD high-impact event days, weekday, opex week and the 0DTE share of gamma.</p><p>A split is tested only when every group has 20 sessions, by shuffling whole sessions between groups 10,000 times. With many tests some look good by chance, so Benjamini-Hochberg at q = 0.10 decides which survive; only survivors show their groups' differences.</p>`,
     watch: ["\"Not enough data\" is shown with each group's count", "Event day and 0DTE share started recording on Nov 19, 2026"]},
   vixspx: {title: "VIX vs S&P 500, 5 years", tldr: "How the market's fear gauge and the S&P 500 moved together over five years. Hosted site only.",
     body: `<p>Daily closes of the <b>S&amp;P 500</b> (left axis) and the <b>VIX</b> (right axis), on the days both have, over the five years up to the newest one. <b>Indexed to 100</b> rescales the S&amp;P 500 so the first day is 100.</p><p><b>Percentile</b>: the share of the five years' VIX closes at or below today's. <b>Daily correlation</b>: how the S&amp;P 500's daily % change and the VIX's daily point change move together (-1 = always opposite). The VIX usually rises when stocks fall.</p><p>Both series are fetched by the hosted build on GitHub's servers; their sources and dates are named under the chart. Shaded bands mark stretches when the VIX closed above 30. A historical chart, not a signal; not investment advice.</p>`},
   study_rules: {title: "Rule tester", tldr: "A written trading rule replayed on 1-minute bars, scored only on sessions it was not tuned on. Hypothetical.",
-    body: `<p>The rule fades the first touch of a 9:30 level: short a level above the open, long one below. Fills are deliberately conservative: entry at the next bar's open plus a tick, stop and target a tick worse, the stop first if both are inside one bar, fees on every trade.</p><p>Eight settings (stop, target, time exit) are compared on past sessions only; the best one trades the next session, then the window grows by a day. Only those next sessions are scored. Under 30 such trades nothing is shown but the count. The p-value is also shown multiplied by every setting ever tried, so trying many rules cannot manufacture a result.</p><p>Hypothetical: no order is ever placed, and nothing here is advice.</p>`,
+    body: `<p>The rule fades the first touch of a 9:30 AM level: short a level above the open, long one below. Fills are deliberately conservative: entry at the next bar's open plus a tick, stop and target a tick worse, the stop first if both are inside one bar, fees on every trade.</p><p>Eight settings (stop, target, time exit) are compared on past sessions only; the best one trades the next session, then the window grows by a day. Only those next sessions are scored. Under 30 such trades nothing is shown but the count. The p-value is also shown multiplied by every setting ever tried, so trying many rules cannot manufacture a result.</p><p>Hypothetical: no order is ever placed, and nothing here is advice.</p>`,
     watch: ["In-sample far above out-of-sample means the settings were fitted to noise", "R is the distance from entry to the stop"]},
   archive: {title: "History archive", tldr: "GEX PRO's own options history, saved every trading day since Nov 18, 2026.",
-    body: `<p>Free options-chain history does not exist, so the site keeps its own. After 5:15 PM ET every trading day it saves, per market: the snapshot the 9:30 plan used, the one nearest noon and the last one before the close (levels, ranked levels, expected move, regime, the gamma profile and the 9:30 futures mapping), the list of every snapshot it chose from, and 1-minute bars for the future (the whole overnight-to-5:00 PM day) and the index (the cash session).</p><p>Files are only ever added, never changed: each day has a manifest with a SHA-256 fingerprint of every file, and a check fails if any saved file changes. Futures bars name their contract and flag roll weeks. Studies on this page say how many sessions they need and how many exist.</p>`,
+    body: `<p>Free options-chain history does not exist, so the site keeps its own. After 5:15 PM ET every trading day it saves, per market: the snapshot the 9:30 AM plan used, the one nearest noon and the last one before the close (levels, ranked levels, expected move, regime, the gamma profile and the 9:30 AM futures mapping), the list of every snapshot it chose from, and 1-minute bars for the future (the whole overnight-to-5:00 PM day) and the index (the cash session).</p><p>Files are only ever added, never changed: each day has a manifest with a SHA-256 fingerprint of every file, and a check fails if any saved file changes. Futures bars name their contract and flag roll weeks. Studies on this page say how many sessions they need and how many exist.</p>`,
     watch: ["A study needs enough sessions before its result means anything", "Missing days are listed, never skipped quietly"]},
   pastes_week: {title: "Whole weeks", tldr: "A week of 9:30 AM levels in one paste, each day drawn on its own day.",
     body: `<p>One paste holds every day of the week. On the chart, each day's zero gamma, call wall, put wall, abs gamma and top three call and put levels are drawn only across that day's 9:30 AM to 4:00 PM ET session, so Monday's levels never run into Tuesday's.</p><p>The panel reads "Backtest week" with the dates and alerts stay off. Click <b>Copy for TradingView</b> at the top to go back to live levels.</p>`,
@@ -1473,8 +1474,8 @@ const HELP = {
   level_map: {title: "Level map", tldr: "Where price sits among today's levels, drawn to scale.",
     body: `<p>One vertical price scale, centered on the reference price and reaching 3.3 expected moves each way. Each line is a level: the <b>call wall</b> and <b>C1</b> in blue, <b>zero gamma</b> (and the 0DTE <b>flip</b> when there is one) dashed gray, <b>P1</b> and the <b>put wall</b> in orange; each label gives the distance in points and in expected moves (σ). A level beyond the scale is pinned to the edge with an arrow. The area above zero gamma is shaded blue (positive gamma), below it orange (negative gamma). The gray band is the day's ±1σ range.</p><p><b>The field.</b> The vertical axis in the middle is the meridian, and the price is the bead on it. The strip of color on the meridian is the model's net gamma at each strike (blue positive, orange negative; deeper color = more gamma, so the walls are where it is deepest). The curve is the model's total gamma if the price were at each level: right of the axis positive, left negative, so it crosses the axis at zero gamma. Point at the field, or tap it, for the exact numbers at any price; the strike value is rounded to 1% of the largest strike.</p><p>It shows the same numbers as the cards and the plan, so you can see the distances at a glance. It is a picture of the model, not a forecast.</p>`,
     watch: ["How far price is from zero gamma compared with the gray band", "Which wall price meets first"]},
-  changes: {title: "What changed today", tldr: "Every level that moved since the 6:00 PM ET session start, and when.",
-    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>`},
+  changes: {title: "What changed today", tldr: "Every level that moved since the futures session start (the evening before), and when.",
+    body: `<p>Each line is a level that moved and stayed moved for at least two snapshots (one-off flickers are ignored): C1 / C2, P1 / P2, Ab1, the 0DTE flip, zero gamma, the walls, and the regime. <b>At the 9:30 AM open</b> shows where the main levels stood when the cash session began, so you can see how far the map has drifted. The TradingView indicator draws those open levels as faint ghosts.</p>`},
   glossary: {title: "Glossary", tldr: "Every term on this site and on the indicator, in one line each.",
     body: `<p>Search a word, pick a topic, or jump to a letter. Each term says what it means, which topic it belongs to and where you see it (a page, a tag on the indicator, the hover box...). <b>Lesson →</b> opens the Library lesson that explains it from zero.</p><p>Every Explain panel lists the glossary terms it mentions; click one to jump straight here.</p>`},
   library: {title: "The Library", tldr: "A short course that explains everything on this site from zero.",
@@ -1498,7 +1499,7 @@ const HELP = {
   track_moves: {title: "Daily move vs the expected band", tldr: "How far each session moved, measured in expected moves.",
     body: `<p>Each bar is one session's move from the plan price to the close, divided by the plan's expected move. The shaded strip is ±1σ. Bars that closed outside it are amber. A fair band has about a third of bars outside, roughly evenly up and down.</p>`},
   track_reactions: {title: "How price reacted at each level", tldr: "Do GEX levels actually stop or attract price more than any other strike?",
-    body: `<p>For every level in the 9:30 plan, the first time price traded to it after the open, the page checks where price was 5, 15 and 60 minutes later: back on the side it came from (<b>bounced</b>), through the level (<b>broke</b>), or close to it (<b>stalled</b>). The bar is a quarter of the move normally expected over that time, so a few ticks of noise don't count.</p><p>The comparison that matters is the gray number: what <b>random strikes at the same distance</b> from the open did on the other days. Strikes are round numbers and price often pauses at round numbers anyway, so a level only has an edge if it beats them.</p><p>A verdict appears only with ${15}+ touches and when the gap from random survives a correction for testing every level type and horizon at once, so pure chance shows a false verdict on at most 1 page in 20 (errors are clustered by day, as NQ and ES move together). A real 13-point edge typically takes about 120 sessions to confirm. Until then, treat the rates as anecdotes.</p><p>The four key levels go back to the first saved plan; the other level types begin when full 9:30 pastes began to be saved.</p>`,
+    body: `<p>For every level in the 9:30 AM plan, the first time price traded to it after the open, the page checks where price was 5, 15 and 60 minutes later: back on the side it came from (<b>bounced</b>), through the level (<b>broke</b>), or close to it (<b>stalled</b>). The bar is a quarter of the move normally expected over that time, so a few ticks of noise don't count.</p><p>The comparison that matters is the gray number: what <b>random strikes at the same distance</b> from the open did on the other days. Strikes are round numbers and price often pauses at round numbers anyway, so a level only has an edge if it beats them.</p><p>A verdict appears only with ${15}+ touches and when the gap from random survives a correction for testing every level type and horizon at once, so pure chance shows a false verdict on at most 1 page in 20 (errors are clustered by day, as NQ and ES move together). A real 13-point edge typically takes about 120 sessions to confirm. Until then, treat the rates as anecdotes.</p><p>The four key levels go back to the first saved plan; the other level types begin when full 9:30 AM pastes began to be saved.</p>`,
     watch: ["Bounced well above random = a level that has tended to hold", "Broke well above random = a level that tends to give way, not hold", "No edge = no different from any other strike so far"]},
   track_split: {title: "Where it worked", tldr: "The same results split by gamma regime and plan confidence.",
     body: `<p>Shows whether the band and the bias did better on some kinds of day. Groups here are small, so a big gap between them can easily be chance until there are many more sessions.</p>`},
@@ -1530,7 +1531,7 @@ const HELP = {
   ladder_activity: {title: "Chain activity", tldr: "Who is positioned, and what is trading today.",
     body: `<p>Put/call ratios over the selected expirations and the rows shown: above 1 means more puts. Open interest is from yesterday's close; volume is today's.</p>`},
   heatmap: {title: "GEX heatmap", tldr: "Futures candles with dealer gamma painted behind them, snapshot by snapshot.",
-    body: `<p>Behind the candles is the net dealer gamma from every GEX PRO snapshot, each one shown from the moment it was taken until the next, with neighboring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (hedging leans against moves, so price tends to stall or pin there); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the color scale under the chart says how much gamma the brightest color means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncolored rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
+    body: `<p>Behind the candles is the net dealer gamma from every GEX PRO snapshot, each one shown from the moment it was taken until the next, with neighboring price bands blended into soft zones (hover for the exact value at any price and time). <b>Today</b>, <b>2 days</b> (the default) and <b>All</b> (about a week) pick how much price action is shown. <b>Blue</b> = positive gamma (hedging leans against moves, so price tends to stall or pin there); <b>orange</b> = negative gamma (hedging adds to moves). Brighter = more gamma.</p><p>The lines are the call wall (blue) and put wall (orange) wherever they held for an hour or more; the ZG, CW and PW labels on the price axis are where zero gamma and the walls were in the latest saved snapshot. Times are New York time; a dashed line marks each 9:30 AM cash open.</p><p>The space right of the last candle shows <b>GEX</b> with the latest saved snapshot's time: that snapshot as bars (right = more gamma, blue or orange by sign), with today's key levels from the first expiry: C1 / C2, P1 / P2, Ab1 and the 0DTE flip, the same levels the TradingView indicator draws. <b>Today / 2 days / All</b> sets how much history is in view; the color scale under the chart says how much gamma the brightest color means. Watch how price reacts when it reaches a bright band, and how the bands move during the day. Hover anywhere for the numbers.</p><p><b>Hatched ground</b> means no GEX was saved for that time: the newest snapshot is more than 90 minutes older than the candle (for example while a source is down). The page leaves it uncolored rather than stretch an old snapshot over it.</p><p>Candles: Yahoo Finance, delayed. Gamma: ${STATIC ? "OCC open interest with VIX-family vols" : "your Tradier chain on this PC (earlier columns name their own source on hover)"}, mapped to futures with today's basis. History builds up as snapshots are saved (about 12 days in the app, 5 on the hosted site).</p>`,
     watch: ["Price stalling at a bright blue band = positive-gamma support or resistance", "Price slicing through orange = negative gamma, moves can extend"]},
   settings: {title: "Settings", tldr: "The look of the whole site and the theme, saved in this browser.",
     body: "Holo terminal: mono type, hairline frames with corner marks and a faint grid (the default). Classic: the look before Holo, unchanged. Gamma field: soft raised cards, rounder corners and larger numbers. σ-space: open panels on faint σ bands, light headings and mono numbers. The look changes only how things are drawn: every number, level and color meaning stays the same. T also switches the theme."},
@@ -1657,7 +1658,7 @@ const COMMANDS = [
   {code: "LIGHT", desc: "Light mode", run: () => setTheme("light")}, {code: "DARK", desc: "Dark (night) mode", run: () => setTheme("dark")},
   {code: "LEARN", desc: "Start the beginner course", run: () => openLesson(LIB.lessons[0].id)},
   {code: "GLOSSARY", desc: "Open the A-Z glossary", run: () => setPage("glossary")},
-  {code: "PASTES", desc: "Past days' 9:30 level pastes, for backtesting", run: showPastes},
+  {code: "PASTES", desc: "Past days' 9:30 AM level pastes, for backtesting", run: showPastes},
   {code: "SET", desc: "Settings: the look of the site (Holo terminal, Classic, Gamma field, σ-space) and the theme", run: () => setPage("settings")},
   {code: "COCKPIT", desc: "Open the Cockpit: the session on one screen", run: () => setPage("cockpit")},
   {code: "QUANT", desc: "Open the Quant desk: implied vs realized, the vol forecast, the shape of returns", run: () => setPage("quant")},
@@ -1712,7 +1713,7 @@ $("cmd").addEventListener("keydown", e => {
   if(e.key === "ArrowDown"){ cmdSel = Math.min(ms.length - 1, cmdSel + 1); renderCmdList(); e.preventDefault(); }
   else if(e.key === "ArrowUp"){ cmdSel = Math.max(0, cmdSel - 1); renderCmdList(); e.preventDefault(); }
   else if(e.key === "Enter"){ runCmd(ms[cmdSel]); e.preventDefault(); }          // an exact code ranks first
-  else if(e.key === "Escape"){ $("cmd").value = ""; $("cmd").blur(); document.body.classList.remove("cmd-open"); }
+  else if(e.key === "Escape"){ $("cmd").value = ""; $("cmd").blur(); document.body.classList.remove("cmd-open"); $("cmd").setAttribute("aria-expanded", "false"); }
 });
 
 // ---------- keyboard
@@ -2024,7 +2025,7 @@ function renderFlow(){
       + `<div class="qt-meta">customers net ${N.customers_net.calls >= 0 ? "bought" : "sold"} ${num(Math.abs(N.customers_net.calls), 0)} calls, ${N.customers_net.puts >= 0 ? "bought" : "sold"} ${num(Math.abs(N.customers_net.puts), 0)} puts</div>`
       + `<div class="qt-meta">dealer gamma at 11:00 AM ET: OI only ${B(N.net_oi)} · with the morning's flow ${B(N.net_adj)} ($ per 1% move)</div>`;
   } else {
-    html += `<div class="qt-na">No qualifying ${mk} session yet: it needs Tradier's quotes from 9:30 to 11:00 AM ET (this PC on) and the night's tape.</div>`;
+    html += `<div class="qt-na">No qualifying ${mk} session yet: it needs Tradier's quotes from 9:30 AM to 11:00 AM ET (this PC on) and the night's tape.</div>`;
   }
   const recent = own.slice(0, 5).map(s => `${sday(s.session)}: ${s.qualifies ? "qualifies" : esc(s.why || "-")}`).join(" · ");
   if(recent) html += `<div class="qt-meta">${recent}</div>`;
@@ -2316,7 +2317,7 @@ function renderStudies(){
   // rule tester
   const RU = St.rules, r = M.rules || {};
   $("stRuleSub").textContent = `fade first touch · v${RU.version} ${sha8(RU.sha256)} · hypothetical`;
-  const foot = `<div class="expl">Fade the first touch of a 9:30 level: entry at the next 1-minute bar's open + 1 tick, stop and target exits filled 1 tick worse (the stop first inside one bar), time exit, flat by the close, fees $${num(RU.fees_round_turn_usd, 2)} per round turn. Settings are picked on earlier sessions only (${RU.min_train_sessions} first) and scored on the next one. Tries to date: ${RU.tries} grid points. 1-minute bars: ${RU.data_from ? `${sday(RU.data_from)} to ${sday(RU.data_through)}` : "none yet"}${RU.backfilled_from ? ` (${sday(RU.backfilled_from)} to ${sday(RU.backfilled_through)} downloaded later from Yahoo's 30-day history, not captured on the day)` : ""}. Hypothetical trades only: no orders are ever placed.</div>`;
+  const foot = `<div class="expl">Fade the first touch of a 9:30 AM level: entry at the next 1-minute bar's open + 1 tick, stop and target exits filled 1 tick worse (the stop first inside one bar), time exit, flat by the close, fees $${num(RU.fees_round_turn_usd, 2)} per round turn. Settings are picked on earlier sessions only (${RU.min_train_sessions} first) and scored on the next one. Tries to date: ${RU.tries} grid points. 1-minute bars: ${RU.data_from ? `${sday(RU.data_from)} to ${sday(RU.data_through)}` : "none yet"}${RU.backfilled_from ? ` (${sday(RU.backfilled_from)} to ${sday(RU.backfilled_through)} downloaded later from Yahoo's 30-day history, not captured on the day)` : ""}. Hypothetical trades only: no orders are ever placed.</div>`;
   if(r.status !== "tested"){
     $("stRule").innerHTML = `<div class="trk-kpis st-one"><div class="kpi"><div class="eyebrow">Out-of-sample trades</div><div class="big sm">${r.oos_trades ?? 0} of ${RU.min_oos_trades}</div><div class="s"><span class="trk-tag warn ml-0">not enough data</span> ${r.sessions ?? 0} session${r.sessions === 1 ? "" : "s"} with 1-minute bars; nothing is scored before ${RU.min_oos_trades} out-of-sample trades</div></div></div>` + foot;
     return;
@@ -2732,7 +2733,7 @@ function hmAsOf(h, tf){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const k = h.counts, split = k && k.hosted ? ` (${k.local} from this PC, ${k.hosted} from the hosted build)` : "";
   return `${n} GEX snapshot${n === 1 ? "" : "s"}${split}${s ? `, latest ${hmFmt.full.format(new Date(s.t * 1000))} ET` : ""}`
-    + ` · candles ${tf}, delayed${c ? `, last ${etTime(c[0] * 1000)} ET` : ""}`;
+    + ` · candles ${tf}, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}`;
 }
 function hmTimeOpts(){
   return {localization: {timeFormatter: t => hmFmt.full.format(new Date(t * 1000)) + " ET", priceFormatter: p => num(p, 2)},
@@ -3300,7 +3301,7 @@ function planEarnings(k){
   return ((planScr && planScr.stocks) || []).filter(r => r["w_" + k] && r.earn_move && r.earnings)
     .sort((a, b) => Math.abs(b["earn_pts_" + k] || 0) - Math.abs(a["earn_pts_" + k] || 0)).slice(0, 4);
 }
-// ---------- level history (Levels page): each past session's levels from the last calculation before its 9:30 ET
+// ---------- level history (Levels page): each past session's levels from the last calculation before its 9:30 AM ET
 // open, frozen by the track record, with how that day traded. Index levels are converted with today's basis, so
 // they line up with a back-adjusted continuous chart (NQ1! / ES1!) the same way the indicator's past levels do
 // Each session comes from the first record that froze a plan for it: on this PC the Tradier record (the levels this
@@ -3501,7 +3502,7 @@ function calNotes(d, cal){
   if(!s) return out;
   const t = new Date(s.close).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
   if(s.early) out.push(`${sp.session ? "Early close today" : "Next session closes early"}, ${t} ET`);
-  if(s.roll_week) out.push("Futures roll week: levels use the frozen 9:30 basis");
+  if(s.roll_week) out.push("Futures roll week: levels use the frozen 9:30 AM basis");
   return out;
 }
 const cal0 = (() => { try { return JSON.parse(store.get("gex.cal", "null")); } catch(e){ return null; } })();
@@ -3561,15 +3562,22 @@ function renderPlan(w){
     P1 != null && [`Below ${bot}`, "hedging adds to selling" + (P2o != null ? `; next put level ${p(P2o)}` : ""), here === "below"],
   ].filter(Boolean);
   const old = oldDay(s.asof), rs = sessionOf(Date.parse(s.asof), data && data.calendar);
+  // a reading made after its session's close prices the next session's expirations: that session's plan, in preview
+  // until the open freezes it (13 Dec 2026: Sunday's readings were titled "Plan for Fri, Dec 11, in review")
+  // (before today's open, today's session is that next one: "Today's plan", as before)
+  const nx0 = !old && rs && rs.close && Date.parse(s.asof) > Date.parse(rs.close)
+    ? ((data.calendar.sessions || []).find(x => x.date > rs.date) || null) : null;
+  const nx = nx0 && nx0.date !== etDay(now) ? nx0 : null;
   // the plan's own session: an earlier one, today's after its close (a review), the last one on a day without a session
-  const review = !old && (phase === "after the close" || phase === "no cash session today");
-  const day = old || (phase === "no cash session today" && rs ? dayName(rs.date) : now.toLocaleDateString("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}));
-  const title = old ? `Plan from ${old}` : phase === "no cash session today" ? `Plan for ${day}, in review` : review ? "Today's plan, in review" : "Today's plan";
+  const review = !old && !nx && (phase === "after the close" || phase === "no cash session today");
+  const day = old || (nx ? dayName(nx.date) : phase === "no cash session today" && rs ? dayName(rs.date) : now.toLocaleDateString("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}));
+  const title = old ? `Plan from ${old}` : nx ? `Plan for ${day}, preview` : phase === "no cash session today" ? `Plan for ${day}, in review` : review ? "Today's plan, in review" : "Today's plan";
+  const evDay = nx ? nx.date : etDay(now);
   const usd = old ? [] : ((news && news.events) || []).filter(e => e.country === "USD" && (e.impact === "High" || e.impact === "Medium")
-    && new Date(e.time).toLocaleDateString("en-US", ET) === now.toLocaleDateString("en-US", ET) && Date.parse(e.time) > Date.now() - 3600e3);
+    && etDay(new Date(e.time)) === evDay && Date.parse(e.time) > Date.now() - 3600e3);
   const earn = planEarnings(k);
   const R = {POSITIVE: ["positive", "var(--pos)"], NEGATIVE: ["negative", "var(--neg)"]}[lv.regime] || ["balanced", "var(--zg)"];
-  $("planCard").innerHTML = `<div class="head"><h2>${esc(title)}</h2><span class="sub">${old ? `${esc(market)} · <b class="c-warn">an earlier session</b>` : `${esc(day)} · ${esc(market)} · ${esc(phase)}`}${esc(refAt(s.asof))}</span></div>
+  $("planCard").innerHTML = `<div class="head"><h2>${esc(title)}</h2><span class="sub">${old ? `${esc(market)} · <b class="c-warn">an earlier session</b>` : nx ? `${esc(market)} · from the latest reading, until the open freezes it` : `${esc(day)} · ${esc(market)} · ${esc(phase)}`}${esc(refAt(s.asof))}</span></div>
     <div class="plan-kv"><span>Regime</span><b style="color:${R[1]}">${R[0]} gamma</b><span>Price${refAt(s.ref_time)}</span><b class="m">${num(ref, 2)}</b>
       <span>${em.anchor_label ? "Day ±1σ from " + esc(em.anchor_label) : "Day range ±1σ"}</span><b class="m">${d && a ? p(a - d) + " – " + p(a + d) + (bandNote(em) ? " · " + bandNote(em) : "") : "-"}</b><span>Ab1 (magnet)</span><b class="m">${lv.Ab1 != null ? p(lv.Ab1) : s.backup ? "not in the backup" : "-"}</b></div>
     <div class="plan-sc">${rows.map(([when, what, here]) => `<div class="${here ? "here" : ""}"><b>${esc(when)}</b><span>${esc(what)}</span>${here ? `<em>price ${old || review ? "was" : "is"} here</em>` : ""}</div>`).join("")}</div>
@@ -3581,14 +3589,15 @@ function renderPlan(w){
   // the change feed
   const nm = {C1: "C1", C2: "C2", P1: "P1", P2: "P2", Ab1: "Ab1", flip: "0DTE flip", ZG: "Zero gamma", CW: "Call wall", PW: "Put wall", regime: "Regime"};
   const ch = S.changes || [];
-  const at = x => new Date(x).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
-  $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">At the 9:30 open</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
+  const at = x => tmET(Date.parse(x));
+  const since = S.since ? `${tmET(Date.parse(S.since))} ET` : "the session start";
+  $("chgFeed").innerHTML = (S.open ? `<div class="chg-open"><span class="eyebrow">At the 9:30 AM open</span>${["C1", "P1", "Ab1", "flip"].filter(x => S.open[x] != null).map(x => `<span>${nm[x]} <b class="m">${p(S.open[x])}</b></span>`).join("")}</div>` : "")
     + (ch.length ? ch.map(c => { const reg = c.what === "regime", dv = reg ? 0 : c.to - c.frm;
         return `<div class="chg-row"><span class="m t">${esc(at(c.t))}</span><b>${esc(nm[c.what] || c.what)}</b>
           <span class="m">${reg ? esc(String(c.frm).toLowerCase()) + " → " + esc(String(c.to).toLowerCase()) : p(c.frm) + " → " + p(c.to)}</span>
           ${reg ? "" : `<span class="m ${dv > 0 ? "good" : "bad"}">${signed(dv, 0)}</span>`}</div>`; }).join("")
-      : `<div class="expl">No level has moved since the 6:00 PM ET session start.</div>`);
-  $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"} since 6:00 PM ET` : "";
+      : `<div class="expl">No level has moved since ${esc(since)}.</div>`);
+  $("chgSub").textContent = ch.length ? `${ch.length} change${ch.length === 1 ? "" : "s"} since ${since}` : "";
 }
 
 // ---------- Cockpit: one screen for the session. Every number is one the engine already computes, except the regime line
@@ -3656,7 +3665,14 @@ function ckPhase(nowMs, cal, asofIso){
   if(ph.phase === "cash session") return {key: "rth", label: `Cash session · until ${at(s.close)} ET`, old, plan: "frozen", open: s.open, close: s.close, roll: s.roll_week};
   return {key: "post", label: "After the close: today in review", old, plan: "frozen", open: s.open, close: s.close, roll: s.roll_week};
 }
-const tmET = ms => new Date(ms).toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
+// a time on another New York day than today carries its day ("Fri 5:00 PM"; "Dec 4 5:00 PM" beyond six days): on a
+// Sunday, Friday's last candle read as a bare "5:00 PM", later today (site sweep, 13 Dec 2026)
+const tmET = ms => {
+  const d = new Date(ms), t = d.toLocaleTimeString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
+  if(etDay(d) === etDay(new Date())) return t;
+  const far = Math.abs(Date.now() - ms) > 6 * 864e5;
+  return `${d.toLocaleDateString("en-US", far ? {...ET, month: "short", day: "numeric"} : {...ET, weekday: "short"})} ${t}`;
+};
 const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + num(Math.abs(x), d);
 let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;

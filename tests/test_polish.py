@@ -46,6 +46,19 @@ class Polish(unittest.TestCase):
                              capture_output=True, encoding="utf-8", check=True).stdout
         self.assertEqual(json.loads(out), ["just now", "5 min ago", "1 h 5 min ago", "5 days ago"])
 
+    def test_days_ago_counts_new_york_days(self):
+        # the Indicator page showed "Dec 6 · 6 days ago" beside "Dec 7 · 6 days ago" on 13 Dec 2026
+        src = re.search(r"^function ago\(iso\)\{.*\}$", JS, re.M).group(0)
+        js = src + """
+const ny = d => new Date(d).toLocaleDateString("en-CA", {timeZone: "America/New_York"});
+const out = [];
+for(let h = 30; h < 24 * 9; h += 1){ const t = new Date(Date.now() - h * 3600e3);
+  const want = Math.round((Date.parse(ny(Date.now())) - Date.parse(ny(t))) / 864e5);
+  if(h >= 48 && ago(t.toISOString()) !== `${want} days ago`) out.push(h); }
+console.log(JSON.stringify(out));"""
+        out = subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout
+        self.assertEqual(json.loads(out), [])
+
     def test_definition_version_label(self):
         self.assertEqual(run("defVer", [["studies/rules/opex_pin_v1.json"], ["positioning_v2.json"], ["other"], [None]]),
                          ["v1", "v2", "other", ""])
@@ -105,8 +118,8 @@ class NoCheckCodes(unittest.TestCase):
 class TradierRecordRow(unittest.TestCase):
     def test_times_in_et_words(self):
         from trackrecord.tradier_series import when_et
-        self.assertEqual(when_et("2026-12-13T06:11:31.316125+00:00"), "Sun 13 Dec 1:11 AM ET")
-        self.assertEqual(when_et("2026-07-06T16:05:00Z"), "Mon 6 Jul 12:05 PM ET")      # summer: EDT
+        self.assertEqual(when_et("2026-12-13T06:11:31.316125+00:00"), "Sun, Dec 13 1:11 AM ET")
+        self.assertEqual(when_et("2026-07-06T16:05:00Z"), "Mon, Jul 6 12:05 PM ET")      # summer: EDT
         self.assertEqual(when_et("not a time"), "not a time")
 
 if __name__ == "__main__":

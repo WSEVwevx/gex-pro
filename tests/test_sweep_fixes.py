@@ -15,10 +15,10 @@ HTML = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
 class Ages(unittest.TestCase):
     def test_never_sixty_minutes(self):
         fn = next(l for l in JS.splitlines() if l.startswith("function ago(iso){"))
-        cases = [0.5, 1.2, 59.4, 59.7, 60, 119.6, 1679.8, 25380]
+        cases = [0.5, 1.2, 59.4, 59.7, 60, 119.6, 1679.8, 17 * 1440]      # days: whole New York days (13 Dec 2026)
         src = fn + f"\nconsole.log(JSON.stringify({json.dumps(cases)}.map(m => ago(new Date(Date.now() - m * 60000).toISOString()))))"
         got = json.loads(subprocess.run(["node"], input=src, capture_output=True, encoding="utf-8", check=True).stdout)
-        self.assertEqual(got, ["just now", "1 min ago", "59 min ago", "1 h 0 min ago", "1 h 0 min ago", "2 h 0 min ago", "28 h 0 min ago", "17 days ago"])   # 423 h: in days
+        self.assertEqual(got, ["just now", "1 min ago", "59 min ago", "1 h 0 min ago", "1 h 0 min ago", "2 h 0 min ago", "28 h 0 min ago", "17 days ago"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
@@ -101,6 +101,15 @@ class Sweep20261122(unittest.TestCase):
         self.assertIn("#planCard .head{padding-right:var(--sp-6)}", CSS)
         self.assertIn(".ld-list span{overflow-wrap:anywhere}", CSS)
 
+
+
+class PlanPreview(unittest.TestCase):
+    def test_a_reading_after_the_close_previews_the_next_session_but_not_today_s(self):
+        # 13 Dec 2026 (Sunday): Sunday's readings were titled "Plan for Fri, Dec 11, in review"; on a trading
+        # morning the next session is today's, and the card keeps "Today's plan"
+        self.assertIn("Date.parse(s.asof) > Date.parse(rs.close)", JS)
+        self.assertIn("const nx = nx0 && nx0.date !== etDay(now) ? nx0 : null;", JS)
+        self.assertIn("nx ? `Plan for ${day}, preview`", JS)
 
 if __name__ == "__main__":
     unittest.main()

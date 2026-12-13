@@ -344,7 +344,7 @@ class QuantComponent:
                          "pages": ["quant"], "last_ok": st.get("ok"), "error": st.get("error"), "fresh_h": 1,
                          "detail": f"{st.get('n', 0)} bars kept; every 5 minutes, merged, never rewritten"})
         got = {u: v["res"] for u, v in self._options.items()}
-        et = lambda s: datetime.fromisoformat(s).astimezone(marketcal.NY).strftime("%b %d %I:%M %p ET") if s else "-"
+        et = lambda s: (lambda t: f"{t:%b} {t.day} {marketcal.clock(t)} ET")(datetime.fromisoformat(s).astimezone(marketcal.NY)) if s else "-"
         det = "; ".join(f"{u} chain saved {et(r.get('chain_saved_at'))}, quotes {et(r['quotes_at'])}, "
                         f"LSE trades on {r['lse']['matched']} of {r['lse']['of']} strikes" if r.get("status") == "ok"
                         else f"{u}: {r.get('why')}" for u, r in sorted(got.items())) or "not run yet"

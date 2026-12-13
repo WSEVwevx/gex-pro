@@ -42,7 +42,7 @@ class CalendarNotes(unittest.TestCase):
         self.assertEqual(notes("2026-11-26T15:00:00Z", [WED, FRI]), ["Next session closes early, 1:00 PM ET"])
 
     def test_the_roll_week(self):
-        self.assertEqual(notes("2026-12-10T15:00:00Z", [ROLL]), ["Futures roll week: levels use the frozen 9:30 basis"])
+        self.assertEqual(notes("2026-12-10T15:00:00Z", [ROLL]), ["Futures roll week: levels use the frozen 9:30 AM basis"])
 
     def test_an_ordinary_day_and_no_calendar_say_nothing(self):
         self.assertEqual(notes("2026-11-25T15:00:00Z", [WED, FRI]), [])
