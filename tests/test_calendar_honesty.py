@@ -58,6 +58,7 @@ class Brief(unittest.TestCase):
     def test_the_page_shows_it(self):
         self.assertIn("c.unavailable ? `unavailable: ${esc(c.unavailable)}.`", JS)
         self.assertIn('(news && news.fetched_at ? "none ahead" : "unavailable")', JS)
+        self.assertIn(': news && news.fetched_at ? "in the loaded calendar" : "calendar unavailable"}', JS)
 
 
 if __name__ == "__main__":
