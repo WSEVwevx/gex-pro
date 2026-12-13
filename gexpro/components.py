@@ -37,7 +37,7 @@ from .health import HealthComponent
 from .quant import QuantComponent
 from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
-from .cloud_capture import CloudCapture
+from .cloud_capture import CloudCapture, when_et
 from .flow_study import FlowStudy
 from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
@@ -137,9 +137,13 @@ def tradier_readiness(cloud: CloudCapture, now: datetime | None = None) -> str:
     while not (marketcal.is_trading_day(d) and now < marketcal.rth_open_dt(d) + timedelta(minutes=30)):
         d += timedelta(days=1)
     ok = cloud.tradier_ok_at()
-    pc = (f"this PC's Tradier pass works (last {marketcal.clock(ok)} ET)" if ok and now - ok < timedelta(minutes=10)
-          else "this PC's Tradier pass is not working now" + (f" (last worked {ok.astimezone(marketcal.NY):%a %d %b} "
-                                                            f"{marketcal.clock(ok)} ET)" if ok else ""))
+    err = getattr(cloud, "tradier_error", lambda: None)()
+    last = when_et(ok.isoformat()) if ok else None
+    # "not working" only when a pass failed: outside the session a pass runs about hourly, so an hour-old pass is
+    # normal there (12 Dec 2026: the page said "not working" most evenings and after every restart)
+    pc = (f"this PC's Tradier pass is failing now ({err[:80]})" + (f"; last worked {last}" if ok else "") if err
+          else f"this PC's Tradier pass works (last {marketcal.clock(ok)} ET)" if ok and now - ok < timedelta(minutes=10)
+          else f"this PC's Tradier pass last worked {last}" if ok else "this PC has run no Tradier pass yet")
     runs = cloud.state.get("runs") or {}
     k = runs.get("failed_in_a_row") or 0
     cl = (f"the last {k} cloud capture{'' if k == 1 else 's'} failed" if k else

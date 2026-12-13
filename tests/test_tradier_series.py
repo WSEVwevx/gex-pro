@@ -337,10 +337,22 @@ class Wiring(unittest.TestCase):
         cloud = SimpleNamespace(tradier_ok_at=lambda: None, state={"runs": {"failed_in_a_row": 3, "newest": "x"}})
         txt = components.tradier_readiness(cloud, now=datetime(2026, 12, 12, 23, 0, tzinfo=UTC))   # Saturday
         self.assertTrue(txt.startswith("next plan, Mon 14 Dec: from this PC's last Tradier calculation"), txt)
-        self.assertIn("this PC's Tradier pass is not working now", txt)
+        self.assertIn("this PC has run no Tradier pass yet", txt)
         self.assertIn("the last 3 cloud captures failed", txt)
         ok = SimpleNamespace(tradier_ok_at=lambda: datetime(2026, 12, 14, 14, 0, tzinfo=UTC), state={})
         txt = components.tradier_readiness(ok, now=datetime(2026, 12, 14, 14, 5, tzinfo=UTC))
         self.assertIn("next plan, Mon 14 Dec", txt)
         self.assertIn("this PC's Tradier pass works (last 9:00 AM ET)", txt)
         self.assertEqual(marketcal.clock(datetime(2026, 12, 14, 14, 0, tzinfo=UTC)), "9:00 AM")
+
+    def test_readiness_says_failing_only_when_a_pass_failed(self):
+        sat = datetime(2026, 12, 13, 3, 45, tzinfo=UTC)                           # Sat 12 Dec 10:45 PM ET
+        hour_old = SimpleNamespace(tradier_ok_at=lambda: datetime(2026, 12, 13, 2, 49, tzinfo=UTC),
+                                   tradier_error=lambda: None, state={})
+        txt = components.tradier_readiness(hour_old, now=sat)                     # passes run hourly in the evening
+        self.assertIn("this PC's Tradier pass last worked Sat 12 Dec 9:49 PM ET", txt)
+        self.assertNotIn("not working", txt)
+        failing = SimpleNamespace(tradier_ok_at=lambda: datetime(2026, 12, 13, 2, 49, tzinfo=UTC),
+                                  tradier_error=lambda: "HTTP 401: Tradier refused the key", state={})
+        self.assertIn("this PC's Tradier pass is failing now (HTTP 401: Tradier refused the key); last worked Sat 12 Dec "
+                      "9:49 PM ET", components.tradier_readiness(failing, now=sat))

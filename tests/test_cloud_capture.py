@@ -240,6 +240,24 @@ class Heartbeat(unittest.TestCase):
             self.assertFalse(c.heartbeat(now + timedelta(minutes=10)))
             self.assertEqual(len(gh.calls), 2)
 
+    def test_the_last_good_pass_outlives_a_restart_but_never_renews_the_cover(self):
+        now = et(2026, 12, 12, 21, 50)
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = {"NQ": self.worker(now - timedelta(seconds=30))}
+            c = cc.CloudCapture(Path(tmp), workers=lambda: ws, gh=FakeGh({}))
+            self.assertTrue(c.heartbeat(now))
+            c._save()
+            after = cc.CloudCapture(Path(tmp), workers=lambda: {"NQ": self.worker(None)}, gh=FakeGh({}))   # restarted
+            self.assertEqual(after.tradier_ok_at(), now - timedelta(seconds=30))
+            self.assertFalse(after.heartbeat(now + timedelta(seconds=40)))      # no pass of its own yet: no cover
+
+    def test_the_last_pass_error_is_named(self):
+        bad = SimpleNamespace(provider=SimpleNamespace(primary=SimpleNamespace(last_ok=None, last_error="HTTP 401: refused")))
+        with tempfile.TemporaryDirectory() as tmp:
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {"NQ": self.worker(None), "ES": bad}, gh=FakeGh({}))
+            self.assertEqual(c.tradier_error(), "HTTP 401: refused")
+            self.assertIsNone(cc.CloudCapture(Path(tmp), workers=lambda: {"NQ": self.worker(None)}, gh=FakeGh({})).tradier_error())
+
     def test_the_cover_beats_the_gap_between_captures(self):
         # renewed every 3 minutes for 12: the cloud waits at most one capture after the PC stops
         self.assertLess(cc.COVER_S, cc.EVERY.total_seconds())
