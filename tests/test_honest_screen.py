@@ -32,7 +32,8 @@ class BiasRecord(unittest.TestCase):
 
 class StaleInSession(unittest.TestCase):
     def test_the_rule(self):
-        self.assertIn('=== "cash session" && ageS > (s.chain === "tradier" ? 180 : 360);', JS)
+        self.assertIn('const cashNow = sessionPhase(new Date(), data && data.calendar).phase === "cash session";', JS)
+        self.assertIn('const slow = !STATIC && !!s && cashNow && ageS > (s.chain === "tradier" ? 180 : 360);', JS)
         self.assertIn('document.body.classList.toggle("stale-data", !!lag || slow);', JS)
         self.assertIn("the refresh is behind during the session. Data health says why.", JS)
 

@@ -125,6 +125,20 @@ def _ms(x) -> Optional[datetime]:
     return datetime.fromtimestamp(v / 1000.0, tz=timezone.utc) if v and v > 0 else None
 
 
+CHECK_NAMES = {"V1": "open interest vs OCC", "V2": "chain complete", "V3": "quote age", "V4": "index price vs Yahoo"}
+
+
+def check_summary(sym: str, res: list[dict]) -> str:
+    """One market's data checks in words (the Data health row): "NDX: 1 of 4 checks passed; failed: quote age;
+    not comparable now: open interest vs OCC, index price vs Yahoo". Was "NDX checks: V1 fail, V2 pass" (12 Dec 2026)."""
+    name = lambda r: CHECK_NAMES.get(r["id"], r["id"])
+    ok = sum(r["status"] == "pass" for r in res)
+    out = f"{sym}: {ok} of {len(res)} check{'' if len(res) == 1 else 's'} passed"
+    bad = [name(r) for r in res if r["status"] == "fail"]
+    nc = [name(r) for r in res if r["status"] not in ("pass", "fail")]
+    return out + (f"; failed: {', '.join(bad)}" if bad else "") + (f"; not comparable now: {', '.join(nc)}" if nc else "")
+
+
 class TradierProvider:
     name = "tradier"
     label = LABEL
@@ -519,11 +533,12 @@ class TradierProvider:
             pass
 
     def health_row(self) -> dict:
-        bits = [f"calls since start {self.calls}"]
+        bits = [f"{self.calls} call{'' if self.calls == 1 else 's'} since the app started"]
         for sym, res in sorted(self.checks.items()):
-            bits.append(f"{sym} checks: " + ", ".join(f"{r['id']} {r['status']}" for r in res))
+            bits.append(check_summary(sym, res))
         if self.last_quality:
-            bits.append({"RT": "quotes measured real-time", "DL": "quotes not shown to be real-time"}[self.last_quality])
+            bits.append({"RT": "quotes measured real-time",
+                         "DL": "quote times not confirmed real-time (measured in the cash session only)"}[self.last_quality])
         tiers = {}
         for sym, t in sorted(self.tiers.items()):
             et = lambda x: marketcal.clock(x, seconds=True) if x else None
