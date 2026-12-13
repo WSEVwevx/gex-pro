@@ -11,7 +11,9 @@ made by older code and is never rewritten, so it is a SKIP; after 8 Dec the key 
 pass had been recounted on the current rules. This tool makes passes with the current code from saved responses and
 recounts each one:
   1. the saved responses of the day are served back to the real Tradier provider (gexsys/providers/tradier_replay.py:
-     nothing is fetched, no key is read, nothing is written to the raw store);
+     nothing is fetched, no key is read, nothing is written to the raw store), failed answers as the HTTP errors they
+     were (faithful=True): a pass the live app could not make (its index chain call failed) is "no levels", not a
+     mismatch, and a failed ETF call leaves the ETF out on both sides, as the live app did;
   2. each chosen pass runs through gexsys.pipeline.run_once, the app's own cycle, into a temporary snapshot store;
   3. tools/verify_tradier.py (its own math, none of the engine's) recounts that snapshot from the same raw responses,
      with its fixed tolerances. --any-age is right here: the snapshot is the current code's, whatever day it priced.
@@ -67,20 +69,27 @@ def passes(starts: list, every: int) -> list:
     return pick
 
 
-def one(market: str, raw_root: Path, calls: dict, t0: datetime, t1: datetime) -> tuple[bool, str]:
+def one(market: str, raw_root: Path, calls: dict, t0: datetime, t1: datetime) -> tuple[bool | None, str]:
+    """(True: ALL MATCH, False: a mismatch or a failure, None: the app made no levels from this pass, as it did live)."""
     sym, cfg_name = MARKETS[market]
     cfg = gconfig.load(ROOT / "configs" / cfg_name)
-    p = tradier.TradierProvider(token="replay", opener=Opener(calls, t0, t1), clock=t0.timestamp, limiter=_NoWait())
+    p = tradier.TradierProvider(token="replay", opener=Opener(calls, t0, t1, faithful=True), clock=t0.timestamp,
+                                limiter=_NoWait())
+    p.sleep = lambda s: None                    # a retry of a failed call: no wait in a replay
     with tempfile.TemporaryDirectory(prefix="replay_recount_") as tmp:
         store = SnapshotStore(str(Path(tmp) / "snapshots"))
         try:
             pipeline.run_once(cfg, p, store=store, futures_ref=(None, None))   # no futures mapping: none is recounted
+        except tradier.ProviderUnavailable as e:  # the live app met the same failed answer: it made no levels either
+            return None, f"SKIP no levels: {e}"
         except Exception as e:                    # noqa: BLE001 - a pass that cannot be rebuilt is a failure, shown
             return False, f"could not rebuild: {type(e).__name__}: {e}"
         out = subprocess.run([sys.executable, str(ROOT / "tools" / "verify_tradier.py"), "--market", market,
                               "--any-age", "--base", tmp, "--raw", str(raw_root)],
                              capture_output=True, text=True, encoding="utf-8")
     text = out.stdout.strip()
+    if out.returncode not in (0, 1):                       # the recount itself failed: show why, never a bare line
+        text += "\ncould not recount: " + (out.stderr.strip().splitlines() or ["no output"])[-1]
     return out.returncode == 0 and "ALL MATCH" in text, text
 
 
@@ -92,7 +101,7 @@ def main(argv=None) -> int:
     ap.add_argument("--base", default=r"\\localhost\C$\Users\justf\AppData\Local\gexsys")
     a = ap.parse_args(argv)
     raw_root = Path(a.base) / "tradier_raw"
-    ok_n, bad = 0, 0
+    ok_n, bad, none = 0, 0, 0
     for m in (("NQ", "ES") if a.market == "both" else (a.market,)):
         sym = MARKETS[m][0]
         if a.day:
@@ -116,16 +125,18 @@ def main(argv=None) -> int:
             good, text = one(m, raw_root, calls, t0, t1)
             et = t0.astimezone(marketcal.NY).strftime("%I:%M:%S %p ET").lstrip("0")
             detail = " | ".join(l.strip() for l in text.splitlines() if l.strip().startswith(("OK", "FAIL", "SKIP", "could")))
-            print(f"  {'MATCH   ' if good else 'MISMATCH'} {et}  {detail}")
-            ok_n += good
-            bad += not good
+            print(f"  {'NO PASS ' if good is None else 'MATCH   ' if good else 'MISMATCH'} {et}  {detail}")
+            ok_n += good is True
+            bad += good is False
+            none += good is None
+    also = f"; {none} with no levels, as live (a failed index chain call)" if none else ""
     if bad:
-        print(f"{bad} MISMATCH(ES), {ok_n} match")
+        print(f"{bad} MISMATCH(ES), {ok_n} match{also}")
         return 1
     if not ok_n:
-        print("NOTHING TO CHECK")
+        print("NOTHING TO CHECK" + also)
         return 2
-    print(f"ALL MATCH ({ok_n} passes)")
+    print(f"ALL MATCH ({ok_n} passes{also})")
     return 0
 
 

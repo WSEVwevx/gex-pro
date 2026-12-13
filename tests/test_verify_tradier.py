@@ -241,6 +241,37 @@ class RulesAge(unittest.TestCase):
     def test_the_cutoff_is_the_last_rule_change(self):
         self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 9, 0, 44, 44, tzinfo=UTC))
 
+    def test_a_failed_call_is_handled_as_the_app_handles_it(self):
+        # 7 Dec 2026: Tradier's gateway answered 504 (an HTML page) for one chain call of two passes
+        self.assertTrue(V.failed_legs({("NDX", "2026-12-14"): "a.gz", ("QQQ", "2026-12-14"): None}, "NDX", "QQQ"))
+        self.assertFalse(V.failed_legs({("NDX", "2026-12-14"): "a.gz", ("QQQ", "2026-12-14"): "b.gz"}, "NDX", "QQQ"))
+        with self.assertRaises(LookupError):
+            V.failed_legs({("SPX", "2026-12-07"): None, ("SPY", "2026-12-07"): "b.gz"}, "SPX", "SPY")
+
+    def test_a_change_to_the_rules_is_never_left_unseen(self):
+        # verify-all 1.4: the code that makes the Tradier levels is hashed next to RULES_SINCE. A change to it fails
+        # here until someone recounts the newest saved session on the new code (tools/replay_recount.py) and either
+        # sets RULES_HASH (still a match) or fixes the recount and moves RULES_SINCE (the rule changed)
+        self.assertEqual(V.rules_hash(), V.RULES_HASH,
+                         "the code behind the Tradier levels changed: run python tools/replay_recount.py; if it is "
+                         "ALL MATCH set RULES_HASH = rules_hash(), else fix tools/verify_tradier.py and move RULES_SINCE")
+
+    def test_the_hash_ignores_comments_docstrings_and_layout_but_not_code(self):
+        import shutil
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        here = Path(V.__file__).resolve().parent.parent
+        for name in V.RULE_FILES:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(here / name, root / name)
+        base = V.rules_hash(root)
+        f = root / "gexsys/levels.py"
+        src = f.read_text(encoding="utf-8")
+        f.write_text('"""another docstring"""\n# a new comment\n\n' + src.replace("\n", "\r\n"), encoding="utf-8")
+        self.assertEqual(V.rules_hash(root), base)
+        f.write_text(src + "\nRANK_EXTRA = 1\n", encoding="utf-8")
+        self.assertNotEqual(V.rules_hash(root), base)
+
     def test_any_age_recounts_it_anyway(self):
         import contextlib, io
         base, buf = self.pass_at(datetime(2026, 12, 7, 20, 59, 57, tzinfo=UTC)), io.StringIO()
