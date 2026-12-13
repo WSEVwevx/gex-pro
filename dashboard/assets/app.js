@@ -3564,8 +3564,10 @@ function renderPlan(w){
   const old = oldDay(s.asof), rs = sessionOf(Date.parse(s.asof), data && data.calendar);
   // a reading made after its session's close prices the next session's expirations: that session's plan, in preview
   // until the open freezes it (13 Dec 2026: Sunday's readings were titled "Plan for Fri, Dec 11, in review")
-  const nx = !old && rs && rs.close && Date.parse(s.asof) > Date.parse(rs.close)
+  // (before today's open, today's session is that next one: "Today's plan", as before)
+  const nx0 = !old && rs && rs.close && Date.parse(s.asof) > Date.parse(rs.close)
     ? ((data.calendar.sessions || []).find(x => x.date > rs.date) || null) : null;
+  const nx = nx0 && nx0.date !== etDay(now) ? nx0 : null;
   // the plan's own session: an earlier one, today's after its close (a review), the last one on a day without a session
   const review = !old && !nx && (phase === "after the close" || phase === "no cash session today");
   const day = old || (nx ? dayName(nx.date) : phase === "no cash session today" && rs ? dayName(rs.date) : now.toLocaleDateString("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}));

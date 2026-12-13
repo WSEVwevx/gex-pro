@@ -102,5 +102,14 @@ class Sweep20261122(unittest.TestCase):
         self.assertIn(".ld-list span{overflow-wrap:anywhere}", CSS)
 
 
+
+class PlanPreview(unittest.TestCase):
+    def test_a_reading_after_the_close_previews_the_next_session_but_not_today_s(self):
+        # 13 Dec 2026 (Sunday): Sunday's readings were titled "Plan for Fri, Dec 11, in review"; on a trading
+        # morning the next session is today's, and the card keeps "Today's plan"
+        self.assertIn("Date.parse(s.asof) > Date.parse(rs.close)", JS)
+        self.assertIn("const nx = nx0 && nx0.date !== etDay(now) ? nx0 : null;", JS)
+        self.assertIn("nx ? `Plan for ${day}, preview`", JS)
+
 if __name__ == "__main__":
     unittest.main()
