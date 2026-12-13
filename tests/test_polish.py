@@ -77,6 +77,21 @@ class BacktestCard(unittest.TestCase):
         self.assertIn("free history of that IV does not exist", JS)
 
 
+class OneSpelling(unittest.TestCase):
+    """US spelling in what a reader sees (code comments are free): the page markup, and every string in app.js."""
+    UK = re.compile(r"\b(colours?|centre|labelled|favour|behaviour|analyse|organise|recognise|licence)\b", re.I)
+
+    def test_markup(self):
+        html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+        visible = re.sub(r"<!--.*?-->|<script.*?</script>|<style.*?</style>", "", html, flags=re.S)
+        self.assertEqual(self.UK.findall(visible), [])
+
+    def test_strings_in_the_script(self):
+        code = "\n".join(re.sub(r"(^|\s)//.*$", "", l) for l in JS.splitlines())       # drop line comments
+        strings = re.findall(r'`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"', code)
+        self.assertEqual([m for s in strings for m in self.UK.findall(s)], [])
+
+
 class TradierRecordRow(unittest.TestCase):
     def test_times_in_et_words(self):
         from trackrecord.tradier_series import when_et
