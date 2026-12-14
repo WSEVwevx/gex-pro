@@ -259,7 +259,20 @@ class Rows(unittest.TestCase):
         save(self.f, summ(et(D, 10, 59)))
         r = L.build_row(self.f, "NQ", "TRADIER", et(D, 11, 0), "pc", et(D, 11, 31))
         self.assertEqual(r["rebuilt"]["file"], r["calc"]["file"])
-        self.assertIn("built after the fact", r["payload_why"])
+        self.assertEqual(r["payload_why"], "no paste was frozen at this slot")
+        old = date(2026, 12, 9)
+        save(self.f, summ(et(old, 10, 59)))
+        r = L.build_row(self.f, "NQ", "TRADIER", et(old, 11, 0), "pc", et(D, 1, 0))
+        self.assertIn("before the ledger", r["payload_why"])
+
+    def test_the_close_keeps_the_sessions_mapping(self):
+        save(self.f, summ(et(D, 9, 20), factor=1.001))
+        save(self.f, summ(et(D, 15, 59), factor=1.002))
+        r = L.build_row(self.f, "NQ", "TRADIER", et(D, 16, 0), "pc", et(D, 16, 3))
+        self.assertEqual(r["state"], "RTH")
+        self.assertEqual(r["map"]["factor"], 1.001)
+        save(self.f, summ(et(D, 16, 29), factor=1.002))
+        self.assertEqual(L.build_row(self.f, "NQ", "TRADIER", et(D, 16, 30), "pc", et(D, 16, 33))["map"]["factor"], 1.002)
 
 
 class Writer(unittest.TestCase):
@@ -296,9 +309,8 @@ class Writer(unittest.TestCase):
         got = w.run_once()
         rows = L.read_rows(L.day_file(self.base, "NQ-TRADIER", D))
         self.assertEqual(len(rows), 47)
-        before = L.read_rows(L.day_file(self.base, "NQ-TRADIER", D - timedelta(days=1)))
-        self.assertEqual(len(before), 47)                     # from LIVE_FROM: the day before has a row for every slot too
-        self.assertEqual(got["rows"], 94)
+        self.assertEqual(got["rows"], 47)                     # the backfill starts at the oldest snapshot's ledger day
+        self.assertEqual(w.oldest_day("NQ-TRADIER"), D)   # the 5:31 PM halt pass: D's
         self.assertEqual([r["slot"] for r in rows], [s.isoformat() for s in L.slots(D)])
         self.assertTrue(all(r["calc"] or r["why"] for r in rows))
         empty = [r["slot"][11:16] for r in rows if not r["calc"]]
@@ -336,6 +348,42 @@ class Writer(unittest.TestCase):
         self.assertNotIn(et(D, 11, 30).isoformat(), have)                               # waits for a pull after 11:30
         self.writer(et(D, 17, 40), ready=ready).run_once()                              # 6 hours later: written anyway
         self.assertIn(et(D, 11, 30).isoformat(), {r["slot"] for r in L.read_rows(path)})
+
+    def test_a_waiting_row_keeps_its_paste(self):
+        self.day_of_passes()
+        slot = et(D, 11, 0)
+        publish_file(self.snaps, "NQ", "TRADIER", slot, "TRADIER", slot + timedelta(seconds=40))
+        self.writer(et(D, 11, 5), ready=lambda key, s: False).run_once()           # the pull is late
+        path = L.day_file(self.base, "NQ-TRADIER", D)
+        self.assertNotIn(slot.isoformat(), {r["slot"] for r in L.read_rows(path)})
+        publish_file(self.snaps, "NQ", "TRADIER", et(D, 11, 30), "TRADIER", et(D, 11, 30, 40))   # the next slot replaces it
+        self.writer(et(D, 11, 50)).run_once()
+        r = next(r for r in L.read_rows(path) if r["slot"] == slot.isoformat())
+        self.assertTrue(r["shown"])
+        self.assertEqual(r["payload"]["calc_after_slot_s"], 40.0)
+        self.assertEqual(len(L.read_rows(L.pastes_file(self.base, "NQ", D))), 2)
+
+    def test_after_a_day_off_rows_wait_for_the_first_pull(self):
+        self.day_of_passes()
+        w = self.writer(et(D, 20, 0), ready=lambda key, s: False)
+        w.started_at = et(D, 20, 0)                                                   # the app started at 8 PM
+        w.run_once()
+        self.assertEqual(L.read_rows(L.day_file(self.base, "NQ-TRADIER", D)), [])
+        self.assertEqual(L.read_rows(L.day_file(self.base, "NQ-TRADIER", D - timedelta(days=1))), [])
+        w.clock = lambda: epoch(et(D, 20, 0) + L.WAIT_MAX)                            # the pull never came: written
+        w.run_once()
+        self.assertEqual(len(L.read_rows(L.day_file(self.base, "NQ-TRADIER", D))), 47)
+
+    def test_a_line_that_is_no_row_is_passed_over(self):
+        self.day_of_passes()
+        path = L.day_file(self.base, "NQ-TRADIER", D)
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"null\n[1]\n")
+        w = self.writer(et(D, 1, 10))
+        w.run_once()
+        self.assertIsNone(w.state["error"])
+        self.assertTrue(path.read_bytes().startswith(b"null\n[1]\n"))
+        self.assertTrue(L.read_rows(path))
 
     def test_two_writers_race_and_each_slot_has_one_row(self):
         self.day_of_passes()
@@ -474,8 +522,11 @@ class Audit(unittest.TestCase):
             f = L.day_file(base, "NQ-TRADIER", D)
             f.parent.mkdir(parents=True)
             f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            with f.open("ab") as fh:
+                fh.write(b'{"slot": "cut\n{}\n')                    # a kept cut line is no violation; a row that is no row is
             bad = audit.audit_ledger(base)
-            self.assertEqual(len(bad), 6, bad)
+            self.assertEqual(len(bad), 7, bad)
+            self.assertIn("not a valid row (KeyError", bad[-1])
             text = "\n".join(bad)
             for want in ("is after the slot", "older than the slot's age limit", "no calculation and no reason",
                          "not marked rebuilt", "not a paste slot", "a second row for the slot"):

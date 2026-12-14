@@ -72,9 +72,10 @@ WHERE = {"pc": "this PC", "hosted": "GitHub"}
 # ------------------------------------------------------------------------------------------------- days and slots
 def ledger_day(slot: datetime) -> date:
     """The trading day whose Globex day holds this slot (a slot is always a time the futures trade)."""
-    t = slot.astimezone(marketcal.NY)
-    d = t.date()
-    if t.hour >= 18 or not marketcal.is_trading_day(d):
+    d = slot.astimezone(marketcal.NY).date()
+    while not marketcal.is_trading_day(d):
+        d += timedelta(days=1)
+    if slot >= marketcal.globex_day(d)[1]:          # after d's halt: the next trading day's Globex day
         d += timedelta(days=1)
         while not marketcal.is_trading_day(d):
             d += timedelta(days=1)
@@ -87,6 +88,12 @@ def slots(d: date, cfg: Optional[publish.PublishConfig] = None) -> list[datetime
         return []
     lo, hi = marketcal.globex_day(d)
     return publish.slots_between(lo, hi, cfg or publish.PublishConfig())
+
+
+def in_cash_session(slot: datetime) -> bool:
+    """Whether a slot's levels use the mapping frozen with the plan: the cash session, its 9:30 open and its close
+    (16:00, or 13:00 on an early close, holds a calculation of the session just ended)."""
+    return "RTH" in (marketcal.session_state(slot), marketcal.session_state(slot - timedelta(seconds=1)))
 
 
 def age_limit(slot: datetime, writer: str = "pc", capture: Optional[str] = None) -> timedelta:
@@ -265,6 +272,33 @@ def payloads(snapshots: Path, market: str) -> dict[str, dict]:
     return out
 
 
+def pastes_file(base: Path, market: str, d: date) -> Path:
+    return base / "pastes" / market / f"{d.isoformat()}.jsonl"
+
+
+def keep_pastes(base: Path, snapshots: Path, market: str) -> int:
+    """Copy each paste the publisher froze into pastes/{M}/{ledger day}.jsonl (one line per slot, never changed), on
+    every run, whether or not its row is due: the publisher's file holds only its latest paste, and a row can wait
+    for the cloud pull past the next slot. Returns the number of pastes added."""
+    added = 0
+    for slot_et, p in payloads(snapshots, market).items():
+        try:
+            slot = datetime.strptime(slot_et, "%Y-%m-%d %H:%M").replace(tzinfo=marketcal.NY)
+        except ValueError:
+            continue
+        path = pastes_file(base, market, ledger_day(slot))
+        with locked(path):
+            if slot_et not in {r["slot"] for r in read_rows(path)}:
+                append_rows(path, [dict(p, slot=slot_et)])
+                added += 1
+    return added
+
+
+def kept_pastes(base: Path, market: str, d: date) -> dict[str, dict]:
+    """payloads() of ledger day d as kept by keep_pastes."""
+    return {r["slot"]: r for r in read_rows(pastes_file(base, market, d))}
+
+
 _LOOK_UP = object()
 
 
@@ -283,7 +317,7 @@ def build_row(folder: Path, market: str, source: str, slot: datetime, writer: st
            "written_at": now.astimezone(timezone.utc).isoformat(), "rebuilt": None}
     if s is not None:
         asof = datetime.fromisoformat(s["asof"])
-        in_session = marketcal.session_state(slot) == "RTH"
+        in_session = in_cash_session(slot)
         fm = (frozen_map(folder, d) if frozen is _LOOK_UP else frozen) if in_session else None
         own = _map_of(s)
         use = dict(fm, kind="frozen with the plan before 9:30 AM ET") if fm else (
@@ -314,8 +348,8 @@ def build_row(folder: Path, market: str, source: str, slot: datetime, writer: st
         row["payload_why"] = f"the paste at this slot came from {NAMES.get(p.get('prov'), p.get('prov'))}"
     elif role == "comparison":
         row["payload_why"] = "this source's worker freezes no paste (a comparison beside the shown one)"
-    elif late:
-        row["payload_why"] = "not kept: this row was built after the fact, and the app keeps only its latest paste"
+    elif d < LIVE_FROM:
+        row["payload_why"] = "not kept: before the ledger the app kept only its latest paste"
     else:
         row["payload_why"] = "no paste was frozen at this slot"
     return row
@@ -336,40 +370,56 @@ def read_rows(path: Path) -> list[dict]:
     for ln in lines:
         if ln.strip():
             try:
-                out.append(json.loads(ln))
+                r = json.loads(ln)
             except ValueError:
                 continue
+            if isinstance(r, dict) and isinstance(r.get("slot"), str):
+                out.append(r)
     return out
 
 
-LOCK_STALE_S = 120
+def _try_lock(fh) -> bool:
+    try:
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(fh) -> None:
+    with contextlib.suppress(OSError):
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 @contextlib.contextmanager
 def locked(path: Path, wait_s: float = 30.0):
-    """One writer at a time for a day file, across threads and processes (a lock file made with O_EXCL; one left by a
-    crash is taken over after LOCK_STALE_S). Raises TimeoutError when another writer holds it longer than wait_s."""
+    """One writer at a time for a day file, across threads and processes: an OS lock on {file}.lock (one handle each,
+    so threads exclude each other too), released by the OS if its holder dies, so no lock is ever taken over. Raises
+    TimeoutError when another writer holds it longer than wait_s."""
     lock = path.with_name(path.name + ".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
     end = time.monotonic() + wait_s
-    while True:
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.close(fd)
-            break
-        except FileExistsError:
-            with contextlib.suppress(OSError):
-                if time.time() - lock.stat().st_mtime > LOCK_STALE_S:
-                    lock.unlink()
-                    continue
+    with open(lock, "a+b") as fh:
+        while not _try_lock(fh):
             if time.monotonic() > end:
                 raise TimeoutError(f"{path.name} is being written by another writer")
             time.sleep(0.05)
-    try:
-        yield
-    finally:
-        with contextlib.suppress(OSError):
-            lock.unlink()
+        try:
+            yield
+        finally:
+            _unlock(fh)
 
 
 def append_rows(path: Path, rows: list[dict]) -> None:
@@ -404,7 +454,8 @@ class Ledger:
     """Writes the rows of every (market, source) folder it is given, for the slots that are due, and backfills the
     past from the snapshots still kept. keys() -> [(market, folder key, role)], e.g. ("NQ", "NQ-TRADIER", "primary").
     ready(key, slot) -> whether that slot may be written yet (this PC's Tradier rows wait for a cloud pull after the
-    slot, so a capture made while the PC was off is in the row; at most WAIT_MAX)."""
+    slot and after this app started, so a capture made while the PC was off is in the row; at most WAIT_MAX after the
+    later of the two). Pastes are kept as they are published (keep_pastes), so a row that waits keeps its paste."""
     name = "ledger"
 
     def __init__(self, snapshots: Path, base: Path, keys: Callable[[], Iterable[tuple[str, str, str]]],
@@ -422,6 +473,7 @@ class Ledger:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self.started = False
+        self.started_at: Optional[datetime] = None
         self._pushed = 0.0
 
     def _load(self) -> dict:
@@ -435,6 +487,11 @@ class Ledger:
 
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), timezone.utc)
+
+    def _wait_from(self, slot: datetime) -> datetime:
+        """A row waits for the cloud pull at most WAIT_MAX after its slot or after this app started, whichever is
+        later: after a day off, the first pull (a minute after the start) brings in the day's cloud captures."""
+        return max(slot, self.started_at) if self.started_at else slot
 
     def oldest_day(self, key: str) -> Optional[date]:
         """The ledger day of the oldest snapshot in this folder (where the backfill starts)."""
@@ -453,10 +510,13 @@ class Ledger:
         got = {"rows": 0, "days": 0}
         with self._lock:
             try:
-                for market, key, role in self.keys():
+                keys = list(self.keys())
+                for market in sorted({k[0] for k in keys}):
+                    keep_pastes(self.base, self.snapshots, market)
+                for market, key, role in keys:
                     got = self._key(market, key, role, now, got)
                 self.state.update(last_ok=now.isoformat(), error=None)
-            except (OSError, ValueError, RuntimeError) as e:
+            except Exception as e:          # noqa: BLE001 - shown on Data health, never only in the log
                 log.exception("ledger")
                 self.state["error"] = f"{type(e).__name__}: {str(e)[:200]}"
             self._save()
@@ -467,13 +527,13 @@ class Ledger:
         done = self.state["done"].get(key)
         start = date.fromisoformat(done) + timedelta(days=1) if done else (self.first_day or self.oldest_day(key) or LIVE_FROM)
         today = ledger_day(now)
-        pastes = payloads(self.snapshots, market)
         d = start
         while d <= today:
             if not marketcal.is_trading_day(d):
                 d += timedelta(days=1)
                 continue
             path = day_file(self.base, key, d)
+            pastes = kept_pastes(self.base, market, d)
             with locked(path):                    # another writer's rows are read inside the lock: a slot is written once
                 have = {r.get("slot") for r in read_rows(path)}
                 frozen, new, waiting = _LOOK_UP, [], False
@@ -484,10 +544,10 @@ class Ledger:
                     if now < slot + WRITE_AFTER:
                         waiting = True
                         break
-                    if not self.ready(key, slot) and now < slot + WAIT_MAX:
+                    if not self.ready(key, slot) and now < self._wait_from(slot) + WAIT_MAX:
                         waiting = True
                         break
-                    if frozen is _LOOK_UP and marketcal.session_state(slot) == "RTH":
+                    if frozen is _LOOK_UP and in_cash_session(slot):
                         frozen = frozen_map(folder, d)
                     row = build_row(folder, market, source, slot, self.writer, now, role, pastes, frozen)
                     if row["calc"] is None and d < LIVE_FROM:
@@ -519,7 +579,7 @@ class Ledger:
         # not written though due: only from LIVE_FROM (before it a slot without a snapshot gets no row), and only once
         # the writer had no reason to wait (the cloud pull)
         overdue = [s for s in due if d >= LIVE_FROM and s.astimezone(marketcal.NY).isoformat() not in rows
-                   and now - s > LATE_AFTER and (self.ready(key, s) or now >= s + WAIT_MAX)]
+                   and now - s > LATE_AFTER and (self.ready(key, s) or now >= self._wait_from(s) + WAIT_MAX)]
         return {"day": d, "due": len(due), "filled": len(filled), "empty": empty, "overdue": overdue}
 
     def sources(self) -> list:
@@ -580,6 +640,7 @@ class Ledger:
 
     def start(self) -> None:
         self.started = True
+        self.started_at = self._now()
 
         def loop():
             while not self._stop.wait(EVERY_S):

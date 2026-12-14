@@ -149,7 +149,7 @@ def audit_ledger(folder: Path | None = None) -> list[str]:
     if not files:
         print("ledger: SKIP (no ledger on this PC yet)")
         return []
-    bad, n = [], 0
+    bad, n, cut = [], 0, 0
     for f in files:
         key, day = f.parent.name, f.stem
         seen: set = set()
@@ -164,33 +164,43 @@ def audit_ledger(folder: Path | None = None) -> list[str]:
             try:
                 r = json.loads(line)
             except ValueError:
-                bad.append(f"L13 {key}/{f.name} line {i + 1}: not JSON")
+                cut += 1                  # a line cut by a crash: kept (never rewritten), holds no row; counted below
                 continue
             n += 1
-            where = f"L13 {key}/{day} {r.get('slot')}"
-            slot = datetime.fromisoformat(r["slot"])
-            if r["slot"] in seen:
-                bad.append(f"{where}: a second row for the slot")
-            seen.add(r["slot"])
-            if f"{r.get('market')}-{r.get('source')}" != key or r.get("day") != day:
-                bad.append(f"{where}: in the wrong file")
-            if ledger.ledger_day(slot).isoformat() != day or slot.isoformat() not in due:
-                bad.append(f"{where}: not a paste slot of ledger day {day}")
-            c = r.get("calc")
-            if c:
-                asof = datetime.fromisoformat(c["asof"])
-                if asof > slot:
-                    bad.append(f"{where}: calculation {c['asof']} is after the slot")
-                elif slot - asof > ledger.age_limit(slot, r.get("writer", "pc"), c.get("capture")):
-                    bad.append(f"{where}: calculation {c['asof']} is older than the slot's age limit")
-            elif not r.get("why"):
-                bad.append(f"{where}: no calculation and no reason")
-            if datetime.fromisoformat(r["written_at"]) - slot > ledger.LATE_AFTER and not r.get("rebuilt"):
-                bad.append(f"{where}: written {r['written_at']} but not marked rebuilt")
+            try:
+                bad += _ledger_row(r, key, day, due, seen, ledger)
+            except (KeyError, TypeError, ValueError, AttributeError) as e:
+                bad.append(f"L13 {key}/{day} line {i + 1}: not a valid row ({type(e).__name__}: {e})")
         gz = f.with_name(f.name + ".gz")
         if gz.exists() and gzip.decompress(gz.read_bytes()) != f.read_bytes():
             bad.append(f"L13 {key}/{gz.name}: differs from its day file")
-    print(f"ledger: {len(files)} day files, {n} rows checked")
+    print(f"ledger: {len(files)} day files, {n} rows checked" + (f", {cut} damaged line(s) kept, no row in them" if cut else ""))
+    return bad
+
+
+def _ledger_row(r: dict, key: str, day: str, due: set, seen: set, ledger) -> list[str]:
+    """L13 on one row."""
+    bad = []
+    where = f"L13 {key}/{day} {r.get('slot')}"
+    slot = datetime.fromisoformat(r["slot"])
+    if r["slot"] in seen:
+        bad.append(f"{where}: a second row for the slot")
+    seen.add(r["slot"])
+    if f"{r.get('market')}-{r.get('source')}" != key or r.get("day") != day:
+        bad.append(f"{where}: in the wrong file")
+    if ledger.ledger_day(slot).isoformat() != day or slot.isoformat() not in due:
+        bad.append(f"{where}: not a paste slot of ledger day {day}")
+    c = r.get("calc")
+    if c:
+        asof = datetime.fromisoformat(c["asof"])
+        if asof > slot:
+            bad.append(f"{where}: calculation {c['asof']} is after the slot")
+        elif slot - asof > ledger.age_limit(slot, r.get("writer", "pc"), c.get("capture")):
+            bad.append(f"{where}: calculation {c['asof']} is older than the slot's age limit")
+    elif not r.get("why"):
+        bad.append(f"{where}: no calculation and no reason")
+    if datetime.fromisoformat(r["written_at"]) - slot > ledger.LATE_AFTER and not r.get("rebuilt"):
+        bad.append(f"{where}: written {r['written_at']} but not marked rebuilt")
     return bad
 
 

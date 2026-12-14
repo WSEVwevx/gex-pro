@@ -113,7 +113,9 @@ def ledger_component(gex, cloud: CloudCapture) -> Ledger:
 
     def ready(key: str, slot: datetime) -> bool:
         last = cloud.state.get("last_ok")
-        return not key.endswith("-TRADIER") or not cloud.started or bool(last) and datetime.fromisoformat(last) >= slot
+        # a pull after the slot, and after this start (the first one brings in the captures made while the PC was off)
+        return not key.endswith("-TRADIER") or not cloud.started or bool(last) and \
+            datetime.fromisoformat(last) >= max(slot, cloud.started_at or slot)
 
     led = Ledger(base / "snapshots", base / "ledger", keys, ready=ready)
     if tradier_series_on():
