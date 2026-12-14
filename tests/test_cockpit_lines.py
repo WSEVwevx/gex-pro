@@ -26,6 +26,7 @@ class CockpitLines(unittest.TestCase):
 let live = new Set(), made = 0, ckLines = [], ckReplay = null;
 const se = {applyOptions(){}, createPriceLine(o){ const l = {o}; live.add(l); made++; return l; }, removePriceLine(l){ live.delete(l); }};
 const cssVar = () => "1,1,1", lcVar = () => "#fff";
+const CKC = {vwSeries: {applyOptions(){}}}, ckRange = () => null;
 const k = {price: 26000, sigma: 100};
 const rows = [{p: 26226.25, sig: 2.3, names: ["P1"], state: ""}, {p: 25896, sig: -1.0, names: ["P2"], state: ""},
               {p: 26500, sig: 5, names: ["C1"], state: ""}];

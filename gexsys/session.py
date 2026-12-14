@@ -70,6 +70,8 @@ def _light(s: dict) -> dict:
             "call_wall": s.get("call_wall"), "put_wall": s.get("put_wall"), "abs_gamma": s.get("abs_gamma"),
             # for the Bias chart replay (gexsys/timeline.py): the mapping saved with it, or what estimates it
             "futures_map": s.get("futures_map"), "ref_price": s.get("ref_price"), "ref_time": s.get("ref_time"),
+            # for the Cockpit's replay (levels_at): the day's expected move, index points
+            "em_daily": ((s.get("extras") or {}).get("expected_move") or {}).get("daily_points"),
             "mp0": mps[0].get("price") if n.get("label") == "0DTE" and mps else None,
             "extras": {"nearest": {"ranked": trim(n.get("ranked")), "ranked_etf": trim(n.get("ranked_etf")),
                                    "etf_share": n.get("etf_share"), "zero_gamma": n.get("zero_gamma")}}}
@@ -105,6 +107,24 @@ def summaries_since(folder: Path, since: datetime) -> list:
         _LIGHT.clear()
     out.sort(key=lambda s: s["asof"])
     return out
+
+
+def levels_at(folder: Path, t: datetime, back: timedelta = timedelta(hours=30)) -> Optional[dict]:
+    """The watched levels as the newest saved snapshot at or before t had them (never one after t), in futures prices
+    with the mapping saved with that snapshot (the Cockpit's replay): {"asof", "regime", "levels", "sigma", "space"};
+    None when no usable snapshot was saved in the `back` window before t."""
+    snaps = [s for s in summaries_since(folder, t - back) if datetime.fromisoformat(s["asof"]) <= t]
+    if not snaps:
+        return None
+    s = snaps[-1]
+    fm = s.get("futures_map") or {}
+    f, o = (fm["factor"], fm.get("offset") or 0.0) if isinstance(fm.get("factor"), (int, float)) else (None, None)
+    fut = (lambda p: round((p * f + o) * 4) / 4) if f is not None else (lambda p: p)
+    lv = key_levels(s)
+    em = s.get("em_daily")
+    return {"asof": s["asof"], "regime": lv.pop("regime", None), "space": "futures" if f is not None else "index",
+            "levels": {k: fut(v) for k, v in lv.items() if isinstance(v, (int, float))},
+            "sigma": (em * f if f is not None else em) if isinstance(em, (int, float)) else None}
 
 
 def changes(snaps: Iterable[dict], limit: int = 40) -> list:

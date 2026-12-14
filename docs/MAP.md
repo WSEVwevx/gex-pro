@@ -22,7 +22,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/audit.py` | live data audit, `python -m gexsys audit` |
 | `gexsys/basis.py` | futures fair value from the cash index (cost of carry) |
 | `gexsys/bias.py` | the daily bias: rule-based reading of positioning |
-| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap`, its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
+| `gexsys/component.py` | the GEX component: market workers, its routes `/api/all` `/api/levels` `/api/markets` `/api/pine` `/api/indicator` `/api/bias-history` `/api/heatmap` `/api/levels-at` (the Cockpit replay's levels at a past time, from the newest snapshot saved by then: `gexsys/session.py` `levels_at`), its Data health rows, and `build_static` (hosted `all.json`, `indicator.json`, `heatmap-{M}-{tf}.json`, `bias-history-{M}.json`, the pine paste files) |
 | `gexsys/config.py` | market config loading and validation (`configs/*.json`) |
 | `gexsys/engine.py` | the GEX calculation |
 | `gexsys/export.py` | the TradingView payload text |
@@ -152,7 +152,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Levels | `levelsView` | `// ---------- Levels page:` | `/api/all` (gexsys) |
 | Live table | `ladderView` | `// ---------- GEX live table:` | `/api/all` |
 | Heatmap | `heatmapView` | `// ---------- GEX heatmap:` | `/api/heatmap` (gexsys/heatmap.py) |
-| Cockpit | `cockpitView` | `// ---------- Cockpit:` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap), `/api/news` |
+| Cockpit | `cockpitView` | `// ---------- Cockpit:` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap), `/api/news`, `/api/levels-at` (replay, local only) |
 | Settings | `settingsView` | `function setUi(` | none: the look (`gex.ui`) and theme are saved in this browser |
 | Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
 | Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |

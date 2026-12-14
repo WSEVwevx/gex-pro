@@ -3118,8 +3118,9 @@ function heatChart(el, tip, msg, cfg){
     if(hm._key === market + hmTf) hmMarket = hm._key;
   }
   function hmHover(p){
-    const hm = cfg.data();
-    if(!p || !p.time || !p.point || !hm){ tip.classList.remove("on"); return; }
+    const hm = cfg.data(), until = cfg.until && cfg.until();
+    // a replay: nothing after its time, not even the hover (a bar counts once it has closed by then)
+    if(!p || !p.time || !p.point || !hm || (until != null && p.time + 60 > until)){ tip.classList.remove("on"); return; }
     const price = hmCandles.coordinateToPrice(p.point.y);
     let col = null; for(const c of hm.columns){ if(hmSnap(hm._times, c.t) <= p.time) col = c; else break; }
     if(price == null || !col){ tip.classList.remove("on"); return; }
@@ -3138,7 +3139,7 @@ function heatChart(el, tip, msg, cfg){
     tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60));
   }
   return {draw, update: () => hmPrim && hmPrim.requestUpdate && hmPrim.requestUpdate(), reset: () => { hmReset = true; },
-    get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; },
+    get key(){ return hmMarket; }, get chart(){ return hmChart; }, get series(){ return hmCandles; }, get vwSeries(){ return hmVw; },
     vwap: on => { if(hmVw) hmVw.applyOptions({visible: on}); }};
 }
 const HMC = heatChart($("hmChart"), $("hmTip"), $("hmMsg"), {data: () => hm, span: () => hmSpan, showLv: () => hmShowLv, showVw: () => hmShowVw, redraw: () => renderHeatmap()});
@@ -3159,7 +3160,9 @@ function renderHeatmap(){
   $("hmScale").innerHTML = `<i class="hm-ramp"></i>brightest ≈ ±${money(hm._scale * 1e6).replace(/^[+-]/, "")} of gamma per 1% move`;
   HMC.update();
 }
-window.__hmTheme = () => { if(HMC.chart) renderHeatmap(); };
+// both charts take the theme's colours: the Cockpit's was left in the old theme until its next refresh, and its opaque
+// replay curtain (the new theme's background) then stood out as a block
+window.__hmTheme = () => { if(HMC.chart) renderHeatmap(); if(CKC.chart && $("cockpitView") && !$("cockpitView").hidden) renderCockpit(); };
 window.__hmOpen = () => { HMC.reset(); if(data) loadHeatmap(); };
 $("hmOpacity").addEventListener("input", e => { hmOpacity = Number(e.target.value); store.set("gex.hmop", String(hmOpacity)); HMC.update(); });
 $("hmVwap").addEventListener("change", e => { hmShowVw = e.target.checked; store.set("gex.hmvw", hmShowVw ? "1" : "0"); HMC.vwap(hmShowVw); });
@@ -3740,7 +3743,7 @@ const ckSg = (x, d) => x == null || !isFinite(x) ? "-" : (x > 0 ? "+" : x < 0 ? 
 let ckHm = null, ckView = null, ckLines = [], ckPulseT = null;          // ckView: ckHm, or ckHm as it stood at the replay time
 const ckUrl = () => STATIC ? `data/heatmap-${market}-1m.json` : `/api/heatmap?market=${encodeURIComponent(market)}&tf=1m`;
 const CKC = heatChart($("ckChart"), $("ckTip"), $("ckMsg"), {data: () => ckHm, span: () => "today", showLv: () => false, showVw: () => true, heat: () => false,   // a clean chart (owner, 9 Dec 2026)
-  redraw: () => renderCockpit(), lens: (price, col) => ckLens(price)});
+  redraw: () => renderCockpit(), lens: (price, col) => ckLens(price), until: () => ckReplay});
 async function loadCockpit(){
   if(data) renderCockpit();
   if(!(await needCharts())){ $("ckMsg").textContent = LC_FAIL; $("ckMsg").hidden = false; return; }
@@ -3755,14 +3758,16 @@ function ckState(){
   const w = curW(), r = w && w.result, s = r && r.summary, M = r && (r.mapped || s), S = r && r.session;
   const em = M && (M.extras || {}).expected_move || {}, sigma = em.daily_points_fut ?? em.daily_points ?? null;
   const H = ckView || ckHm, c = H && H._key === market && H.candles.length ? H.candles[H.candles.length - 1] : null;
-  // in a replay only zero gamma and the walls are known for that moment: the other levels are not saved for past times
-  const lv = ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
+  // in a replay: every level of the newest snapshot this PC saved by then (/api/levels-at, with that snapshot's own
+  // mapping and σ); the public site keeps only zero gamma and the walls for past times (the heatmap's columns)
+  const rpOk = ckReplay != null && ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.levels;
+  const lv = rpOk ? {regime: ckRpLv.regime, ...ckRpLv.levels} : ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   // the newest price there is: the 1-minute candle's close, or the quote tape's futures last when that is newer
   const q = quotes && (quotes.quotes || []).find(x => x.symbol === market + "=F" && !x.stale && x.price != null), qT = q ? Date.parse(q.time) : 0;
   const useQ = q && ckReplay == null && (!c || qT > (c[0] + 60) * 1000);
-  return {w, s, M, S, lv, sigma, zg, why, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
+  return {w, s, M, S, lv, sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
     ph: ckPhase(Date.now(), data && data.calendar, s && s.asof)};
 }
 function ckLevels(lv){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], ["0DTE flip", lv.flip], ["Ab1", lv.Ab1], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW]]; }
@@ -3770,6 +3775,21 @@ function ckLens(price){
   const k = ckState(); if(k.sigma == null) return "";
   const rows = ckLadder(ckLevels(k.lv), price, k.sigma), n = rows.reduce((a, b) => Math.abs(b.pts) < Math.abs(a.pts) ? b : a, rows[0]);
   return n ? `<br><span class="c-ink3">σ lens · nearest ${esc(n.name)} ${ckSg(n.pts, 0)} pts (${ckSg(n.sig, 2)}σ) · σ ${num(k.sigma, 0)} as of ${esc(tmET(Date.parse(k.s.asof)))} ET</span>` : "";
+}
+// the replay's levels: fetched for the slider's minute (at most one request in flight per pause while dragging)
+let ckRpLv = null, ckRpTimer = 0;
+function ckRpWant(t){
+  if(STATIC || t == null || (ckRpLv && ckRpLv.t === t && ckRpLv.market === market)) return;
+  const mk = market;
+  clearTimeout(ckRpTimer);
+  ckRpTimer = setTimeout(async () => {
+    let got;
+    try { got = await (await fetch(`/api/levels-at?market=${encodeURIComponent(mk)}&t=${t}`)).json(); }
+    catch(e){ got = {unavailable: offline()}; }
+    if(ckReplay !== t || market !== mk) return;
+    ckRpLv = {...got, t, market: mk};
+    if(page === "cockpit") renderCockpit();
+  }, ckDrag ? 150 : 0);
 }
 // replay: the 1-minute data as it stood at t (unix s): only candles that had closed and snapshots saved by then
 function ckAt(hm, t, tfS = 60){
@@ -3826,7 +3846,7 @@ function ckRibbon(from, to, now, events, touches, openIso, line){       // to: t
     ${ev.map(e => mk(Date.parse(e.time) / 1000, "ev", `${tmET(Date.parse(e.time))} ET ${e.title}`)).join("")}
     ${tc.map(([n, t, out]) => mk(t, "tc " + (out || ""), `${tmET(t * 1000)} ET first touch of ${n}${out ? ": " + out : ""}`)).join("")}
     ${fl.map(x => mk(x[0], "rg", `${tmET(x[0] * 1000)} ET price crossed zero gamma (${x[1] > 0 ? "above" : "below"})`)).join("")}</svg>
-    <div class="ck-rib-ctl"><input type="range" id="ckRp" min="${from}" max="${Math.floor(now)}" step="60" value="${ckReplay ?? Math.floor(now)}" aria-label="Replay the session: drag to a time">
+    <div class="ck-rib-ctl"><input type="range" id="ckRp" min="${from}" max="${Math.floor(now)}" step="60" value="${ckReplay ?? Math.floor(now)}" aria-label="Replay the session: drag to a time; arrow keys step a minute, Shift 15 minutes">
       <span class="ck-rpt" id="ckRpT">${ckReplay == null ? "" : esc(tmET(ckReplay * 1000)) + " ET"}</span><button class="btn ghost${ckReplay == null ? " ck-off" : ""}" id="ckLive">Back to live</button>
       <span class="ck-tag">${ev.length} high-impact release${ev.length === 1 ? "" : "s"} · ${tc.length} first touch${tc.length === 1 ? "" : "es"} (delayed 1-minute bars) · ${fl.length} zero-gamma crossing${fl.length === 1 ? "" : "s"}</span></div>`;
 }
@@ -3848,6 +3868,9 @@ function ckWire(){
       if(!ckRpRaf) ckRpRaf = requestAnimationFrame(() => { ckRpRaf = 0; ckDrag = true; renderCockpit(); ckDrag = false; }); };
     rp.onchange = full;
     rp.onblur = () => renderCockpit();
+    // ← → step a minute (the slider's own step); Shift steps 15 minutes; End is live
+    rp.onkeydown = e => { if(!e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      e.preventDefault(); rp.value = Math.max(+rp.min, Math.min(+rp.max, +rp.value + (e.key === "ArrowRight" ? 900 : -900))); rp.oninput(); full(); };
   }
   const lv = $("ckLive"); if(lv) lv.onclick = () => { ckReplay = null; CKC.reset(); renderCockpit(); };   // back to the latest candles
 }
@@ -3969,12 +3992,23 @@ class ReplayCurtain {
     target.useBitmapCoordinateSpace(sc => {
       const ctx = sc.context, hr = sc.horizontalPixelRatio, W = sc.bitmapSize.width, H = sc.bitmapSize.height, X = Math.max(0, Math.round(x * hr));
       if(X >= W) return;
-      ctx.fillStyle = chBg(); ctx.globalAlpha = .88; ctx.fillRect(X, 0, W - X, H);
+      ctx.fillStyle = chBg(); ctx.globalAlpha = 1; ctx.fillRect(X, 0, W - X, H);      // opaque: no candle after it shows
       ctx.globalAlpha = 1; ctx.fillStyle = lcVar("--zg"); ctx.fillRect(X, 0, Math.max(1, Math.round(hr)), H);
     });
   }
 }
 let ckCurtain = null, ckDrag = false;
+// the price range of the bars closed by the replay time t that are in view: the axis never scales to a later bar
+function ckRange(t){
+  const ts = CKC.chart && CKC.chart.timeScale(), r = ts && ts.getVisibleRange();
+  let lo = Infinity, hi = -Infinity;
+  for(const c of (ckHm && ckHm.candles) || []){
+    if(c[0] + 60 > t) break;
+    if(r && (c[0] < r.from || c[0] > r.to)) continue;
+    if(c[3] < lo) lo = c[3]; if(c[2] > hi) hi = c[2];
+  }
+  return hi >= lo ? {priceRange: {minValue: lo, maxValue: hi}} : null;
+}
 function ckBarAt(t){                                   // the first bar that ends after time t
   const T = ckHm._times; let lo = 0, hi = T.length;
   while(lo < hi){ const m = (lo + hi) >> 1; if(T[m] + 60 <= t) lo = m + 1; else hi = m; }
@@ -3996,11 +4030,12 @@ function ckCurtainAt(t){
 
 function renderCockpit(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
+  ckRpWant(ckReplay);
   const k = ckState(), ph = k.ph;
   if(k.why){ ["ckBan", "ckLad", "ckPlan"].forEach(id => $(id).innerHTML = `<div class="expl">Unavailable: ${esc(k.why)}.</div>`); return; }
-  const asof = tmET(Date.parse(k.s.asof)), dayOld = ph.old ? ` (${esc(ph.old)})` : "";
+  const asof = tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)), dayOld = ph.old && ckReplay == null ? ` (${esc(ph.old)})` : "";
   const sz = k.price != null && k.zg != null && k.sigma ? (k.price - k.zg) / k.sigma : null;
-  const reg = ckReplay != null ? "" : k.lv.regime || k.M.regime, R = {POSITIVE: ["+γ", "positive gamma", "pos"], NEGATIVE: ["−γ", "negative gamma", "neg"]}[reg] || (ckReplay != null ? ["", "regime not saved for past times", "zg"] : ["0γ", "balanced", "zg"]);
+  const reg = ckReplay != null ? (k.rpOk ? k.lv.regime : "") : k.lv.regime || k.M.regime, R = {POSITIVE: ["+γ", "positive gamma", "pos"], NEGATIVE: ["−γ", "negative gamma", "neg"]}[reg] || (ckReplay != null ? ["", STATIC ? "regime not saved for past times" : "regime loading", "zg"] : ["0γ", "balanced", "zg"]);
   // the touches: today's 1-minute bars from the cash open, in minutes after it
   let touches = {}, tNote = ph.open ? `first touches from the ${tmET(Date.parse(ph.open))} open` : "first touches after the open";
   const cs = ckView && ckView._key === market ? ckView.candles : [];
@@ -4048,7 +4083,9 @@ function renderCockpit(){
     return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${esc(r.name)}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
       <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET · ` : ""}${ckSg(r.pts, 0)} pts · ${ckSg(r.sig, 2)}σ</span>${ckBandLine(bands, r, k.sigma)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
-  $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · zero gamma and the walls only: the other levels are not saved for past times` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
+  $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `levels of the snapshot saved ${asof} ET, ${Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000)} min before`
+      : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
+      : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
   const fr = ph.plan === "frozen" && k.S.open, P = fr ? k.S.open : k.lv, F = P.flip ?? P.ZG ?? k.lv.ZG, here = planHere(k.price, P.C1, P.P1, F);
   const p0 = x => x == null ? "-" : num(x, 0);
@@ -4080,7 +4117,11 @@ function renderCockpit(){
     if(!ckDrag){ $("ckMsg").hidden = true; hmPrep(ckHm); CKC.draw(); CKC.update(); }
     const se = CKC.series;
     ckCurtainAt(ckReplay);
-    se.applyOptions({priceLineVisible: ckReplay == null, lastValueVisible: ckReplay == null});   // the live price is not shown on a past time
+    // the live price is not shown on a past time, nor does a later bar set the price axis (the provider reads the replay
+    // time when the chart asks; the library ignores an undefined option, so it is never unset, it returns its own range live)
+    se.applyOptions({priceLineVisible: ckReplay == null, lastValueVisible: ckReplay == null,
+      autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)});
+    if(CKC.vwSeries) CKC.vwSeries.applyOptions({lastValueVisible: ckReplay == null, autoscaleInfoProvider: own => ckReplay == null ? own() : null});
     // the last draw's level lines go before this draw's: 12 Dec 2026 this line sat inside the comment above, every
     // refresh added a full set and the price axis filled with P1 / P2 tags (owner, 13 Dec 2026)
     ckLines.forEach(l => se.removePriceLine(l)); ckLines = [];
