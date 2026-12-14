@@ -39,6 +39,7 @@ from .mathcheck import MathCheckComponent
 from .studies import StudiesComponent
 from .cloud_capture import CloudCapture, when_et
 from .flow_study import FlowStudy
+from .ledger import Ledger
 from .record_backup import RecordBackup
 from .tradier_archive import TradierArchive, root as tradier_root
 from .tradier_tape import TradierTape, refused
@@ -88,14 +89,42 @@ def default_components(gex_configs) -> list:
     cloud = CloudCapture(base=tradier_root(gex.configs), workers=lambda: gex.workers)
     # the Tradier levels' own record (fix 1, 12 Dec 2026): this PC or the 9:20 AM cloud capture, copied to the private repo
     trad = tradier_record(gex, cloud, track) if tradier_series_on() else []
+    # the levels ledger (14 Dec 2026): one row per market, source and paste slot, kept for good; this PC only here
+    led = [ledger_component(gex, cloud)] if occ_series_on() else []
     # who bought, who sold (fix 2, 12 Dec 2026): the dealer-sign test from the saved quotes and the nightly tape
     flowst = [FlowStudy(tradier_root(gex.configs), tradier_root(gex.configs) / "snapshots", lambda: tape.state)] \
         if tradier_series_on() else []
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
     quant = quant_component(gex, st.state)            # the Quant tab: local app only (it reads Tradier data, which stays here)
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *trad, *flowst, *vix, quant, MathCheckComponent(),
-            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *flowst, *vix, quant])]
+    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, MathCheckComponent(),
+            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant])]
+
+
+def ledger_component(gex, cloud: CloudCapture) -> Ledger:
+    """The levels ledger on this PC (gexpro/ledger.py): every worker's folder, the shown ones marked; Tradier rows wait
+    for a cloud pull after their slot (a capture made while the PC was off belongs in them); finished Tradier days
+    are copied to the private repo's branch ledger (never OCC + LSE: LSE stays on this PC)."""
+    base = tradier_root(gex.configs)
+
+    def keys():
+        return sorted({(w.cfg.market, k, "comparison" if getattr(w, "silent", False) else "primary")
+                       for k, w in dict(gex.workers).items()})
+
+    def ready(key: str, slot: datetime) -> bool:
+        last = cloud.state.get("last_ok")
+        return not key.endswith("-TRADIER") or not cloud.started or bool(last) and datetime.fromisoformat(last) >= slot
+
+    led = Ledger(base / "snapshots", base / "ledger", keys, ready=ready)
+    if tradier_series_on():
+        led.backup = RecordBackup(base / "ledger", state_path=base / "ledger_backup.json", branch="ledger",
+                                  readme=LEDGER_README, select=led.closed, replace=lambda *a: False,
+                                  label="Levels ledger", first="The levels ledger's copy")
+    return led
+
+
+LEDGER_README = ("# The levels ledger (private)\n\nWritten by this PC's GEX PRO app (gexpro/ledger.py): one row per market "
+                 "and paste slot from the Tradier chain, one file per finished day, written once. Never rewrite a file.\n")
 
 
 def tradier_record(gex, cloud: CloudCapture, track) -> list:

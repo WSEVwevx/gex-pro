@@ -58,14 +58,24 @@ def may_replace(path: str, old: bytes, new: bytes) -> bool:
     return False
 
 
+def record_file(rel: str) -> bool:
+    return rel == "history.csv" or rel.startswith(KINDS)
+
+
 class RecordBackup:
+    """Also the levels ledger's copy (gexpro/ledger.py): another branch, its own files, nothing ever replaced."""
     name = "record_backup"
 
     def __init__(self, folder: Path, gh: Optional[Gh] = None, clock: Callable[[], float] = time.time,
-                 state_path: Optional[Path] = None):
+                 state_path: Optional[Path] = None, branch: str = BRANCH, readme: str = README,
+                 select: Callable[[str], bool] = record_file,
+                 replace: Optional[Callable[[str, bytes, bytes], bool]] = None,
+                 label: str = "Tradier record", first: str = "The Tradier track record's copy"):
         self.folder = Path(folder)
         self.gh = gh or Gh()
         self.clock = clock
+        self.branch_name, self.readme, self.select, self.label, self.first = branch, readme, select, label, first
+        self.replace = replace or may_replace
         self.state_path = state_path or self.folder.parent / "record_backup.json"
         self.state = self._load()
         self._lock = threading.Lock()
@@ -94,20 +104,19 @@ class RecordBackup:
         if self.state.get("branch"):
             return
         try:
-            self._api("GET", f"git/ref/heads/{BRANCH}")
+            self._api("GET", f"git/ref/heads/{self.branch_name}")
         except RuntimeError as e:
             if "404" not in str(e) and "not found" not in str(e).lower():
                 raise
             tree = self._api("POST", "git/trees", {"tree": [{"path": "README.md", "mode": "100644", "type": "blob",
-                                                              "content": README}]})
-            commit = self._api("POST", "git/commits", {"message": "The Tradier track record's copy", "tree": tree["sha"],
-                                                       "parents": []})
-            self._api("POST", "git/refs", {"ref": f"refs/heads/{BRANCH}", "sha": commit["sha"]})
+                                                              "content": self.readme}]})
+            commit = self._api("POST", "git/commits", {"message": self.first, "tree": tree["sha"], "parents": []})
+            self._api("POST", "git/refs", {"ref": f"refs/heads/{self.branch_name}", "sha": commit["sha"]})
         self.state["branch"] = True
 
     def _remote(self, path: str) -> Optional[tuple[str, bytes]]:
         try:
-            r = self._api("GET", f"contents/{path}?ref={BRANCH}")
+            r = self._api("GET", f"contents/{path}?ref={self.branch_name}")
         except RuntimeError as e:
             if "404" in str(e) or "not found" in str(e).lower():
                 return None
@@ -118,7 +127,7 @@ class RecordBackup:
         out = []
         for f in sorted(self.folder.rglob("*")) if self.folder.is_dir() else []:
             rel = f.relative_to(self.folder).as_posix()
-            if f.is_file() and (rel == "history.csv" or rel.startswith(KINDS)):
+            if f.is_file() and self.select(rel):
                 out.append((rel, f.read_bytes()))
         return out
 
@@ -141,12 +150,12 @@ class RecordBackup:
                         continue
                     if remote:
                         old = remote[1] if remote[1] is not None else self._remote(path)[1]
-                        if not may_replace(path, old, b):
+                        if not self.replace(path, old, b):
                             self.state["refused"][path] = sha
                             log.warning("record copy: %s changed after it was final; the copy keeps the old file", path)
                             got["refused"] += 1
                             continue
-                    body = {"message": f"Tradier record: {path}", "branch": BRANCH,
+                    body = {"message": f"{self.label}: {path}", "branch": self.branch_name,
                             "content": base64.b64encode(b).decode(), **({"sha": remote[0]} if remote else {})}
                     r = self._api("PUT", f"contents/{path}", body)
                     self.state["pushed"][path] = {"blob": (r.get("content") or {}).get("sha") or sha}
@@ -159,7 +168,7 @@ class RecordBackup:
 
     def status(self) -> dict:
         st = self.state
-        return {"branch": BRANCH, "repo": REPO, "pushed": len(st.get("pushed") or {}), "refused": sorted(st.get("refused") or {}),
+        return {"branch": self.branch_name, "repo": REPO, "pushed": len(st.get("pushed") or {}), "refused": sorted(st.get("refused") or {}),
                 "last_ok": st.get("last_ok"), "error": st.get("error")}
 
     # ------------------------------------------------------------------ app component

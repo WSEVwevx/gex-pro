@@ -40,6 +40,13 @@ Study replays (gexpro/reaction_lab.py):
   L11 the Edge lab strategies (gexsys/quant/strategies.py) read only the L9 sessions; every trade's entry and side
       come out the same when every bar from its entry bar on is replaced by noise (the entry bar's open kept), and
       the variance-premium call reads only the previous trading day's bars
+The levels ledger (gexpro/ledger.py; this PC's folder, SKIP without one):
+  L13 every row's calculation is timed at or before its slot and within the slot's age limit; its day is the slot's
+      ledger day and the slot is one of that day's paste slots; a file holds one row per slot, in its own folder and
+      day; a row without a calculation says why; a row written more than LATE_AFTER after its slot is marked rebuilt;
+      a day's .gz copy holds exactly the day file's bytes
+  L14 the private copy (branch ledger of the private repo, read from a temporary bare clone; SKIP when it cannot be
+      read): commits only add files, never change or delete one
 Tolerance: zero violations.
 """
 from __future__ import annotations
@@ -84,6 +91,8 @@ def main() -> int:
     bad += audit_strategies(bad)
     bad += audit_tradier()
     bad += audit_flow()
+    bad += audit_ledger()
+    bad += audit_ledger_copy()
     print(f"sessions {len(sessions)}, pastes {len(pastes)}, minute records {len(minutes)}, days {days[0]} to {days[-1]}")
     occ_days = sorted({s["session"] for s in occ.values()})
     print(f"occ: sessions {len(occ)}, pastes {len(occ_pastes)}, minute records {len(occ_minutes)}"
@@ -128,6 +137,85 @@ def audit_flow(folder: Path | None = None) -> list[str]:
             bad.append(f"L12 {r.name}: its result does not use its saved pass")
     print(f"flow: {n} saved 11:00 pass(es) checked")
     return bad
+
+
+def audit_ledger(folder: Path | None = None) -> list[str]:
+    """L13 on this PC's ledger folder (SKIP without one)."""
+    import gzip
+    import os as _os
+    from gexpro import ledger
+    folder = folder or Path(_os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys" / "ledger"
+    files = sorted(folder.glob("*-*/*.jsonl")) if folder.is_dir() else []
+    if not files:
+        print("ledger: SKIP (no ledger on this PC yet)")
+        return []
+    bad, n = [], 0
+    for f in files:
+        key, day = f.parent.name, f.stem
+        seen: set = set()
+        try:
+            due = {s.isoformat() for s in ledger.slots(date.fromisoformat(day))}
+        except ValueError:
+            bad.append(f"L13 {key}/{f.name}: not a day file")
+            continue
+        for i, line in enumerate(f.read_bytes().split(b"\n")):
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                bad.append(f"L13 {key}/{f.name} line {i + 1}: not JSON")
+                continue
+            n += 1
+            where = f"L13 {key}/{day} {r.get('slot')}"
+            slot = datetime.fromisoformat(r["slot"])
+            if r["slot"] in seen:
+                bad.append(f"{where}: a second row for the slot")
+            seen.add(r["slot"])
+            if f"{r.get('market')}-{r.get('source')}" != key or r.get("day") != day:
+                bad.append(f"{where}: in the wrong file")
+            if ledger.ledger_day(slot).isoformat() != day or slot.isoformat() not in due:
+                bad.append(f"{where}: not a paste slot of ledger day {day}")
+            c = r.get("calc")
+            if c:
+                asof = datetime.fromisoformat(c["asof"])
+                if asof > slot:
+                    bad.append(f"{where}: calculation {c['asof']} is after the slot")
+                elif slot - asof > ledger.age_limit(slot, r.get("writer", "pc"), c.get("capture")):
+                    bad.append(f"{where}: calculation {c['asof']} is older than the slot's age limit")
+            elif not r.get("why"):
+                bad.append(f"{where}: no calculation and no reason")
+            if datetime.fromisoformat(r["written_at"]) - slot > ledger.LATE_AFTER and not r.get("rebuilt"):
+                bad.append(f"{where}: written {r['written_at']} but not marked rebuilt")
+        gz = f.with_name(f.name + ".gz")
+        if gz.exists() and gzip.decompress(gz.read_bytes()) != f.read_bytes():
+            bad.append(f"L13 {key}/{gz.name}: differs from its day file")
+    print(f"ledger: {len(files)} day files, {n} rows checked")
+    return bad
+
+
+def audit_ledger_copy() -> list[str]:
+    """L14: the ledger's copy in the private repo only ever gains files."""
+    import shutil
+    import tempfile
+    from gexpro.tradier_archive import REPO
+    tmp = tempfile.mkdtemp(prefix="ledger-audit-")
+    try:
+        r = subprocess.run(["git", "clone", "-q", "--bare", "--single-branch", "-b", "ledger",
+                            f"https://github.com/{REPO}.git", tmp], capture_output=True, text=True, encoding="utf-8")
+        if r.returncode:
+            print(f"ledger copy: SKIP (the private branch ledger could not be read: "
+                  f"{(r.stderr.strip().splitlines() or ['no message'])[-1][:120]})")
+            return []
+        g = lambda *a: subprocess.run(["git", "-C", tmp, *a], capture_output=True, text=True, encoding="utf-8").stdout
+        revs = g("rev-list", "--reverse", "ledger").split()
+        bad = []
+        for a, b in zip(revs, revs[1:]):
+            bad += [f"L14 {b[:8]}: {v}" for v in archive.append_only_violations(g("diff", "--no-renames", "--name-status", a, b))]
+        print(f"ledger copy: {len(revs)} commits, {len(g('ls-tree', '-r', '--name-only', 'ledger').split())} files")
+        return bad
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def audit_tradier() -> list[str]:
