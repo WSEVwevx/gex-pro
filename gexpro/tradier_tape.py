@@ -288,6 +288,7 @@ class TradierTape:
         """[ticks, summed volume, chain volume]."""
         p = self.provider or tradier.TradierProvider(raw=tradier_raw.RawStore(self.raw_root), limiter=_Both())
         self.provider = p
+        p.retry_wait_s = ()                   # the tape counts its own tries (TRIES, IN_A_ROW): one call per try
         p._under = under                      # the raw folder: the contract's underlying
         start, end = marketcal.option_trade_window(d)
         body = p._get("/markets/timesales", symbol=sym, interval="tick", start=start.strftime("%Y-%m-%d %H:%M"),

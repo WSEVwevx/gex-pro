@@ -160,6 +160,7 @@ class TradierProvider:
         self.opener = opener
         self.clock = clock or time.time
         self.sleep = time.sleep             # between tries of a call whose connection dropped (RETRY_WAIT_S)
+        self.retry_wait_s = RETRY_WAIT_S    # () for a caller that counts its own tries (gexpro/tradier_tape.py)
         self.limiter = limiter or _SHARED
         self.raw = raw                      # tradier_raw.RawStore: every response kept byte for byte (V17)
         self._under = None                  # the underlying being fetched: the raw folder
@@ -190,14 +191,15 @@ class TradierProvider:
         token = self._token or read_key()
         if not token:
             raise AuthError("no Tradier key on this PC (%USERPROFILE%\\.tradier_key)")
-        for attempt in range(len(RETRY_WAIT_S) + 1):
+        waits = self.retry_wait_s
+        for attempt in range(len(waits) + 1):
             if attempt:
-                self.sleep(RETRY_WAIT_S[attempt - 1])
+                self.sleep(waits[attempt - 1])
             try:
                 return self._get_once(path, params, token)
             except _Dropped as e:
-                if attempt == len(RETRY_WAIT_S):
-                    raise ProviderUnavailable(f"Tradier: {e} (tried {attempt + 1} times)") from e.__cause__
+                if attempt == len(waits):
+                    raise ProviderUnavailable(f"{e}" + (f" (tried {attempt + 1} times)" if attempt else "")) from e.__cause__
 
     def _get_once(self, path: str, params: dict, token: str) -> dict:
         self.limiter.wait()
@@ -229,7 +231,7 @@ class TradierProvider:
                 raise _Dropped(f"HTTP {e.code} from Tradier") from e
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e
         except OSError as e:                         # no answer at all: tried again (an HTTP error is an answer)
-            raise _Dropped(str(e)) from e
+            raise _Dropped(f"Tradier: {e}") from e
         except ValueError as e:                      # an answer that is not JSON: not tried again
             raise ProviderUnavailable(f"Tradier: {e}") from e
 

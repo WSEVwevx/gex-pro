@@ -569,6 +569,21 @@ class Dropped(unittest.TestCase):
                 p.fetch_snapshot("NDX", 45, True)
         self.assertIn("HTTP 504 from Tradier (tried 3 times)", str(e.exception))
 
+    def test_a_caller_that_counts_its_own_tries_gets_one_call(self):
+        # the trade tape (gexpro/tradier_tape.py) tries a contract 3 times itself: 3 x 3 calls was 9 (CI, 13 Dec 2026)
+        calls = []
+        def opener(req, timeout=None):
+            calls.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, io.BytesIO(b"bad gateway"))
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(opener)
+            p.retry_wait_s = ()
+            p.sleep = lambda s: self.fail("no wait without a retry")
+            with self.assertRaises(tradier.ProviderUnavailable) as e:
+                p._get("/markets/quotes", symbols="NDX")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(str(e.exception), "HTTP 502 from Tradier")
+
     def test_an_http_error_is_not_tried_again(self):
         with mock.patch.dict(os.environ, CLEAN, clear=True):
             p = provider(Fake(fail=(401, '{"fault": {"faultstring": "Invalid Access Token"}}')))
