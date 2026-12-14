@@ -18,6 +18,9 @@ Written once a day by the hosted build (python -m gexpro archive, .github/workfl
                      also name the contract each stretch of bars belongs to and flag roll weeks
   manifest.json      SHA-256 and size of every file, the rules version, what is missing and why
 
+Beside days/, ledger/{M}-OCC/{day}.jsonl.gz: the levels ledger's rows for that day, one per paste slot (gexpro/ledger.py,
+the hosted build's OCC estimate), added once the day is done, gzipped, never changed (A1; L15 checks the rows).
+
 M is NQ or ES. A snapshot is the engine's saved summary, byte for byte: levels, ranked levels, expected move, regime,
 GEX profile (abs_by_strike, by_expiry), the 09:30 futures mapping (futures_map) and the chain's own time (asof).
 "Usable" is the plan's own rule (gexpro/context.py pre_open): not UNAVAILABLE, not a backup estimate, and has a daily expected move.
@@ -352,22 +355,29 @@ def run(state: Path, now: Optional[datetime] = None, push: bool = True, get: Cal
     import tempfile
     os.environ["GEX_NO_LSE"] = "1"          # the archive is public: LSE data is local only (gexsys/providers/lse.py refuses)
     now = now or datetime.now(timezone.utc)
+    from . import ledger
     cache_f, index_f = state / "archive-manifests.json", state / "archive-index.json"
+    ledger_f = state / "archive-ledger.json"
     try:
         manifests = json.loads(cache_f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         manifests = {}
-    error, wrote, pending = None, [], {}
+    try:
+        on_branch = set(json.loads(ledger_f.read_text(encoding="utf-8")))     # ledger files known to be on the branch
+    except (OSError, ValueError):
+        on_branch = set()
+    error, wrote, pending, led_new = None, [], {}, []
     try:
         tip = None
-        if not due_days(now, set(manifests)):
+        led_due = {k: f for k, f in ledger.archive_files(state).items() if k not in on_branch}
+        if not due_days(now, set(manifests)) and not led_due:
             raise _Nothing                                       # every due day is already archived: no network
         if _git("ls-remote", "--heads", "origin", BRANCH).strip():
             _git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", BRANCH)
             tip = _git("rev-parse", "FETCH_HEAD").strip()
         have = set()
         if tip:
-            have = {p.rsplit("/", 1)[-1] for p in _git("ls-tree", "--name-only", f"{tip}:days").split()}
+            have = {p.rsplit("/", 1)[-1] for p in _git("ls-tree", "--name-only", tip, "days/").split()}
             for d in sorted(have - set(manifests)):              # read once, then kept in the state cache
                 manifests[d] = json.loads(_git("cat-file", "-p", f"{tip}:days/{d}/manifest.json"))
         folders = {m: state / "snapshots" / k for m, k in SNAPSHOT_KEYS.items()}
@@ -381,6 +391,13 @@ def run(state: Path, now: Optional[datetime] = None, push: bool = True, get: Cal
                 continue
             new.update(files)
             wrote.append(d.isoformat())
+        if led_due:                                              # the ledger's finished days the branch does not have
+            there = set(_git("ls-tree", "-r", "--name-only", tip, ledger.ARCHIVE_DIR).split()) if tip else set()
+            on_branch |= there & set(led_due)
+            for path, gz in sorted(led_due.items()):
+                if path not in there:
+                    new[path] = gz.read_bytes()
+                    led_new.append(path)
         if new and push:
             with tempfile.TemporaryDirectory() as tmp:
                 env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
@@ -395,31 +412,39 @@ def run(state: Path, now: Optional[datetime] = None, push: bool = True, get: Cal
                 who = {"GIT_AUTHOR_NAME": "github-actions[bot]", "GIT_COMMITTER_NAME": "github-actions[bot]",
                        "GIT_AUTHOR_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com",
                        "GIT_COMMITTER_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com"}
-                c = _git("commit-tree", tree, *(["-p", tip] if tip else []), "-m", f"Archive {', '.join(wrote)}", env=who).strip()
+                what = ", ".join(wrote + ([f"levels ledger ({len(led_new)} file{'s' if len(led_new) > 1 else ''})"]
+                                          if led_new else []))
+                c = _git("commit-tree", tree, *(["-p", tip] if tip else []), "-m", f"Archive {what}", env=who).strip()
                 try:
                     _git("push", "-q", "origin", f"{c}:refs/heads/{BRANCH}")  # fast-forward only: history is never rewritten
                 except RuntimeError:
-                    # another run (a second lane) may have written the same days first: then that is not a failure
+                    # another run (a second lane) may have written the same files first: then that is not a failure
                     _git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", BRANCH)
-                    now_have = {p.rsplit("/", 1)[-1] for p in _git("ls-tree", "--name-only", "FETCH_HEAD:days").split()}
-                    if not set(wrote) <= now_have:
+                    if not all(_exists(f"FETCH_HEAD:{path}") for path in new):
                         raise
-                    log.info("archive: %s already written by another run", ", ".join(wrote))
+                    log.info("archive: %s already written by another run", what)
                     for d in wrote:
                         manifests[d] = json.loads(_git("cat-file", "-p", f"FETCH_HEAD:days/{d}/manifest.json"))
-                    new, wrote = {}, []
+                    new, wrote = {k: v for k, v in new.items() if k.startswith(ledger.ARCHIVE_DIR + "/")}, []
             for path, b in new.items():
                 if path.endswith("/manifest.json"):
                     manifests[path.split("/")[1]] = json.loads(b)
+            on_branch |= set(led_new)
     except _Nothing:
         pass
     except Exception as e:                                       # named on Data health, never silent
         log.exception("archive step failed")
         error = f"{type(e).__name__}: {e}"[:300]
+    try:                                                         # local files only: the branch keeps them for good
+        ledger.prune_archived(state, on_branch, now.astimezone(NY).date())
+    except OSError as e:
+        error = error or f"ledger prune: {type(e).__name__}: {e}"[:300]
     state.mkdir(parents=True, exist_ok=True)
     atomic.write_text(cache_f, json.dumps(manifests))
+    atomic.write_text(ledger_f, json.dumps(sorted(on_branch)))
     idx = index_record(manifests, now, error, (load_index(state) or {}).get("last_ok"), pending)
     idx["wrote"] = wrote
+    idx["ledger_files"] = len(on_branch)
     atomic.write_text(index_f, json.dumps(idx))
     return idx
 

@@ -2,6 +2,7 @@
 import base64
 import gzip
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -531,6 +532,118 @@ class Audit(unittest.TestCase):
             for want in ("is after the slot", "older than the slot's age limit", "no calculation and no reason",
                          "not marked rebuilt", "not a paste slot", "a second row for the slot"):
                 self.assertIn(want, text)
+
+
+
+def git(cwd, *a):
+    import subprocess
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True, check=True).stdout
+
+
+class Hosted(unittest.TestCase):
+    """The hosted build's OCC estimate: rows in the build's state, finished days added once to the archive branch."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.state = self.root / "state"
+        f = self.state / "snapshots" / "NQ-OCC"
+        for s in L.slots(D):                                                   # a build every 5 minutes or so
+            save(f, summ(s - timedelta(minutes=4), chain="occ+vix", provider="OCC"))
+        t = et(D, 9, 31)
+        while t < et(D, 16, 0):
+            save(f, summ(t, chain="occ+vix", provider="OCC"))
+            t += timedelta(minutes=5)
+        publish_file(self.state / "snapshots", "NQ", "OCC", et(D, 16, 30), "OCC", et(D, 16, 30, 20))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self, now):
+        led = L.Ledger(None, None, lambda: [("NQ", "NQ-OCC", "primary")], writer="hosted", clock=lambda: epoch(now))
+        led.build_static(self.root / "_site" / "data", self.state)
+        return led
+
+    def test_rows_in_the_state_and_a_packed_day(self):
+        led = self.build(et(D, 17, 10))
+        rows = L.read_rows(L.day_file(self.state / "ledger", "NQ-OCC", D))
+        self.assertEqual(len(rows), 47)
+        self.assertTrue(all(r["writer"] == "hosted" and r["calc"] for r in rows))
+        self.assertTrue(rows[-1]["shown"])                                     # the 16:30 paste, prov=OCC
+        self.assertEqual(L.archive_files(self.state), {f"ledger/NQ-OCC/{D}.jsonl.gz":
+                                                       L.day_file(self.state / "ledger", "NQ-OCC", D).with_suffix(".jsonl.gz")})
+        row = led.sources()[0]
+        self.assertEqual(row["name"], "Levels ledger: OCC estimate (GitHub)")
+        self.assertIn("public archive branch", row["detail"])
+        self.assertIsNone(row["error"])
+        self.assertEqual(L.Ledger(None, None, lambda: [], writer="pc").build_static(None, self.state), {})
+
+    def test_added_to_the_archive_branch_once(self):
+        from unittest import mock
+        import importlib.util
+        from gexpro import archive as A
+        self.build(et(D, 17, 10))
+        git(self.root, "init", "-q", "--bare", "origin.git")
+        git(self.root / "origin.git", "config", "uploadpack.allowFilter", "true")
+        git(self.root, "init", "-q", "work")
+        work = self.root / "work"
+        git(work, "remote", "add", "origin", (self.root / "origin.git").as_uri())
+        old = os.getcwd()
+        os.chdir(work)
+        try:
+            with mock.patch.object(A, "due_days", lambda now, have: []):        # only the ledger is due here
+                i1 = A.run(self.state, now=et(D, 17, 30))
+                first = git(self.root / "origin.git", "rev-parse", "archive").strip()
+                i2 = A.run(self.state, now=et(D, 17, 40))                      # nothing new: no commit
+                (self.state / "archive-ledger.json").unlink()                  # the state cache lost: found on the branch
+                i3 = A.run(self.state, now=et(D, 17, 50))
+                again = git(self.root / "origin.git", "rev-parse", "archive").strip()
+                spec = importlib.util.spec_from_file_location(
+                    "la", Path(__file__).resolve().parent.parent / "tools" / "stress" / "lookahead_audit.py")
+                la = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(la)
+                bad = la.audit_archive()
+                A.run(self.state, now=et(D + timedelta(days=9), 17, 50))       # 9 days on: the state copy is pruned
+        finally:
+            os.chdir(old)
+        self.assertEqual((i1["error"], i1["ledger_files"]), (None, 1))
+        self.assertEqual((i2["error"], i2["ledger_files"], i3["error"], i3["ledger_files"]), (None, 1, None, 1))
+        self.assertEqual(first, again)
+        files = git(self.root / "origin.git", "ls-tree", "-r", "--name-only", "archive").split()
+        self.assertEqual(files, [f"ledger/NQ-OCC/{D}.jsonl.gz"])
+        blob = subprocess_bytes(self.root / "origin.git", "show", f"archive:ledger/NQ-OCC/{D}.jsonl.gz")
+        self.assertEqual(len(L.read_rows_bytes(gzip.decompress(blob))), 47)
+        self.assertEqual(bad, [])
+        self.assertFalse(L.day_file(self.state / "ledger", "NQ-OCC", D).exists())
+        self.assertFalse(L.pastes_file(self.state / "ledger", "NQ", D).exists())
+
+    def test_l15_flags_a_bad_row_on_the_branch(self):
+        rows = [{"slot": et(D, 11, 0).isoformat(), "day": D.isoformat(), "market": "NQ", "source": "OCC",
+                 "writer": "hosted", "calc": {"asof": et(D, 11, 1).isoformat()}, "why": None,
+                 "written_at": et(D, 11, 5).isoformat(), "rebuilt": None}]
+        git(self.root, "init", "-q", "repo")
+        repo = self.root / "repo"
+        p = repo / "ledger" / "NQ-OCC" / f"{D}.jsonl.gz"
+        p.parent.mkdir(parents=True)
+        p.write_bytes(gzip.compress("".join(json.dumps(r) + "\n" for r in rows).encode(), mtime=0))
+        (repo / "ledger" / "NQ-OCC" / "notes.txt").write_text("x")
+        git(repo, "add", "-A")
+        git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x")
+        old = os.getcwd()
+        os.chdir(repo)
+        try:
+            bad = audit.audit_ledger_branch("HEAD", [f"ledger/NQ-OCC/{D}.jsonl.gz", "ledger/NQ-OCC/notes.txt"])
+        finally:
+            os.chdir(old)
+        self.assertEqual(len(bad), 2, bad)
+        self.assertIn("L15", bad[0])
+        self.assertIn("is after the slot", bad[0])
+        self.assertIn("not a ledger day file", bad[1])
+
+
+def subprocess_bytes(cwd, *a) -> bytes:
+    import subprocess
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, check=True).stdout
 
 
 if __name__ == "__main__":
