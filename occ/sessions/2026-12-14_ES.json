@@ -1,0 +1,28 @@
+{
+ "session": "2026-12-14",
+ "market": "ES",
+ "status": "pending",
+ "plan": {
+  "session": "2026-12-14",
+  "market": "ES",
+  "underlying": "SPX",
+  "asof": "2026-12-14T14:28:10.266005+00:00",
+  "frozen_at": "2026-12-14T15:01:57.934376+00:00",
+  "ref": 7066.17,
+  "em": 106.83,
+  "em_iv": 0.24,
+  "regime": "NEGATIVE",
+  "net": -56060094817.0,
+  "zg": 7249.31,
+  "cw": 7100.0,
+  "pw": 7000.0,
+  "ag": 7000.0,
+  "bias": "Neutral",
+  "confidence": "Low",
+  "day_type": "Trend / expansion",
+  "side": "negative",
+  "target": 7066.17,
+  "chain": "occ+vix"
+ },
+ "outcome": null
+}
