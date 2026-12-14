@@ -7,6 +7,10 @@ For every strike near price (grouped into evenly spaced rows) and every expirati
   oi    call and put open interest (index-equivalent contracts; ETF options are already converted)
   vol   call and put volume today (same units)
 
+Each expiration also carries its whole chain's call and put open interest and volume (`oi`, `vol`): every strike,
+contracts without open interest included, the same contracts as the Levels page's put/call ratios (extras.flow_ratios),
+so the table's put/call over all expirations is that page's, not only the rows near price (14 Dec 2026).
+
 Prices are in the options' underlying (index points); the website maps them to futures.
 """
 from __future__ import annotations
@@ -69,6 +73,16 @@ def build_ladder(res, snap) -> Optional[dict]:
     other = len(exps)                                   # everything else in the basket, pooled
     tot = [[0.0, 0.0] for _ in range(other + 1)]
     cells: dict[float, dict[int, list]] = {}
+    # the put/call totals: flow_ratios' contracts (alive at asof, expiry date in the basket), every strike
+    alive = set(res.basket or [])
+    flow = [[0.0] * 4 for _ in range(other + 1)]                 # call OI, put OI, call volume, put volume
+    for c in snap.contracts:
+        if c.expiration <= res.asof or c.expiration.date().isoformat() not in alive:
+            continue
+        j = 0 if c.option_type == OptionType.CALL else 1
+        f = flow[idx.get(c.expiration, other)]
+        f[j] += c.open_interest or 0.0
+        f[2 + j] += c.volume or 0.0
     for r in res.rows:
         c = r.contract
         q = contract_q(c, snap)
@@ -95,14 +109,19 @@ def build_ladder(res, snap) -> Optional[dict]:
         am = ny.hour < 12                               # AM-settled (SPX / NDX monthlies settle at the open)
         tag = ("M" if _monthly(d) else "") + (" AM" if am else "")
         expirations.append({"date": d.isoformat(), "dte": round((e - res.asof).total_seconds() / 86400, 1), "tag": tag,
-                            "net": round(tot[i][0]), "dex": round(tot[i][1])})
-    if any(v for v in tot[other]):
-        expirations.append({"date": "other", "dte": None, "tag": "", "net": round(tot[other][0]), "dex": round(tot[other][1])})
+                            "net": round(tot[i][0]), "dex": round(tot[i][1]), **_flow(flow[i])})
+    if any(v for v in tot[other]) or any(flow[other]):
+        expirations.append({"date": "other", "dte": None, "tag": "", "net": round(tot[other][0]), "dex": round(tot[other][1]),
+                            **_flow(flow[other])})
     rows = [{"k": round(k, 2), "x": {str(i): [round(v[0]), round(v[1]), round(v[2], 1), round(v[3], 1), round(v[4], 1), round(v[5], 1)]
                                     for i, v in sorted(by.items())}}
             for k, by in sorted(cells.items(), reverse=True)]
     return {"width": w, "spot": s, "unit": res.unit, "expirations": expirations, "rows": rows,
             "fields": ["gex", "dex", "call_oi", "put_oi", "call_vol", "put_vol"]}
+
+
+def _flow(f: list) -> dict:
+    return {"oi": [round(f[0], 1), round(f[1], 1)], "vol": [round(f[2], 1), round(f[3], 1)]}
 
 
 HEAT_WINDOW = 0.04            # the heatmap keeps price +/- 4% per snapshot
