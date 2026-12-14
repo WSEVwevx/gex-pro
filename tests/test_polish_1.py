@@ -76,5 +76,12 @@ class ReferenceLabel(unittest.TestCase):
         self.assertIn('refName(s, w) === esc(w.source) ? esc(w.source) + " close / last" : refName(s, w)', JS)
 
 
+
+class Dated(unittest.TestCase):
+    def test_a_finished_plans_odds_carry_its_day(self):
+        # Quant read "PW 38% · 25,475 · the plan's chance · not reached" on Monday at 2 AM: Friday's plan, no date
+        self.assertIn('(O.session ? sday(O.session) + ": " : "") + "the plan\'s chance · "', JS)
+
+
 if __name__ == "__main__":
     unittest.main()
