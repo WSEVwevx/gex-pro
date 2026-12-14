@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
-from . import atomic, heatmap, hosted, marketcal, timeline
+from . import atomic, heatmap, hosted, marketcal, session, timeline
 from .config import MarketConfig
 from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
@@ -210,7 +210,21 @@ class GexComponent:
         return {"/health": self._health, "/api/markets": self._markets, "/api/all": lambda q: (200, _all(primary(self.workers.values()))),
                 "/api/pine/all": self._pine_all, "/api/levels": self._levels, "/api/pine": self._pine,
                 "/api/indicator": lambda q: (200, indicator_info()), "/api/heatmap": self._heatmap,
-                "/api/bias-history": self._bias_history}
+                "/api/bias-history": self._bias_history, "/api/levels-at": self._levels_at}
+
+    def _levels_at(self, q):
+        """The Cockpit's replay: the levels of the newest snapshot saved at or before t (unix s), local only."""
+        w = self._worker(q)
+        try:
+            t = datetime.fromtimestamp(float((q.get("t") or [""])[0]), timezone.utc)
+        except (TypeError, ValueError, OverflowError, OSError):
+            return 400, {"error": "t must be unix seconds"}
+        if not w:
+            return 404, {"error": "unknown market"}
+        got = session.levels_at(w.store.root / w.key, t)
+        if got is None:
+            return 200, {"t": t.timestamp(), "unavailable": "no snapshot was saved in the 30 hours before this time"}
+        return 200, dict(got, t=t.timestamp())
 
     def _bias_history(self, q):
         w = self._worker(q)
