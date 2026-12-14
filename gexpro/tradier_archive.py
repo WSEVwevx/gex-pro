@@ -125,7 +125,14 @@ def pack(day_dir: Path, sym: str, day: str, out: Path) -> dict:
                     head, body = tradier_raw.read(p)
                     row = {"file": p.name, "head": head}
                     if body is not None and head.get("status") == 200:
-                        row["body"] = _reduce(head.get("path", ""), json.loads(body.decode("utf-8") or "{}"))
+                        try:
+                            row["body"] = _reduce(head.get("path", ""), json.loads(body.decode("utf-8") or "{}"))
+                        except ValueError:
+                            # not one JSON document, e.g. the streaming /markets/events answer (one JSON object per
+                            # line): kept as text, like a failure's body. Flagged "bad" it was missing from the compact
+                            # file and V20 refused the day every night (OTHER 13 Dec 2026). A chain answer stored this
+                            # way still fails V20 ("no body in the compact file"), as it should.
+                            row["raw"] = body.decode("utf-8", errors="replace")
                     elif body is not None:
                         row["raw"] = body.decode("utf-8", errors="replace")
                     xz.write(json.dumps(row, separators=(",", ":")).encode("utf-8") + b"\n")

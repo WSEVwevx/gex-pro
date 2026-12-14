@@ -744,10 +744,16 @@ function stateSentence(o){
 }
 // the line under the headline: the number actually converted, so the sum adds up (site sweep, 14 Dec 2026: it showed the
 // index's Friday close, 7,066.17, under an overnight parity forward of 7,104.30 × basis)
-function refSub(s, w, mp){
+// what the reference price is: the options' parity forward, the index at the live future (moved), or the index itself
+function refName(s, w){
   const f = s.forward || {}, rs = f.reference_source || "";
+  if(f.moved_at) return `${esc(w.source)} at the live future`;
+  return /^\S+ \d{4}-\d{2}-\d{2} parity forward/.test(rs) ? `${esc(rs.split(" ")[0])} options' forward${/carried back/.test(rs) ? ", carried back" : ""}` : esc(w.source);
+}
+function refSub(s, w, mp){
+  const f = s.forward || {};
   if(f.moved_at) return `The live ${esc(w.market || market)} future: ${esc(w.source)} options are not trading, so the levels keep the close's open interest and vols`;
-  const what = /^\S+ \d{4}-\d{2}-\d{2} parity forward/.test(rs) ? `${esc(rs.split(" ")[0])} options' forward${/carried back/.test(rs) ? ", carried back" : ""}` : esc(w.source);
+  const what = refName(s, w);
   const conv = mp.method === "offset" ? `${mp.offset < 0 ? "−" : "+"} basis ${num(Math.abs(mp.offset), 2)}` : `× basis ${num(mp.factor, 5)}`;
   return `${what} ${num(s.ref_price, 2)} ${conv}, not the live futures price`;
 }
@@ -779,8 +785,9 @@ function renderHero(w, s, L, X, ref){
   const fop = /_FOP$/.test(w.source);                 // levels straight from CME options on the future
   $("priceCard").innerHTML = `<div class="eyebrow">Reference price${refAt(s.ref_time)}</div>
     <div class="big">${num(ref)}</div>
-    <div class="kv"><span>${fop ? esc(s.underlying || market) + " future" : esc(w.source) + " close / last"}</span><b>${num(s.ref_price)}</b></div>
+    <div class="kv"><span>${fop ? esc(s.underlying || market) + " future" : refName(s, w) === esc(w.source) ? esc(w.source) + " close / last" : refName(s, w)}</span><b>${num(s.ref_price)}</b></div>
     <div class="expl">${fop ? "Levels come from CME options on the " + market + " future itself, so they are already in futures prices; no conversion needed."
+      : (s.forward || {}).moved_at ? `The live ${esc(market)} future: ${esc(w.source)} options are not trading, so the levels keep the close's open interest and vols. Your TradingView chart uses the live price.`
       : w.result.mapped ? market + " equivalent of the index price, from " + (/^measured/.test(w.result.mapped.mapping.futures_ref_mode || "") ? "the measured futures / index basis" : "the carry model") + ". Your TradingView chart uses the live price." : "Options-underlying price (no futures conversion available)."}</div>`;
   $("netCard").innerHTML = `<div class="eyebrow">Net gamma exposure</div>
     <div class="big sm" style="color:${s.net>=0?"var(--pos)":"var(--neg)"}">${money(s.net)}<span class="fs-base c-ink3"> per 1% move</span></div>
@@ -1548,7 +1555,7 @@ const HELP = {
     body: `<p><b>Band</b> (under a level, and the stripe at the chart's right edge): where 80% of 400 recalculations put that level when the uncertain inputs move. <b>OI</b>: open interest is yesterday's close; each draw scales the contracts by how much the same contracts' open interest really changed over one past session (OCC files, by call/put, distance from the price and days to expiry). <b>IV</b>: on Tradier, a price anywhere between the bid and the ask, solved for its vol (or another IV the fallback order allowed); on the OCC estimate, the gap measured against Tradier at the money. <b>ETF ratio</b>: anywhere in the QQQ or SPY ratio's range seen this session. "most" names the input that moves the level furthest on its own (hover a band for each width). Held fixed: the positioning sign, the rates and the price. A model, recomputed every 5 minutes; an input that could not be drawn is named, so a narrow band never looks more certain than it is. Whether narrow bands hold better is being measured (studies/band_width): no result yet.</p><p><b>Regime line</b>: at each saved snapshot since the futures session start, (the close of the last 1-minute candle that had closed by then − that snapshot's zero gamma) ÷ today's ±1σ expected move. Above the middle line price sat above zero gamma; a vertical tick marks each crossing.</p><p><b>σ strip</b>: every level within ±3σ of the price, in units of today's expected move, so NQ and ES read on one scale.</p><p><b>Field ladder</b>: each level with its distance in points and σ. The bar is the model's gamma at that price in the newest snapshot; the thin strips between rows are the net gamma between two levels. A level within 0.25σ lifts and its chart line thickens; one beyond 2σ dims. After the open, a level whose first touch broke (the track record's rule: 15 minutes later price is past it by a quarter of the 15-minute expected move, on delayed 1-minute bars) is struck through with the time.</p><p><b>Price</b> is Yahoo's delayed futures candle, with its time; levels are in futures prices with the mapping frozen at the open.</p><p>A model of dealer hedging, not advice.</p>`,
     watch: ["σ to zero gamma near 0: the regime can change", "A level lifting: price is within a quarter of a day's move of it"]},
   clock: {title: "Charm clock", tldr: "Today's options repriced at later times in the session: where zero gamma, the walls and the levels' gamma would be if only time passed.",
-    body: `<p>Each column is a time left in today's cash session (now + 30 min, each full hour, the close − 15 min, the close − 1 min). At each time every contract keeps its implied volatility, open interest and sign, and the price stays where it is now; only the time to expiry shrinks, and contracts that expire by then drop out.</p><p><b>Zero gamma, walls</b>: the same rules as the live levels, on the repriced chain. <b>Level rows</b>: how much a level's gamma (the strikes within half a band) grows or fades by then. <b>Charm flow</b>: the modeled dealers' delta change per hour from time passing alone, in dollars of the index. <b>Pin candidate</b>: the strike with the most gamma within 0.5σ of the price at the close − 15 min.</p><p>A model, not a forecast: price, IV and positions all change during the day. Recomputed with every snapshot. Method: docs/METHODOLOGY.md 4e.</p>`,
+    body: `<p>Each column is a time left in today's cash session (now + 30 min, each full hour, the close − 15 min, the close − 1 min). At each time every contract keeps its implied volatility, open interest and sign, and the price stays where it is now; only the time to expiry shrinks, and contracts that expire by then drop out.</p><p><b>Zero gamma, walls</b>: the same rules as the live levels, on the repriced chain. <b>Level rows</b>: how much a level's gamma (the strikes within half a band) grows or fades by then. <b>Charm flow</b>: the modeled dealers' hedge flow per hour from time passing alone, in dollars of the index: + is demand (their purchases), − is supply (their sales), the opposite of their delta change. The same sign as the charm flow on Levels and the Bias page. <b>Pin candidate</b>: the strike with the most gamma within 0.5σ of the price at the close − 15 min.</p><p>A model, not a forecast: price, IV and positions all change during the day. Recomputed with every snapshot. Method: docs/METHODOLOGY.md 4e.</p>`,
     watch: ["Zero gamma drifting toward the price as the day passes", "A level fading toward 0%: its pull weakens into the close"]},
   paste: {title: "The scheduled paste", tldr: "One text block that carries all levels to TradingView.",
     body: `<p>Published every 30 minutes (:00 and :30 ET), plus 9:45 AM ET, from the same calculation as the Levels page (the paste names its chain, Tradier on this PC or the OCC estimate, and the indicator shows it). One paste holds NQ and ES; each chart draws only its own market. The indicator marks levels stale after 90 minutes.</p>`},
@@ -2191,7 +2198,7 @@ function renderQuant(){
   const V = Q.vol || {}, D = Q.dist || {}, G = V.garch || {}, R = V.vrp || {}, ws = V.windows || [], last = ws[ws.length - 1], mv = D.move;
   $("qtSub").textContent = `${Q.market} · ${Q.index} · computed ${qtWhen(Q.asof)}`;
   const k = [], O = Q.odds || {}, nl = O.status === "ok" ? (O.levels || []).find(l => l.key === O.nearest) : null;
-  k.push(nl ? qtK("odds", `Nearest level · ${esc(nl.key)}`, qtPc(nl.p), `${num(nl.price, 0)} · ${sgn(nl.dist, 0)} pts · ${O.mode === "final" ? "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
+  k.push(nl ? qtK("odds", `Nearest level · ${esc(nl.key)}`, qtPc(nl.p), `${num(nl.price, 0)} · ${sgn(nl.dist, 0)} pts · ${O.mode === "final" ? (O.session ? sday(O.session) + ": " : "") + "the plan's chance · " + (nl.touched ? "touched" : "not reached") : O.mode === "live" ? "touch by close · live" : "touch by close · plan"}`, "")
             : qtK("odds", "Nearest level", "-", esc(O.why || "unavailable"), "dim"));
   k.push(last ? qtK("diff", "Implied − realized", `${sgn(last.diff, 1)} pts`, `${sday(last.session)}: priced ±${num(last.implied, 1)}, moved ${num(last.realized, 1)} · ${V.n} window${V.n === 1 ? "" : "s"}, ${V.implied_wider} priced wider`, "")
                : qtK("diff", "Implied − realized", "-", "no complete window yet", "dim"));
@@ -3879,7 +3886,7 @@ function ckClock(c, replay){
   if(replay) return `<div class="expl">The clock shows the latest calculation; it is not saved for past times.</div>`;
   if(!c) return `<div class="expl">Unavailable: this calculation has no clock yet (the engine computes it from the next snapshot after a restart).</div>`;
   if(c.status !== "ok") return `<div class="expl">Unavailable: ${esc(c.reason || "no clock")}.</div>`;
-  const H = c.horizons, pct = x => x == null ? "-" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(Math.round(x * 100)) + "%";
+  const H = c.horizons, pct = x => { if(x == null) return "-"; const r = Math.round(x * 100); return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r) + "%"; };   // never "−0%"
   // levels on the same strike have the same strength change: one row per strike, its names joined
   const byK = {}; Object.keys(c.levels_at || {}).filter(n => H.some(h => h.levels[n] != null)).forEach(n => (byK[c.levels_at[n]] = byK[c.levels_at[n]] || []).push(n));
   const names = Object.entries(byK).sort((x, y) => y[0] - x[0]).map(([, ns]) => ns);
@@ -3888,7 +3895,9 @@ function ckClock(c, replay){
     + row("Zero gamma", h => num(h.zero_gamma, 0), "lead")
     + row("Call wall", h => num(h.call_wall, 0)) + row("Put wall", h => num(h.put_wall, 0))
     + names.map(ns => row(`${esc(ns.join(" · "))} <i>${num(c.levels_at[ns[0]], 0)}</i>`, h => { const v = h.levels[ns[0]]; return `<span class="${v > 0.05 ? "pos" : v < -0.05 ? "neg" : ""}">${pct(v)}</span>`; })).join("")
-    + row("Charm flow / h", h => `<span class="${h.flow_per_hour >= 0 ? "pos" : "neg"}">${money(h.flow_per_hour)}</span>`)
+    // the hedge flow, + = demand (dealers' purchases): the engine's number is their delta change, the opposite sign, so
+    // the clock read -$88M in red beside a positive charm flow on Levels and Bias for the same hour (sweep, 14 Dec 2026)
+    + row(`<span title="Modeled dealers' hedge flow from time decay alone: + is demand (their purchases), − is supply (their sales)">Charm flow / h</span>`, h => { const f = h.flow_per_hour == null ? null : -h.flow_per_hour; return `<span class="${f >= 0 ? "pos" : "neg"}">${money(f)}</span>`; })
     + `</tbody></table></div><div class="ck-clkf">${c.pin_candidate != null ? `Pin candidate <b>${num(c.pin_candidate, 0)}</b> · ` : ""}as of ${esc(tmET(Date.parse(c.asof)))} ET · ${H[0].contracts.toLocaleString()} contracts at the first time</div>`;
 }
 
