@@ -1,6 +1,5 @@
 """Defects left open by the ui-auditor sweep of 13 Dec 2026 (verify-all), each held by a test."""
 import json
-import re
 import shutil
 import subprocess
 import unittest
