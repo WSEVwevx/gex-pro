@@ -13,9 +13,10 @@ import json
 import logging
 import os
 import threading
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from .forexfactory import Calendar, keep_copy
 from .quotes import Quotes
@@ -39,6 +40,20 @@ def _short_date(iso: str) -> str:
     """"2026-11-10" -> "Nov 10": a report date as written, with no time zone to shift it."""
     d = date.fromisoformat(iso[:10])
     return f"{d:%b} {d.day}"
+
+
+def _earnings_row(scr: dict, today: Optional[str] = None) -> dict:
+    """Data health for the drivers' earnings dates (it had no row: site sweep, 13 Dec 2026). An error when the calendar
+    does not reach today (this PC's copy stopped at Dec 1 and the page still said "no driver reports in the next 30
+    days"); late after 30 h without a new read; on this PC the provider is Nasdaq.com through the hosted site's build."""
+    today = today or datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+    through, err = scr.get("earnings_through"), scr.get("earnings_error")
+    short = not through or through < today
+    return {"name": "Earnings calendar", "provider": "Nasdaq.com" + (" via the hosted site" if scr.get("earnings_via") == "hosted" else ""),
+            "pages": ["Screener"], "last_ok": scr.get("earnings_asof"), "fresh_h": 30,
+            "error": (err or "no calendar") if not through else (f"the calendar ends {_short_date(through)}" + (f": {err}" if err else "")) if short else None,
+            "note": err if err and not short else None,
+            "detail": f"report dates through {_short_date(through)}" if through and not short else None}
 
 
 class FeedsComponent:
@@ -71,7 +86,7 @@ class FeedsComponent:
     @property
     def screener(self) -> Drivers:
         if self._screener is None:
-            self._screener = Drivers(cache_path=_state_dir() / "drivers.json")
+            self._screener = Drivers(cache_path=_state_dir() / "drivers.json", background=True)   # old page at once, new behind
         return self._screener
 
     @property
@@ -112,6 +127,8 @@ class FeedsComponent:
         if scr is None:
             rows.append({"name": "Screener prices", "provider": "Yahoo Finance", "pages": ["Screener", "Briefings"],
                          "last_ok": None, "error": None, "note": "first load in progress (about 30 seconds after start)"})
+            rows.append({"name": "Earnings calendar", "provider": "Nasdaq.com", "pages": ["Screener"],
+                         "last_ok": None, "error": None, "note": "first load in progress (about 30 seconds after start)"})
         else:
             st = scr.get("stocks") or []
             bad = sum(bool(s.get("stale")) for s in st)
@@ -124,6 +141,7 @@ class FeedsComponent:
             rows.append({"name": "Index weights", "provider": "slickcharts.com", "pages": ["Screener", "Weekly recap"],
                          "last_ok": scr.get("weights_asof"), "error": None if src else "no index weights", "fresh_h": None if backup else 36,
                          "note": "slickcharts did not answer, so the copy saved with the app is in use" if backup else None})
+            rows.append(_earnings_row(scr))
         if pos is None:
             rows.append({"name": "Big trader positioning", "provider": "CFTC", "pages": ["Bias"], **first("Bias page")})
         else:
@@ -172,7 +190,8 @@ class FeedsComponent:
         _write(data / "posts.json", posts.get())
         _write(data / "quotes.json", self.quotes.get())
         self._screener = self._screener or Drivers(cache_path=state / "drivers.json")
-        _write(data / "screener.json", self.screener.get())
+        scr = self.screener                    # the build waits for a fresh page (a Drivers made by the app serves old ones)
+        _write(data / "screener.json", scr.get(wait=True) if isinstance(scr, Drivers) else scr.get())
         _write(data / "screener-charts.json", self.screener.charts())
         self._positioning = self._positioning or Positioning(cache_path=state / "positioning.json")
         _write(data / "positioning.json", self.positioning.get())

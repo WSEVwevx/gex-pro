@@ -57,7 +57,12 @@ class Contrast(unittest.TestCase):
 
 class Times(unittest.TestCase):
     def test_the_screener_future_says_when_it_was_fetched(self):
-        self.assertIn('${market} future${scr.fetched ? ` · fetched ${etTime(scr.fetched)} ET` : ""}', JS)
+        # the price's own time first (on a Sunday, Friday's close is not "fetched 4:28 PM"); the fetch time only when
+        # Yahoo gave none; both carry their day when it is not today (tmET)
+        self.assertIn('const fAt = F && F.time ? ` · ${tmET(Date.parse(F.time))} ET` : scr.fetched ? ` · fetched ${tmET(Date.parse(scr.fetched))} ET` : "";', JS)
+        self.assertIn('${market} future${fAt}', JS)
+        self.assertIn('F.change == null ? `<span class="dim">${esc(F.note || "change unavailable")}</span>`', JS)
+        self.assertIn("const when = tmET(Date.parse(scr.prices_asof || scr.fetched));", JS)
 
 
 if __name__ == "__main__":

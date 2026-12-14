@@ -187,3 +187,180 @@ class TestHostSwitch(unittest.TestCase):
     def test_no_stock_option_chain_is_read(self):
         self.assertFalse(hasattr(D, "CHAIN"))
         self.assertFalse(hasattr(D, "implied_move"))
+
+
+def priced(price, prev, at, start, end=None):
+    """A chart answer with the price's own time (regularMarketTime) and Yahoo's current day (start, end)."""
+    return json.dumps({"chart": {"result": [{"meta": {"regularMarketPrice": price, "chartPreviousClose": prev, "regularMarketTime": at,
+                                                       "currentTradingPeriod": {"regular": {"start": start, "end": end or start + 86000}}},
+                                              "timestamp": [at], "indicators": {"quote": [{"close": [price]}]}}]}}).encode()
+
+
+class TestPriceTimes(unittest.TestCase):
+    """Each price carries its own time. On Sunday 13 Dec 2026 the Screener showed Friday's close as "fetched 4:28 PM ET"
+    and the future's change as "0.00 pts": Yahoo's day had no trade yet, so its previous close was that same price."""
+    FRI_5PM, SUN_0000, SUN_7PM = 1797026400, 1797138000, 1797206400       # ET: Fri 11 Dec 5:00 PM, Sun 13 Dec 0:00, 7:00 PM
+
+    def test_the_price_carries_its_own_time(self):
+        p = D.parse_intraday(priced(100.0, 99.0, self.FRI_5PM, self.SUN_0000))
+        self.assertEqual(p["time"], "2026-12-11T22:00:00+00:00")
+        self.assertFalse(p["traded"])
+        self.assertTrue(D.parse_intraday(priced(100.0, 99.0, self.SUN_7PM, self.SUN_0000))["traded"])
+        self.assertIsNone(D.parse_intraday(intraday(100, 90))["time"])                    # no time given: none claimed
+        self.assertIsNone(D.parse_intraday(intraday(100, 90))["traded"])
+
+    def test_a_future_with_no_trade_yet_has_no_change(self):
+        out = D.Drivers(top=3, opener=Net(world(**{"chart/NQ%3DF?range=1d": priced(26322.5, 26322.5, self.FRI_5PM, self.SUN_0000)}))).get()
+        f = out["totals"]["NQ"]["futures"]
+        self.assertEqual((f["price"], f["time"]), (26322.5, "2026-12-11T22:00:00+00:00"))
+        self.assertIsNone(f["change"])                                                   # not 0.00: no move was measured
+        self.assertIsNone(f["pct"])
+        self.assertEqual(f["note"], "no trade yet in the session")
+        self.assertIsNotNone(out["totals"]["NQ"]["pts"])                                  # the stocks' points still use the price
+
+    def test_a_future_that_traded_keeps_its_change(self):
+        out = D.Drivers(top=3, opener=Net(world(**{"chart/NQ%3DF?range=1d": priced(26386.5, 26322.5, self.SUN_7PM, self.SUN_0000)}))).get()
+        f = out["totals"]["NQ"]["futures"]
+        self.assertAlmostEqual(f["change"], 64.0)
+        self.assertAlmostEqual(f["pct"], (26386.5 / 26322.5 - 1) * 100)
+        self.assertIsNone(f["note"])
+        self.assertAlmostEqual(out["totals"]["ES"]["futures"]["change"], 0.0)             # no time from Yahoo: as before
+
+    def test_prices_asof_is_the_newest_stock_time(self):
+        out = D.Drivers(top=3, opener=Net(world(**{"chart/NVDA?range=1d": priced(110, 100, 1797022801, 1797000000),
+                                                   "chart/AAPL?range=1d": priced(99, 100, 1797022700, 1797000000)}))).get()
+        self.assertEqual(out["prices_asof"], "2026-12-11T21:00:01+00:00")
+        self.assertIsNone(D.Drivers(top=3, opener=Net(world())).get()["prices_asof"])      # no times: none claimed
+
+
+def hosted_page(asof="2026-12-13T21:00:00+00:00", through="2027-01-12", via=None, stocks=None):
+    """The hosted build's screener.json, as far as the earnings go."""
+    stocks = stocks if stocks is not None else [{"symbol": "NVDA", "earnings": None}, {"symbol": "AAPL", "earnings": {"date": "2027-01-28", "when": "after close"}},
+                                                {"symbol": "ASML", "earnings": None}]
+    return json.dumps({"earnings_asof": asof, "earnings_through": through, "earnings_via": via, "stocks": stocks}).encode()
+
+
+class TestEarningsReach(unittest.TestCase):
+    """api.nasdaq.com is switched off on this PC (owner): its copy of the calendar was read on Nov 1 and stopped at
+    Dec 1, while the page said "No driver reports in the next 30 days" (site sweep, 13 Dec 2026). The dates now come
+    from the hosted build's page, and the page knows how far the calendar reaches."""
+    NOW = 1797200000.0                                                    # Sun 13 Dec 2026, 5:13 PM ET
+
+    def off(self):
+        from unittest import mock
+        import os
+        return mock.patch.dict(os.environ, {"GEX_OFF_HOSTS": "api.nasdaq.com"})
+
+    def test_switched_off_here_the_dates_come_from_the_hosted_build(self):
+        net = Net(world(**{"gex-pro/data/screener.json": hosted_page()}))
+        with self.off():
+            out = D.Drivers(top=3, opener=net, clock=lambda: self.NOW).get()
+        self.assertFalse(any("nasdaq.com" in u for u in net.calls))                       # never asked from here
+        rows = {r["symbol"]: r for r in out["stocks"]}
+        self.assertEqual(rows["AAPL"]["earnings"], {"date": "2027-01-28", "when": "after close"})
+        self.assertIsNone(rows["NVDA"]["earnings"])
+        self.assertTrue(rows["NVDA"]["earn_known"])                                        # listed there: "none by"
+        self.assertFalse(rows["BRK-B"]["earn_known"])                                      # not listed there: unavailable
+        self.assertEqual((out["earnings_asof"], out["earnings_through"], out["earnings_via"]),
+                         ("2026-12-13T21:00:00+00:00", "2027-01-12", "hosted"))
+        self.assertEqual(out["earnings_source"], "Nasdaq.com, read by the hosted site's build")
+        self.assertIn("read by the hosted site's build (this computer never asks Nasdaq.com)", out["source"])
+        self.assertIsNone(out["earnings_error"])
+
+    def test_a_copy_of_a_copy_is_refused_and_the_last_good_dates_keep_their_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "c.json"
+            cache.write_text(json.dumps({"earnings": {"AAPL": {"date": "2026-11-17", "when": ""}}, "earnings_at": 1793500000.0}))
+            net = Net(world(**{"gex-pro/data/screener.json": hosted_page(via="hosted")}))
+            with self.off():
+                d = D.Drivers(cache_path=cache, top=3, opener=net, clock=lambda: self.NOW)
+                out = d.get()
+        self.assertEqual(out["earnings_asof"], "2026-11-01T02:26:40+00:00")                # the copy's own read, not now
+        self.assertEqual(out["earnings_through"], "2026-11-30")                             # 30 days on from its NY day (Oct 31)
+        self.assertIn("could not be read (it holds a copy itself", out["earnings_error"])
+        self.assertEqual({r["symbol"]: r["earnings"] for r in out["stocks"]}["AAPL"]["date"], "2026-11-17")
+        self.assertEqual(d._slow["earnings_retry_at"], self.NOW + 3600)                     # again in an hour, not every call
+
+    def test_a_page_without_a_calendar_is_refused(self):
+        with self.off():
+            out = D.Drivers(top=3, opener=Net(world(**{"gex-pro/data/screener.json": hosted_page(asof=None)})), clock=lambda: self.NOW).get()
+        self.assertIsNone(out["earnings_through"])
+        self.assertIn("it carries no earnings calendar", out["earnings_error"])
+
+    def test_only_well_formed_dates_reach_the_page(self):
+        bad = hosted_page(stocks=[{"symbol": "NVDA", "earnings": {"date": 20270128}}, {"symbol": "AAPL", "earnings": {"date": "2027-01-28", "when": "<b>x"}},
+                                  {"symbol": "ASML", "earnings": {"date": "Jan 28"}}, "junk", {"symbol": 7}])
+        with self.off():
+            out = D.Drivers(top=3, opener=Net(world(**{"gex-pro/data/screener.json": bad})), clock=lambda: self.NOW).get()
+        rows = {r["symbol"]: r for r in out["stocks"]}
+        self.assertEqual(rows["AAPL"]["earnings"], {"date": "2027-01-28", "when": ""})
+        self.assertIsNone(rows["NVDA"]["earnings"])
+        self.assertIsNone(rows["ASML"]["earnings"])
+        with self.off():
+            out = D.Drivers(top=3, opener=Net(world(**{"gex-pro/data/screener.json": hosted_page(through="Jan 12")})), clock=lambda: self.NOW).get()
+        self.assertIn("it carries no earnings calendar", out["earnings_error"])
+
+    def test_read_here_the_calendar_reaches_30_days(self):
+        out = D.Drivers(top=3, opener=Net(world()), clock=lambda: self.NOW).get()
+        self.assertEqual((out["earnings_through"], out["earnings_via"], out["earnings_source"]), ("2027-01-12", None, "Nasdaq.com"))
+        self.assertEqual(out["earnings_asof"], "2026-12-13T22:13:20+00:00")
+        self.assertTrue(all(r["earn_known"] for r in out["stocks"]))                       # Nasdaq's calendar lists everyone
+
+
+class TestServedAtOnce(unittest.TestCase):
+    """A cold Screener open waited 2.15 s on ~32 Yahoo calls (speed budget, 13 Dec 2026). The local app serves the old
+    page at once and builds a new one behind it; the hosted build and wait=True build first."""
+
+    def test_the_old_page_is_served_while_a_new_one_is_built(self):
+        import threading
+        now, gate, net = [1000.0], threading.Event(), Net(world())
+        d = D.Drivers(top=3, opener=net, clock=lambda: now[0], ttl_s=60, background=True)
+        first = d.get()
+        self.assertNotIn("refreshing", first)
+        slow = Net(world(**{"chart/NVDA?range=1d": intraday(120, 100)}))
+        d.opener = lambda req, timeout=None: (gate.wait(5), slow(req, timeout))[1]
+        now[0] += 61
+        old = d.get()                                                                     # at once, though the network waits
+        self.assertTrue(old["refreshing"])
+        self.assertEqual(old["stocks"], first["stocks"])
+        self.assertTrue(d.get()["refreshing"])                                             # one build behind, not two
+        gate.set()
+        for t in threading.enumerate():
+            if t.name == "drivers-refresh":
+                t.join(5)
+        new = d.get()
+        self.assertNotIn("refreshing", new)
+        self.assertAlmostEqual({r["symbol"]: r for r in new["stocks"]}["NVDA"]["price"], 120)
+
+    def test_wait_and_the_hosted_build_build_first(self):
+        now = [1000.0]
+        d = D.Drivers(top=3, opener=Net(world()), clock=lambda: now[0], ttl_s=60, background=True)
+        d.get()
+        d.opener = Net(world(**{"chart/NVDA?range=1d": intraday(130, 100)}))
+        now[0] += 61
+        self.assertAlmostEqual({r["symbol"]: r for r in d.get(wait=True)["stocks"]}["NVDA"]["price"], 130)
+        h = D.Drivers(top=3, opener=Net(world()), clock=lambda: now[0], ttl_s=60)          # background off: as before
+        h.get()
+        h.opener = Net(world(**{"chart/NVDA?range=1d": intraday(140, 100)}))
+        now[0] += 61
+        self.assertAlmostEqual({r["symbol"]: r for r in h.get()["stocks"]}["NVDA"]["price"], 140)
+
+
+class TestEarningsHealth(unittest.TestCase):
+    def test_the_row(self):
+        from feeds.component import _earnings_row
+        ok = _earnings_row({"earnings_asof": "2026-12-13T21:00:00+00:00", "earnings_through": "2027-01-12", "earnings_via": "hosted"}, today="2026-12-14")
+        self.assertEqual((ok["name"], ok["provider"], ok["error"], ok["detail"]), ("Earnings calendar", "Nasdaq.com via the hosted site", None, "report dates through Jan 12"))
+        short = _earnings_row({"earnings_asof": "2026-11-01T06:45:00+00:00", "earnings_through": "2026-12-01",
+                               "earnings_error": "the hosted site's copy could not be read (timed out)"}, today="2026-12-14")
+        self.assertEqual(short["error"], "the calendar ends Dec 1: the hosted site's copy could not be read (timed out)")
+        self.assertEqual(_earnings_row({}, today="2026-12-14")["error"], "no calendar")
+        partial = _earnings_row({"earnings_asof": "x", "earnings_through": "2027-01-12", "earnings_error": "Nasdaq.com did not answer"}, today="2026-12-14")
+        self.assertEqual((partial["error"], partial["note"]), (None, "Nasdaq.com did not answer"))
+
+    def test_the_component_lists_it(self):
+        from feeds.component import FeedsComponent
+        c = FeedsComponent()
+        c._screener = D.Drivers(top=3, opener=Net(world()))
+        c._screener.get()
+        self.assertIn("Earnings calendar", [r["name"] for r in c.sources()])

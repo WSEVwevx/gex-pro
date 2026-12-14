@@ -31,7 +31,9 @@ def recent_changes(limit: int = 8) -> list[dict]:
     if not g or not (ROOT / ".git").exists():
         return []
     try:
-        out = subprocess.run([g, "log", f"-n{limit}", "--format=%h%x09%cI%x09%s", "--", str(PINE.relative_to(ROOT))],
+        # --no-merges: a merge's subject ("Merge remote-tracking branch 'origin/main' into ...") says nothing about
+        # the script (site sweep, 13 Dec 2026)
+        out = subprocess.run([g, "log", "--no-merges", f"-n{limit}", "--format=%h%x09%cI%x09%s", "--", str(PINE.relative_to(ROOT))],
                              cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):

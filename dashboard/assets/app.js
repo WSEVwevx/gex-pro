@@ -649,7 +649,7 @@ function render(){
   $("status").innerHTML = `<span class="chip"><i class="dot ${svc}"></i>Data <b>${esc(used)}</b> · ${opts}</span>
     <span class="chip">Options <b>${bk ? "last close OI" : rt ? "real-time" : s && s.chain === "tradier" ? (cashNow ? "not confirmed real-time" : "cash session closed") : "15-min delayed"}</b></span>
     ${liveVol(s) ? (liveQuiet(s) ? `<span class="chip" title="The newest option trade is more than 5 minutes older than this calculation: the stream is quiet or down (Data health says why). Each strike keeps the vol from its newest trades."><i class="dot warn"></i>Vol <b>from ${esc(liveAt(liveVol(s)))} ET</b> (stream quiet)</span>` : `<span class="chip" title="Each strike's implied vol from today's option trades (LSE stream): the newest trade used"><i class="dot ok"></i>Vol <b>live ${esc(liveAt(liveVol(s)))} ET</b></span>`) : ""}
-    ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip">Updated <b>${ago(s.asof)}</b></span>`) : ""}
+    ${s ? (oldDay(s.asof) ? `<span class="chip">Updated <b class="c-warn">${esc(oldDay(s.asof))}</b></span>` : `<span class="chip" title="Every number on this page is from this calculation">Updated <b>${esc(tmET(Date.parse(s.asof)))} ET</b> · ${ago(s.asof)}</span>`) : ""}
     <span class="chip">Next paste <b>${h.next_publish_et && h.next_publish_et > etStampNow() ? esc(hm12(h.next_publish_et.slice(11))) + " ET" : "-"}</b></span>
     ${(() => { const e = nextHighUSD(); return e ? `<span class="chip" title="Next ${e.impact.toLowerCase()}-impact USD event (ForexFactory)"><i class="dot ${e.impact === "High" ? "bad" : "warn"}"></i>${esc(e.title)} <b>in ${dur(Date.parse(e.time) - Date.now())}</b></span>` : ""; })()}`;
   $("banner").innerHTML = !w.result ? `<div class="banner">${h.last_error ? "The options data source failed on its last try. Nothing to show yet; retrying by itself. Details are on the Data health page." : "First calculation in progress: levels appear within a minute."}</div>`
@@ -1359,7 +1359,7 @@ function renderTicker(){
       <span class="sym">${esc(w.market)}</span><span class="px">${num(ref)}</span><span class="rg ${esc(s.regime)}">${rg}</span>
       <span><em>ZG</em> <b>${num(pickP(L.zero_gamma), 0)}</b></span><span><em>CW</em> <b class="c-pos">${num(pickP(L.call_wall), 0)}</b></span>
       <span><em>PW</em> <b class="c-neg">${num(pickP(L.put_wall), 0)}</b></span><span><em>EM</em> <b>±${num(emd, 0)}</b></span>
-      <span><em>NET</em> <b class="${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</b></span></div>`;
+      <span class="tk-net"><em>NET</em> <b class="${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</b></span></div>`;
   }).join("");
   $("ticker").innerHTML = cells;          // data source, age and next paste are on each market page's header
   [...$("ticker").querySelectorAll(".tk[data-m]")].forEach(el => el.onclick = () => setMarket(el.dataset.m));
@@ -1412,7 +1412,7 @@ const HELP = {
   indicator: {title: "GEX PRO indicator", tldr: "The TradingView script that draws these levels on your chart.",
     body: `<p>Copy the code into TradingView's Pine Editor once (and again whenever the version changes). Then paste the levels payload (a new one every 30 minutes) into its settings: the indicator maps index levels to your live futures chart.</p>`},
   screener: {title: "Index drivers", tldr: "The handful of stocks that move NQ and ES, and how many points each is worth today.",
-    body: `<p>A few giant companies make up most of the Nasdaq-100 and a big share of the S&P 500, so their moves <b>are</b> the futures' moves. This page shows the biggest weights in the index for the market you pick (NQ or ES at the top).</p><p><b>Index pts</b> = the stock's weight × its % move today × the futures price: roughly how many points of NQ or ES that stock explains. The bars show who is lifting and who is dragging. <b>Pre / after</b> is the latest pre-market or after-hours move, and the line above it says what those moves imply for the future before the cash open. <b>Rel vol</b> is today's volume against the 3-month average (1.5× or more is highlighted).</p><p>Watch the <b>earnings</b> dates: when a top-five name reports after the close, NQ and ES often gap on it overnight.</p>`,
+    body: `<p>A few giant companies make up most of the Nasdaq-100 and a big share of the S&P 500, so their moves <b>are</b> the futures' moves. This page shows the biggest weights in the index for the market you pick (NQ or ES at the top).</p><p><b>Index pts</b> = the stock's weight × its % move in the latest session × the futures price: roughly how many points of NQ or ES that stock explains. While the market is closed that is the last session's move, and each price shows its own time. The bars show who is lifting and who is dragging. <b>Pre / after</b> is the latest pre-market or after-hours move, and the line above it says what those moves imply for the future before the cash open. <b>Rel vol</b> is today's volume against the 3-month average (1.5× or more is highlighted).</p><p>Watch the <b>earnings</b> dates: when a top-five name reports after the close, NQ and ES often gap on it overnight.</p>`,
     watch: ["Top names all red but the futures green = narrow, fragile move", "A mega cap reporting AMC = overnight gap risk for NQ / ES"]},
   pastes: {title: "9:30 AM pastes for backtesting", tldr: "The exact levels from each past session's open, ready to paste into the indicator.",
     body: `<p>Every session, the paste from the last calculation before 9:30 AM ET is saved, the same one the Track record grades. Copy a day, paste it into the indicator's <b>Levels payload</b>, then scroll your chart back to that day: every level, tag, zone and IV band is drawn as it was at that open, plus the closing levels of the sessions before it.</p><p>The indicator marks it "Backtest" with the date instead of "stale", and its alerts stay off. Click <b>Copy for TradingView</b> at the top of any page and paste that to go back to live levels.</p><p>The website keeps these permanently from now on; days before this feature go back as far as the saved snapshots did (about a week).</p>`,
@@ -1598,7 +1598,7 @@ function setUi(u){
 }
 // each look's preview in Settings: two small Cockpit cards drawn in that look (CSS only, so it follows the theme)
 document.querySelectorAll(".ui-sw").forEach(s => { s.innerHTML = `<i class="pv-c"><i class="pv-h">Regime</i><i class="pv-n neg">−γ negative</i><i class="pv-bar"></i></i>`
-  + `<i class="pv-c"><i class="pv-h">σ to zero gamma</i><i class="pv-n">−0.82σ</i><i class="pv-h">example values</i></i>`; });
+  + `<i class="pv-c"><i class="pv-h">σ to flip</i><i class="pv-n">−0.82σ</i><i class="pv-h">example</i></i>`; });   // fits 89 px in Holo's capitals at 1366 (sweep L2)
 function uiMark(){
   const u = document.documentElement.dataset.ui, th = document.documentElement.dataset.theme;
   document.querySelectorAll("#uiOpts [data-ui]").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.ui === u)); b.tabIndex = b.dataset.ui === u ? 0 : -1; });
@@ -2126,12 +2126,16 @@ function qtReg(G){
 }
 function qtRisk(K, S){
   if(!K || K.status !== "ok") return `<div class="qt-na">${esc((K && K.why) || "unavailable")}</div>`;
-  const cell = v => v && v.var != null ? `${num(v.points, 0)} pts <span class="qt-dim">$${num(v.usd, 0)}</span>` : `<span class="qt-dim">${esc((v && v.why) ? "not valid" : "-")}</span>`;
-  const es = v => v && v.es != null ? `${num(v.es_points, 0)} pts <span class="qt-dim">$${num(v.es_usd, 0)}</span>` : `<span class="qt-dim">-</span>`;
+  // an empty cell says why (site sweep, 13 Dec 2026: Cornish-Fisher's ES read "-"): the expansion gives a quantile only
+  const cell = (v, k) => v && v.var != null ? `${num(v.points, 0)} pts <span class="qt-dim">$${num(v.usd, 0)}</span>`
+    : `<span class="qt-dim" title="${esc((v && v.why) || (k === "garch" ? "No GARCH fit for this market yet" : "Too few returns in the window"))}">${v && v.why ? "not valid" : "unavailable"}</span>`;
+  const es = (v, k) => v && v.es != null ? `${num(v.es_points, 0)} pts <span class="qt-dim">$${num(v.es_usd, 0)}</span>`
+    : k === "cornish_fisher" && v && v.var != null ? `<span class="qt-dim" title="The Cornish-Fisher expansion corrects the quantile (VaR) for skew and kurtosis; it gives no expected shortfall">VaR only</span>`
+    : `<span class="qt-dim">${v && v.why ? "not valid" : "unavailable"}</span>`;
   const [a, b] = K.rows;
   const names = [["historical", "Historical"], ["normal", "Normal"], ["garch", "GARCH next session"], ["cornish_fisher", "Cornish-Fisher"]];
   const tn = v => v && v.tail_n ? ` <span class="qt-dim">(${v.tail_n} days)</span>` : "";
-  const body = names.map(([k, n]) => `<tr><td>${n}</td><td>${cell(a[k])}</td><td>${es(a[k])}${k === "historical" ? tn(a[k]) : ""}</td><td>${cell(b[k])}</td><td>${es(b[k])}${k === "historical" ? tn(b[k]) : ""}</td></tr>`).join("");
+  const body = names.map(([k, n]) => `<tr><td>${n}</td><td>${cell(a[k], k)}</td><td>${es(a[k], k)}${k === "historical" ? tn(a[k]) : ""}</td><td>${cell(b[k], k)}</td><td>${es(b[k], k)}${k === "historical" ? tn(b[k]) : ""}</td></tr>`).join("");
   const W = K.window, B = K.backtest;
   const dd = (S || []).filter(r => r.max_drawdown_usd != null && r.n).map(r => `${esc(r.name.toLowerCase())} $${num(r.max_drawdown_usd, 0)} (${r.n} trade${r.n === 1 ? "" : "s"})`).join(", ");
   let bt = `<div class="qt-meta">${esc((B && B.why) || "backtest unavailable")}</div>`;
@@ -2153,9 +2157,13 @@ function qtOpt(P){
   const svg = `<svg class="qt-sm" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Implied vol by strike: ours from the quotes, Tradier's, and LSE's trades"><line class="ax" x1="0" x2="${W}" y1="${H - 1}" y2="${H - 1}" vector-effect="non-scaling-stroke"/><line class="atm" x1="${x(A.strike)}" x2="${x(A.strike)}" y1="0" y2="${H}" vector-effect="non-scaling-stroke"/><polyline class="trd" points="${line("iv_tradier")}" vector-effect="non-scaling-stroke"/><polyline class="ours" points="${line("iv")}" vector-effect="non-scaling-stroke"/>${lse}</svg>`;
   const ax = `<div class="qt-ribax"><span>${num(k0, 0)}</span><span><i class="qt-smk"></i>ours ${num(100 * lo, 1)}–${num(100 * hi, 1)}% · <i class="qt-smk trd"></i>Tradier · <i class="qt-smk lse"></i>LSE trades ${P.lse.matched}/${P.lse.of}</span><span>${num(k1, 0)}</span></div>`;
   const usd = v => v == null ? "-" : (v < 0 ? "−$" : "$") + num(Math.abs(v), 0);
-  const TR = A.tradier || {};
-  const g = (n, ours, theirs, d) => `<tr><td>${n}</td><td>${ours}</td><td class="qt-dim">${theirs == null ? "-" : num(theirs, d)}</td></tr>`;
-  const greeks = `<table class="qt-tbl qt-otbl"><tr><th>ATM straddle ${num(A.strike, 0)}, one contract</th><th>Ours</th><th>Tradier</th></tr>${g("Price", usd(A.price), null)}${g("IV (call / put)", `${num(100 * A.iv, 1)}% <span class="qt-dim">${num(100 * A.iv_call, 1)} / ${num(100 * A.iv_put, 1)}</span>`, null)}${g("Delta per point", num(A.delta, 2), TR.delta, 2)}${g("Gamma per point²", num(A.gamma, 3), TR.gamma, 3)}${g("Theta, 1 day", usd(A.theta), TR.theta, 0)}${g("Vega, 1 vol point", usd(A.vega), TR.vega, 0)}</table>`;
+  // Tradier's own Greeks and mid IVs, with their time; it gives no model price (site sweep, 13 Dec 2026: both read "-")
+  const TR = A.tradier || {}, noTr = A.tradier ? "" : "Tradier gave no Greeks for this strike";
+  const g = (n, ours, theirs, d) => `<tr><td>${n}</td><td>${ours}</td><td class="qt-dim">${theirs == null ? `<span title="${esc(noTr || "not in Tradier's answer")}">unavailable</span>` : num(theirs, d)}</td></tr>`;
+  const gh = (n, ours, theirs) => `<tr><td>${n}</td><td>${ours}</td><td class="qt-dim">${theirs}</td></tr>`;
+  const miv = TR.mid_iv || [], trIv = miv[0] != null && miv[1] != null ? `${num(50 * (miv[0] + miv[1]), 1)}% <span class="qt-dim">${num(100 * miv[0], 1)} / ${num(100 * miv[1], 1)}</span>` : `<span title="${esc(noTr || "Tradier's answer has no mid IV for both sides")}">unavailable</span>`;
+  const trAt = TR.updated_at ? Date.parse(String(TR.updated_at).replace(" ", "T") + "Z") : NaN;
+  const greeks = `<table class="qt-tbl qt-otbl"><tr><th>ATM straddle ${num(A.strike, 0)}, one contract</th><th>Ours</th><th>Tradier${isFinite(trAt) ? ` <span class="qt-dim">${esc(tmET(trAt))} ET</span>` : ""}</th></tr>${gh("Price", usd(A.price), `<span title="Tradier gives Greeks and implied vols, not a model price">n/a</span>`)}${gh("IV (call / put)", `${num(100 * A.iv, 1)}% <span class="qt-dim">${num(100 * A.iv_call, 1)} / ${num(100 * A.iv_put, 1)}</span>`, trIv)}${g("Delta per point", num(A.delta, 2), TR.delta, 2)}${g("Gamma per point²", num(A.gamma, 3), TR.gamma, 3)}${g("Theta, 1 day", usd(A.theta), TR.theta, 0)}${g("Vega, 1 vol point", usd(A.vega), TR.vega, 0)}</table>`;
   const ty = (n, s) => `<tr><td>${n} ${num(Math.abs(s.dF), 0)} pts</td><td>${usd(s.taylor)}</td><td>${usd(s.exact)}</td><td>${usd(s.error)}</td></tr>`;
   const taylor = `<table class="qt-tbl qt-otbl"><tr><th>Next day, forward ±1σ</th><th>Δ·dS + ½Γ·dS² + Θ</th><th>Full repricing</th><th>Taylor error</th></tr>${ty("Up", T.up)}${ty("Down", T.down)}</table>`;
   const worst = R.reduce((a, r) => Math.abs(r.parity_gap) > Math.abs(a.parity_gap) ? r : a, R[0]);
@@ -2351,6 +2359,7 @@ function trkFilters(){
   $("btMarket").innerHTML = bs.map(m => `<button role="tab" aria-selected="${btM === m}" data-m="${m}">${m} · ${esc(MKT_NAME[trk.backtest.markets[m].underlying] || m)}</button>`).join("");
   [...$("btMarket").children].forEach(b => b.onclick = () => { btM = b.dataset.m; store.set("gex.btm", btM); renderTrack(); });
 }
+let trkSpan = "";
 function renderTrack(){
   if(!trk) return;
   if(trk.error && !trk.stats){ $("trkKpis").innerHTML = `<div class="expl">${esc(trk.error)}</div>`; return; }
@@ -2360,6 +2369,8 @@ function renderTrack(){
   // the newest graded session, so a record that stopped growing says where it stops (sweep, 7 Dec 2026)
   const lastGraded = trk.sessions ? trk.sessions.filter(s => s.status === "graded" && (trkM === "ALL" || s.market === trkM)).map(s => s.session).sort().pop() : null;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {};
+  // every card's numbers name the sessions they come from (site sweep, 13 Dec 2026: the range was only in the top card)
+  trkSpan = trk.started && lastGraded ? ` · ${sday(trk.started)} – ${sday(lastGraded)}` : "";
   $("trkKpis").innerHTML =
     kpi("Sessions graded", num(n, 0), trk.started ? `${esc(sday(trk.started))}${lastGraded ? ` – ${esc(sday(lastGraded))}` : ""} · ${S.early ? `<span class="trk-tag warn">early: ${n} of ${trk.rules.min_sample}</span>` : `<span class="trk-tag good">sample ok</span>`}` : "starts with the next session")
     + kpi("Close inside expected move", pct(emc.rate), emc.n ? `${emc.k} of ${emc.n} · a fair band holds 68%` : "no graded sessions yet")
@@ -2378,7 +2389,7 @@ function renderTrack(){
   const wb = wh.baseline, wallVerdict = !wb || !wh.ci ? "" : wh.ci[1] < wb.rate ? `<span class="trk-tag bad">worse than plain levels</span>`
     : wh.ci[0] > wb.rate ? `<span class="trk-tag good">beats plain levels</span>` : wh.rate > wb.rate ? `<span class="trk-tag">above plain levels, not proven</span>` : `<span class="trk-tag">no edge so far</span>`;
   const biasVerdict = bi.rate == null || bi.baseline == null ? "" : !bi.ci || bi.ci[0] <= bi.baseline ? (bi.rate > bi.baseline ? `<span class="trk-tag">above baseline, not proven</span>` : `<span class="trk-tag bad">no edge so far</span>`) : `<span class="trk-tag good">beats baseline</span>`;
-  $("trkScoreSub").textContent = n ? `${n} session${n === 1 ? "" : "s"} · ${trkM === "ALL" ? "NQ and ES together" : trkM}` : "";
+  $("trkScoreSub").textContent = n ? `${n} session${n === 1 ? "" : "s"}${trkSpan} · ${trkM === "ALL" ? "NQ and ES together" : trkM}` : "";
   $("trkScore").innerHTML = n ? `<table class="trk-table"><tr><th>Test</th><th>Result</th><th>Count</th><th>95% range</th><th>What it means</th></tr>
     ${row("Close inside the expected move", S.em_close, `A fair 1σ band holds about 68%. Far above = band too wide; far below = too narrow. ${bandVerdict}`)}
     ${row("Whole session inside the band", S.em_range, "Both the high and the low stayed inside the band.")}
@@ -2407,14 +2418,16 @@ function renderTrack(){
   const rebuilt = s => s.plan && s.plan.frozen_at && Date.parse(s.plan.frozen_at) - openMs(s.session) > 4 * 3600e3;
   $("trkLog").innerHTML = ss.length ? `<table class="trk-table"><tr><th>Session</th><th>Mkt</th><th>Plan</th><th>Ref</th><th>±EM</th><th>Close</th><th>In band</th><th>Call wall</th><th>Put wall</th><th>Bias</th><th></th></tr>${ss.map(s => {
     const p = s.plan, o = s.outcome, day = new Date(s.session + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
-    if(!p) return `<tr><td>${esc(day)}</td><td>${esc(s.market)}</td><td colspan="9" class="dim">${esc(s.why || s.status)}</td></tr>`;
+    // the weekday folds away in a narrow window (900 px: the log was 689 px in 636, sweep L6); the date stays
+    const dayTd = `<td title="${esc(day)}"><span class="trk-wd">${esc(day.split(", ")[0])}, </span>${esc(day.split(", ").slice(1).join(", "))}</td>`;
+    if(!p) return `<tr>${dayTd}<td>${esc(s.market)}</td><td colspan="9" class="dim">${esc(s.why || s.status)}</td></tr>`;
     const reg = (p.regime || "").toLowerCase(), regCol = p.regime === "POSITIVE" ? "var(--pos)" : p.regime === "NEGATIVE" ? "var(--neg)" : "var(--zg)";
     const tail = s.status === "pending" ? `<span class="trk-tag">waiting for the close</span>` : s.status === "no_prices" ? `<span class="trk-tag bad">no price data</span>` : "";
     const rb = rebuilt(s) ? `<span class="trk-tag" title="Frozen later from saved snapshots; the data is timestamped ${esc(new Date(p.asof).toLocaleString("en-US", {...ET, month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))} ET, before the open">rebuilt</span>` : "";
     const fix = s.correction ? `<span class="trk-tag" title="Graded first on the 3:59 PM minute bar (${esc(num(s.correction.recorded, 2))}), which misses the closing print. Shown here on the official close, ${esc(num(s.correction.official, 2))}. The original grade stays in the public record.">corrected</span>` : "";
-    return `<tr><td>${esc(day)}</td><td>${esc(s.market)}</td><td><span style="color:${regCol}">${esc(reg)}</span> · ${esc(p.bias || "-")}</td><td class="m">${num(p.ref, 2)}</td><td class="m">${num(p.em, 0)}</td>
+    return `<tr>${dayTd}<td>${esc(s.market)}</td><td><span style="color:${regCol}">${esc(reg)}</span> · ${esc(p.bias || "-")}</td><td class="m">${num(p.ref, 2)}</td><td class="m">${num(p.em, 0)}</td>
       <td class="m">${o ? `${num(o.close, 2)} <span class="${o.move >= 0 ? "c-good" : "c-bad"}">${signed(o.move_em, 2)}σ</span>` : "-"}</td>
-      <td>${o ? yes(o.em_close) : "-"}</td><td>${o ? wall(o.cw) : "-"}</td><td>${o ? wall(o.pw) : "-"}</td><td>${o ? yes(o.bias_hit, "right", "wrong") : "-"}</td><td>${tail}${rb}${fix}</td></tr>`;
+      <td>${o ? yes(o.em_close) : "-"}</td><td>${o ? wall(o.cw) : "-"}</td><td>${o ? wall(o.pw) : "-"}</td><td>${!o ? "-" : o.bias_hit == null && p.bias === "Neutral" ? `<span class="dim" title="A Neutral plan calls no direction, so it is not graded">not graded</span>` : yes(o.bias_hit, "right", "wrong")}</td><td>${tail}${rb}${fix}</td></tr>`;
   }).join("")}</table>` : `<div>${stateHtml("empty", "No sessions yet", "A session is added when its plan is frozen before the 9:30 AM ET open, and graded after the close.")}</div>`;
   renderBacktest();
 }
@@ -2424,7 +2437,7 @@ function renderTrackMoves(ss){
   const wrap = $("trkMoveWrap"), svg = $("trkMove"), tip = $("trkMoveTip");
   if(!rows.length){ $("trkMoveSub").textContent = ""; svg.innerHTML = ""; svg.setAttribute("height", 0); return; }
   const out = rows.filter(s => !s.outcome.em_close).length;
-  $("trkMoveSub").textContent = `${out} of ${rows.length} closed outside the band (amber)${trkM === "ALL" ? " · ES left, NQ right on each day" : ""}`;
+  $("trkMoveSub").textContent = `${out} of ${rows.length} closed outside the band (amber)${trkSpan}${trkM === "ALL" ? " · ES left, NQ right on each day" : ""}`;
   const W = Math.max(wrap.clientWidth, 280), H = 220, pl = 40, pr = 10, pt = 12, pb = 26;
   const edge = Math.max(2, Math.ceil(Math.max(...rows.map(s => Math.abs(s.outcome.move_em))))), days = [...new Set(rows.map(s => s.session))];
   const y = v => pt + (edge - v) / (2 * edge) * (H - pt - pb), bw = (W - pl - pr) / rows.length;
@@ -2472,7 +2485,7 @@ function renderTrackSplit(ss){
     return `<tr><td>${label} ${esc(v.toLowerCase())}</td><td class="m">${r.length}</td>${cell(tally(r, s => s.outcome.em_close))}${cell(tally(r, s => s.outcome.bias_hit))}</tr>`; }).join("");
   const others = (key, known) => [...new Set(done.map(s => s.plan[key]).filter(v => v && !known.includes(v)))];
   const regs = ["POSITIVE", "NEGATIVE"], confs = ["High", "Medium", "Low"];
-  $("trkSplitSub").textContent = done.length ? `${done.length} graded · small groups swing a lot` : "";
+  $("trkSplitSub").textContent = done.length ? `${done.length} graded${trkSpan} · small groups swing a lot` : "";
   $("trkSplit").innerHTML = done.length ? `<table class="trk-table"><tr><th>Group</th><th>Sessions</th><th>Close in band</th><th>Bias right</th></tr>
     ${group("Regime:", "regime", [...regs, ...others("regime", regs)])}${group("Confidence:", "confidence", [...confs, ...others("confidence", confs)])}</table>` : `<div>${stateHtml("empty", "Nothing graded yet", "The breakdown appears once a session's plan has been graded, after its close.")}</div>`;
 }
@@ -2726,7 +2739,7 @@ const hmFmt = {
   hm12: new Intl.DateTimeFormat("en-US", {...ET, hour: "numeric", minute: "2-digit"}),                 // what the axis shows
   day: new Intl.DateTimeFormat("en-US", {timeZone: "UTC", month: "short", day: "numeric"}),      // the chart's day marks are UTC midnights
   full: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}),
-  wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", day: "numeric"}),
+  wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}),   // "Fri Dec 11 open", month-first
 };
 // the card's "as of": the newest GEX snapshot and the newest candle in the file, not the time it was loaded
 function hmAsOf(h, tf){
@@ -2744,7 +2757,7 @@ function hmSessions(times){
   const opens = [], starts = [];
   times.forEach((t, i) => {
     const clock = hmFmt.hm.format(new Date(t * 1000));
-    if(clock === "09:30"){ const q = Object.fromEntries(hmFmt.wd.formatToParts(new Date(t * 1000)).map(x => [x.type, x.value])); opens.push([t, `${q.weekday} ${q.day}`]); }
+    if(clock === "09:30"){ const q = Object.fromEntries(hmFmt.wd.formatToParts(new Date(t * 1000)).map(x => [x.type, x.value])); opens.push([t, `${q.weekday} ${q.month} ${q.day}`]); }
     if(i === 0 || clock === "18:00" || t - times[i - 1] > 3600) starts.push(i);
   });
   return {opens, starts};
@@ -3145,6 +3158,8 @@ async function loadScreener(){
   try { got = await (await fetchFresh(STATIC ? "data/screener.json" : "/api/screener")).json(); }
   catch(e){ if(!scr) $("drvRows").innerHTML = `<tr><td colspan="9" class="expl">${esc(offline())}</td></tr>`; }
   if(got && got.stocks && got.stocks.length) scr = got;
+  // an old page served while the app builds a new one behind it: ask again shortly
+  if(got && got.refreshing && !scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 4000);
   if(!(scr && scr.stocks && scr.stocks.length)){
     if(!scrRetry && page === "screener") scrRetry = setTimeout(() => { scrRetry = null; loadScreener(); }, 5000);
     return;
@@ -3158,6 +3173,21 @@ function spark(v){
 }
 const earnSoon = e => e && (Date.parse(e.date + "T12:00:00Z") - Date.now()) / 864e5 <= 7;
 const earnTxt = e => e ? new Date(e.date + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"}) + (e.when ? " · " + (e.when === "before open" ? "BMO" : "AMC") : "") : "-";
+// how far the earnings calendar reaches: "none by Jan 12" only inside it, "unavailable" (and why) outside it. This PC's
+// copy stopped at Dec 1 while the page said "No driver reports in the next 30 days" (site sweep, 13 Dec 2026)
+const ymdShort = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {month: "short", day: "numeric", timeZone: "UTC"});
+function earnReach(today){
+  const th = scr && scr.earnings_through, ok = !!th && th >= today;
+  const why = th ? `the earnings calendar ends ${ymdShort(th)}${scr.earnings_error ? ": " + scr.earnings_error : ""}` : (scr && scr.earnings_error) || "no earnings calendar";
+  return {ok, th, why};
+}
+function earnCell(r, today){
+  const R = earnReach(today);
+  // "last:" only while the calendar reaches today: past its end a later report may be missing (code review)
+  if(r.earnings) return esc((r.earnings.date < today ? (R.ok ? "last: " : "reported ") : "") + earnTxt(r.earnings));
+  if(R.ok && r.earn_known !== false) return `<span class="dim" title="No report in the calendar through ${esc(ymdShort(R.th))}">none by ${esc(ymdShort(R.th))}</span>`;
+  return `<span class="dim" title="${esc(R.ok ? "Not in the hosted site's calendar" : R.why)}">unavailable</span>`;
+}
 function renderScreener(){
   if(!scr || !scr.stocks){ return; }
   const k = market === "ES" ? "es" : "nq", T = (scr.totals || {})[market] || {}, F = T.futures;
@@ -3173,10 +3203,14 @@ function renderScreener(){
   const pts = T.pts || 0, ext = T.ext_pts || 0, by = scr.stocks.filter(r => r["pts_" + k] != null).sort((a, b) => b["pts_" + k] - a["pts_" + k]);
   const top = by[0], bot = by[by.length - 1], up = T.up || 0, dn = T.down || 0;
   const sg = (x, d = 1) => `<b class="${x > 0 ? "good" : x < 0 ? "bad" : ""}">${signed(x, d)}</b>`;
+  // every price carries its own time, not the fetch time: on a Sunday Friday's close read "fetched 4:28 PM ET" and the
+  // future's change "0.00 pts" (Yahoo's day had no trade yet), next to Friday's stock move (site sweep, 13 Dec 2026)
+  const scrPh = sessionPhase(new Date(), data && data.calendar).phase, scrLive = scrPh === "cash session" || scrPh === "after the close";
+  const fAt = F && F.time ? ` · ${tmET(Date.parse(F.time))} ET` : scr.fetched ? ` · fetched ${tmET(Date.parse(scr.fetched))} ET` : "";
   $("drvSum").innerHTML = `
-    <div class="drv-fut"><div class="eyebrow">${market} future${scr.fetched ? ` · fetched ${etTime(scr.fetched)} ET` : ""}</div><div class="big">${F ? num(F.price, 2) : "-"}</div>
-      <div class="drv-chg">${F ? sg(F.change, 2) + ` pts · ${signed(F.pct, 2)}%` : ""}</div></div>
-    <div class="drv-kv"><span>Top ${T.names || 0} stocks' move</span>${sg(pts)} <em>pts of ${market}</em></div>
+    <div class="drv-fut"><div class="eyebrow">${market} future${fAt}</div><div class="big">${F ? num(F.price, 2) : "-"}</div>
+      <div class="drv-chg">${F ? (F.change == null ? `<span class="dim">${esc(F.note || "change unavailable")}</span>` : sg(F.change, 2) + ` pts · ${signed(F.pct, 2)}%`) : ""}</div></div>
+    <div class="drv-kv"><span>Top ${T.names || 0} stocks' move${scrLive ? "" : ", last session"}</span>${sg(pts)} <em>pts of ${market}</em></div>
     <div class="drv-kv"><span>They make up</span><b>${num(T.weight, 1)}%</b> <em>of the ${market === "ES" ? "S&P 500" : "Nasdaq-100"}</em></div>
     ${ext ? `<div class="drv-kv"><span>Pre / after-hours moves imply</span>${sg(ext)} <em>pts</em></div>` : ""}
     <div class="drv-breadth" title="${up} up, ${dn} down"><i class="good" style="flex:${up}"></i><i class="bad" style="flex:${dn}"></i></div>
@@ -3192,10 +3226,11 @@ function renderScreener(){
   const soon = scr.stocks.filter(r => r["w_" + k] && r.earnings && (r.earnings.date >= todayET || r.earn_move))
     .sort((a, b) => a.earnings.date.localeCompare(b.earnings.date)).slice(0, 8);
   $("drvEarn").innerHTML = soon.length ? soon.map(r => `<span class="drv-e${earnSoon(r.earnings) ? " hot" : ""}"${r.earn_move ? ` title="Options price ±${num(r.earn_move.pct, 1)}% through the ${esc(r.earn_move.expiry.slice(5))} expiry (at-the-money straddle)"` : ""}><b>${esc(r.symbol)}</b>${esc(earnTxt(r.earnings))}${r.earn_move ? `<i>±${num(r.earn_move.pct, 1)}% · ±${num(Math.abs(r["earn_pts_" + k] || 0), 0)} ${esc(market)} pts</i>` : ""}</span>`).join("")
-    : `<span class="expl">No driver reports in the next 30 days.</span>`;
+    : earnReach(todayET).ok ? `<span class="expl">No driver reports through ${esc(ymdShort(scr.earnings_through))}.</span>`
+    : `<span class="expl">Earnings dates unavailable: ${esc(earnReach(todayET).why)}.</span>`;
   // table
-  const scrPh = sessionPhase(new Date(), data && data.calendar).phase, scrLive = scrPh === "cash session" || scrPh === "after the close";
-  if($("drvBarsH")) $("drvBarsH").textContent = scrLive ? "Points contribution today" : "Points contribution, last session";
+  const lastDay = scr.prices_asof ? new Date(scr.prices_asof).toLocaleDateString("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}) : "last session";
+  if($("drvBarsH")) $("drvBarsH").textContent = scrLive ? "Points contribution today" : `Points contribution, ${lastDay}`;
   $("drvHead").innerHTML = SCR_COLS.map(([c, t]) => `<th data-k="${c}" class="${scrSort === c ? "on" : ""}" aria-sort="${scrSort === c ? (scrDir > 0 ? "ascending" : "descending") : "none"}">${c === "pct" && !scrLive ? "Last session" : t}${scrSort === c ? (scrDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
   [...$("drvHead").children].forEach(th => th.onclick = () => { const c = th.dataset.k;
     if(scrSort === c) scrDir = -scrDir; else { scrSort = c; scrDir = c === "symbol" ? 1 : -1; }
@@ -3212,10 +3247,10 @@ function renderScreener(){
       <td class="m">${num(r["w_" + k], 2)}%</td>
       <td class="m drv-imp ${cls(v)}">${v == null ? "-" : signed(v, 1)}</td>
       <td class="m${r.rel_volume >= 1.5 ? " hot" : ""}">${r.rel_volume == null ? "-" : num(r.rel_volume, 1) + "×"}</td>
-      <td class="m${earnSoon(r.earnings) ? " hot" : ""}${r.earnings && r.earnings.date < todayET ? " c-ink3" : ""}">${r.earnings && r.earnings.date < todayET ? "last: " : ""}${esc(earnTxt(r.earnings))}</td></tr>`; }).join("");
-  const when = new Date(scr.fetched).toLocaleString("en-US", {...ET, hour: "numeric", minute: "2-digit"});
+      <td class="m${earnSoon(r.earnings) ? " hot" : ""}${r.earnings && r.earnings.date < todayET ? " c-ink3" : ""}">${earnCell(r, todayET)}</td></tr>`; }).join("");
+  const when = tmET(Date.parse(scr.prices_asof || scr.fetched));
   const wd = scr.weights_asof ? new Date(scr.weights_asof).toLocaleDateString("en-US", {...ET, month: "short", day: "numeric"}) : "?";
-  $("scrSub").textContent = `${rows.length} biggest ${market === "ES" ? "S&P 500" : "Nasdaq-100"} weights · prices ${when} ET · weights ${wd} · click a stock for its chart`;
+  $("scrSub").textContent = `${rows.length} biggest ${market === "ES" ? "S&P 500" : "Nasdaq-100"} weights · prices ${when} ET${scr.refreshing ? " (updating)" : ""} · weights ${wd} · click a stock for its chart`;
   [...$("drvRows").querySelectorAll("tr[data-sym]")].forEach(tr => tr.onclick = () => openStockChart(tr.dataset.sym));
 }
 

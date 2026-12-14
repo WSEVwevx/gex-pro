@@ -4,7 +4,9 @@
              the last good copy is kept, and feeds/index_weights.json is a dated fallback)
   prices     Yahoo Finance chart data incl. pre-market and after-hours (exchange data delayed)
   volume     today's volume vs the 3-month average (daily bars, refreshed every 12 h)
-  earnings   Nasdaq.com's earnings calendar, the next 30 days (refreshed every 6 h)
+  earnings   Nasdaq.com's earnings calendar, the next 30 days (refreshed every 6 h). Where api.nasdaq.com is switched
+             off (this PC, hostswitch) the dates come from the hosted site's own build, which reads Nasdaq.com on
+             GitHub's servers (HOSTED): this computer never asks Nasdaq. The page says how far the calendar reaches.
 
 Points contribution = index weight x the stock's % move x the futures price: roughly how many NQ / ES
 points that stock's move is worth. An approximation (weights drift intraday, futures carry a basis).
@@ -15,6 +17,7 @@ import html
 import json
 import logging
 import math
+import os
 import re
 import threading
 import time
@@ -36,10 +39,13 @@ WEIGHTS_URL = {"NQ": "https://www.slickcharts.com/nasdaq100", "ES": "https://www
 INTRADAY = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1d&interval=5m&includePrePost=true"
 DAILY = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=3mo&interval=1d"
 EARNINGS = "https://api.nasdaq.com/api/calendar/earnings?date={d}"
+HOSTED = "https://wsevwevx.github.io/gex-pro/data/screener.json"   # the hosted build's page ($GEXPRO_SCREENER_MIRROR)
+EARN_DAYS = 30
 FUTURES = {"NQ": "NQ=F", "ES": "ES=F"}
 FALLBACK = Path(__file__).with_name("index_weights.json")
 ROW = re.compile(r'<tr><td>\d+</td><td[^>]*><a href="/symbol/([^"]+)">([^<]*)</a></td><td><a[^>]*>[^<]*</a></td><td>([\d.]+)%</td>')
 WHEN = {"time-pre-market": "before open", "time-after-hours": "after close"}
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def unescape(s: str) -> str:
@@ -76,8 +82,14 @@ def parse_intraday(raw: bytes) -> Optional[dict]:
     if not (math.isfinite(price) and math.isfinite(prev)) or price <= 0 or prev <= 0:
         return None
     reg = (m.get("currentTradingPeriod") or {}).get("regular") or {}
+    t = m.get("regularMarketTime")
+    t = int(t) if isinstance(t, (int, float)) and math.isfinite(t) and t > 0 else None
     out = {"price": price, "prev": prev, "pct": (price / prev - 1) * 100, "volume": m.get("regularMarketVolume"), "ext": None,
-           "bars": _bars(r), "session": [reg.get("start"), reg.get("end")]}
+           "bars": _bars(r), "session": [reg.get("start"), reg.get("end")],
+           # the price's own time; on a weekend a future's newest trade is Friday's, before the day Yahoo now reports
+           # (its "previous close" is then that same price: a change of 0 that is no move; site sweep, 13 Dec 2026)
+           "time": datetime.fromtimestamp(t, timezone.utc).isoformat() if t else None,
+           "traded": None if t is None or not reg.get("start") else t >= reg["start"]}
     closes = ((r.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
     last = next(((t, c) for t, c in zip(reversed(r.get("timestamp") or []), reversed(closes)) if c and _ok(c)), None)
     if last and reg.get("start") and reg.get("end"):
@@ -114,9 +126,12 @@ def parse_earnings(raw: bytes, day: str) -> dict:
 
 class Drivers:
     def __init__(self, cache_path: Optional[Path] = None, ttl_s: float = 120.0, top: int = 15,
-                 opener: Callable = urllib.request.urlopen, clock: Callable[[], float] = time.time):
+                 opener: Callable = urllib.request.urlopen, clock: Callable[[], float] = time.time, background: bool = False):
         self.cache_path, self.ttl_s, self.top, self.opener, self.clock = cache_path, ttl_s, top, opener, clock
-        self._lock = threading.Lock()
+        self.background = background            # the local app: past its life the page is served at once, rebuilt behind
+        self._lock = threading.Lock()           # quick state (_out, _fetched, _charts, _refreshing)
+        self._build_lock = threading.Lock()     # one build at a time
+        self._refreshing = False
         self._slow = {"weights": None, "weights_at": 0.0, "earnings": {}, "earnings_at": 0.0, "daily": {}}
         self._prices: dict = {}
         self._out: Optional[dict] = None
@@ -158,9 +173,12 @@ class Drivers:
                     S["weights"] = json.loads(FALLBACK.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     S["weights"] = None
-        if now - S["earnings_at"] >= 6 * 3600:
+        if now - S["earnings_at"] >= 6 * 3600 and hostswitch.why_off(EARNINGS):
+            if now >= S.get("earnings_retry_at", 0):
+                self._earnings_from_hosted(now)
+        elif now - S["earnings_at"] >= 6 * 3600:
             today = datetime.fromtimestamp(now, NY).date()
-            days = [today + timedelta(days=i) for i in range(-1, 31)]
+            days = [today + timedelta(days=i) for i in range(-1, EARN_DAYS + 1)]
             days = [d for d in days if d.weekday() < 5]
             with ThreadPoolExecutor(max_workers=4) as ex:
                 raws = list(ex.map(lambda d: self._try(EARNINGS.format(d=d.isoformat())), days))
@@ -169,7 +187,11 @@ class Drivers:
                 for d, raw in zip(days, raws):
                     for sym, e in (parse_earnings(raw, d.isoformat()) if raw else {}).items():
                         cal.setdefault(sym, e)            # earliest date first: the next report
-                S["earnings"], S["earnings_at"] = cal, now
+                S.update(earnings=cal, earnings_at=now, earnings_asof=datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                         earnings_through=(today + timedelta(days=EARN_DAYS)).isoformat(), earnings_via=None,
+                         earnings_covered=None, earnings_error=None)
+            else:
+                S["earnings_error"] = "Nasdaq.com did not answer"
         stale = [s for s in symbols_hint if now - (S["daily"].get(s) or {}).get("at", 0) >= 12 * 3600
                  or "bars" not in (S["daily"].get(s) or {})]            # copies cached before the charts had bars
         if stale:
@@ -185,6 +207,43 @@ class Drivers:
                 self.cache_path.write_text(json.dumps(S), encoding="utf-8")
             except OSError:
                 pass
+
+    def _earnings_from_hosted(self, now: float) -> None:
+        """api.nasdaq.com is switched off here: the earnings dates of the hosted build's page, which read Nasdaq.com on
+        GitHub's servers, with the time it read them and the last day its calendar covers. Its stocks are the same top
+        names (same weights source); a stock it does not list stays unavailable, never "none". A copy of a copy is
+        refused, and a failure keeps the last good dates (their own as-of time) and tries again in an hour."""
+        S = self._slow
+        url = os.environ.get("GEXPRO_SCREENER_MIRROR") or HOSTED
+        try:
+            d = json.loads(self._get(url))
+            asof, through = d.get("earnings_asof"), d.get("earnings_through")
+            if d.get("earnings_via"):
+                raise ValueError("it holds a copy itself, not Nasdaq.com's own answer")
+            if not (isinstance(asof, str) and isinstance(through, str) and DAY.fullmatch(through) and isinstance(d.get("stocks"), list)):
+                raise ValueError("it carries no earnings calendar")
+            stocks = [s for s in d["stocks"] if isinstance(s, dict) and isinstance(s.get("symbol"), str)]
+            # only well-formed dates reach the page, which sorts and compares them as YYYY-MM-DD text
+            cal = {s["symbol"].replace("-", "."): {"date": e["date"], "when": e.get("when") if e.get("when") in WHEN.values() else ""}
+                   for s in stocks for e in [s.get("earnings")] if isinstance(e, dict) and isinstance(e.get("date"), str) and DAY.fullmatch(e["date"])}
+            S.update(earnings=cal, earnings_at=now, earnings_asof=asof, earnings_through=through, earnings_via="hosted",
+                     earnings_covered=sorted(s["symbol"] for s in stocks), earnings_error=None)
+        except Exception as e:                      # noqa: BLE001 - any failure: unavailable, with the reason
+            log.info("drivers: hosted earnings %s failed: %s", url, e)
+            S["earnings_retry_at"] = now + 3600       # again in an hour; earnings_at stays the last good read
+            S["earnings_error"] = f"the hosted site's copy could not be read ({e})"
+
+    def _earnings_meta(self) -> dict:
+        """How far the earnings calendar reaches, when it was read and by whom, for the page and Data health."""
+        S = self._slow
+        at = S.get("earnings_at") or 0
+        asof = S.get("earnings_asof") or (datetime.fromtimestamp(at, timezone.utc).isoformat() if at and S.get("earnings") else None)
+        through = S.get("earnings_through") or ((datetime.fromtimestamp(at, NY).date() + timedelta(days=EARN_DAYS)).isoformat()
+                                                if asof else None)    # a copy saved before these fields: read at earnings_at
+        off = hostswitch.why_off(EARNINGS)
+        return {"earnings_asof": asof, "earnings_through": through, "earnings_via": S.get("earnings_via"),
+                "earnings_source": "Nasdaq.com, read by the hosted site's build" if S.get("earnings_via") == "hosted" else "Nasdaq.com",
+                "earnings_error": S.get("earnings_error") or (f"Nasdaq.com: {off}" if off and not asof else None)}
 
     def peek(self) -> Optional[dict]:
         """The last built page without waiting: None until the first load (about 30 s) finishes."""
@@ -212,11 +271,39 @@ class Drivers:
             out.append((s.replace(".", "-"), name, nq.get(s, (None, 0.0))[1], es.get(s, (None, 0.0))[1]))
         return out
 
-    def get(self) -> dict:
+    def get(self, wait: bool = False) -> dict:
+        """The page, rebuilt at most every ttl_s. With background=True (the local app) an old page is served at once,
+        marked "refreshing", while a new one is built behind it: a cold Screener open waited 2.15 s on ~32 Yahoo calls
+        (speed budget, 13 Dec 2026). Every price carries its own time, so the old page reads as what it is. wait=True,
+        or background=False (the hosted build, tests), builds first."""
+        now = self.clock()
         with self._lock:
+            out = self._out
+            if out is not None and now - self._fetched < self.ttl_s:
+                return dict(out, refreshing=True) if self._refreshing else out     # a build behind has started
+            if out is not None and self.background and not wait:
+                if not self._refreshing:
+                    self._refreshing = True
+                    threading.Thread(target=self._build_behind, name="drivers-refresh", daemon=True).start()
+                return dict(out, refreshing=True)
+        return self._build()
+
+    def _build_behind(self) -> None:
+        try:
+            self._build()
+        except Exception:                           # noqa: BLE001 - the old page stays; tried again in 30 s
+            log.exception("drivers: background refresh failed")
+            with self._lock:                        # the build stamped its start: let a new one run soon (code review)
+                self._fetched = self.clock() - self.ttl_s + 30
+        finally:
+            with self._lock:
+                self._refreshing = False
+
+    def _build(self) -> dict:
+        with self._build_lock:
             now = self.clock()
             if self._out is not None and now - self._fetched < self.ttl_s:
-                return self._out
+                return self._out                    # built by another caller while this one waited
             self._fetched = now
             self._refresh_slow(now, [])
             uni = self.universe()
@@ -239,11 +326,13 @@ class Drivers:
                     continue
                 d = self._slow["daily"].get(sym) or {}
                 e = self._slow["earnings"].get(sym.replace("-", ".")) or self._slow["earnings"].get(sym)
+                covered = self._slow.get("earnings_covered")
                 row = {"symbol": sym, "name": name, "price": p["price"], "pct": p["pct"], "change": p["price"] - p["prev"],
                        "ext": p["ext"], "volume": p["volume"], "avg_volume": d.get("avg_volume"),
                        "rel_volume": p["volume"] / d["avg_volume"] if p["volume"] and d.get("avg_volume") else None,
                        "w_nq": w_nq, "w_es": w_es, "spark": (d.get("spark") or []) + [round(p["price"], 2)],
-                       "earnings": e, "earn_move": None, "stale": p["stale"]}
+                       "earnings": e, "earn_known": bool(e) or covered is None or sym in covered,
+                       "earn_move": None, "stale": p["stale"]}
                 for m, w in (("nq", w_nq), ("es", w_es)):
                     f = fut[m.upper()]
                     row["pts_" + m] = w / 100 * p["pct"] / 100 * f["price"] if f and w else None
@@ -254,7 +343,10 @@ class Drivers:
             for m in ("NQ", "ES"):
                 k, f = m.lower(), fut[m]
                 rows = [r for r in stocks if r["w_" + k]]
-                totals[m] = {"futures": {"price": f["price"], "change": f["price"] - f["prev"], "pct": f["pct"]} if f else None,
+                moved = f is not None and f.get("traded") is not False
+                totals[m] = {"futures": {"price": f["price"], "time": f.get("time"),
+                                         "change": f["price"] - f["prev"] if moved else None, "pct": f["pct"] if moved else None,
+                                         "note": None if moved else "no trade yet in the session"} if f else None,
                              "names": len(rows), "weight": sum(r["w_" + k] for r in rows),
                              "pts": sum(r["pts_" + k] or 0 for r in rows), "ext_pts": sum(r["ext_pts_" + k] or 0 for r in rows),
                              "up": sum(r["pct"] > 0 for r in rows), "down": sum(r["pct"] < 0 for r in rows)}
@@ -264,10 +356,15 @@ class Drivers:
                                           "intraday": self._prices[r["symbol"]].get("bars") or [],
                                           "daily": (self._slow["daily"].get(r["symbol"]) or {}).get("bars") or []} for r in stocks}
             W = self._slow["weights"] or {}
+            times = [p["time"] for p in (self._prices.get(r["symbol"]) for r in stocks) if p and p.get("time")]
             self._out = {"fetched": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                         "prices_asof": max(times) if times else None,     # the newest stock price's own time
                          "weights_asof": W.get("asof"), "weights_source": W.get("source"),
+                         **self._earnings_meta(),
                          "source": "Weights: slickcharts.com. Prices: Yahoo Finance, delayed. Earnings: Nasdaq.com"
-                                   + (" (switched off on this computer)." if hostswitch.why_off(EARNINGS) else "."),
+                                   + ((", read by the hosted site's build (this computer never asks Nasdaq.com)."
+                                       if self._slow.get("earnings_via") == "hosted" else " (switched off on this computer).")
+                                      if hostswitch.why_off(EARNINGS) else "."),
                          "totals": totals, "stocks": stocks}
             return self._out
 

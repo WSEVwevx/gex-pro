@@ -98,6 +98,9 @@ a{color:var(--ink2)}
 .tk .rg.POSITIVE{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent)} .tk .rg.NEGATIVE{color:var(--neg);background:color-mix(in srgb,var(--neg) 12%,transparent)}
 .tk .rg.INDETERMINATE{color:var(--zg);background:color-mix(in srgb,var(--zg) 10%,transparent)}
 .tk em{font-style:normal;color:var(--ink4)} .tk b{font-weight:600;color:var(--ink2)}
+/* a narrow desktop window: both markets fit the strip (sweep L4, 13 Dec 2026: at 900 px ES's PW, EM and NET ran past the
+   right edge, 1096 px of strip in 900); NET is on the Levels page */
+@media(max-width:1180px){.tk{gap:var(--sp-2);padding:0 var(--sp-3)}.tk .tk-net{display:none}}
 
 /* page navigation: one row of words under the top bar (scrolls sideways on a phone; never wraps into rows) */
 .side{grid-area:side;position:relative;display:flex;align-items:stretch;gap:var(--sp-1);padding:0 var(--sp-4);background:var(--bar);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;white-space:nowrap}
@@ -502,6 +505,8 @@ body:not(.notes) .stats.keys .stat .s{display:block}
 .lib-nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:22px;padding-top:var(--sp-4);border-top:1px solid var(--line)}
 /* Levels page: today's plan and the change feed */
 .plan-row{margin-top:var(--sp-3)}
+/* cards side by side end on one line (sweep L8, 13 Dec 2026: the Plan card 588 px beside a 435 px Level map); content stays at the top */
+.grid2.eq,.qt-grid.eq{align-items:stretch}
 /* small layout helpers (instead of inline styles): spacing on the 4 px scale, legend swatches by meaning */
 .mt-2{margin-top:var(--sp-2)}.mt-3{margin-top:var(--sp-3)}.mb-0{margin-bottom:0}.mb-2{margin-bottom:var(--sp-2)}.ml-2{margin-left:var(--sp-2)}.px-4{padding-left:var(--sp-4);padding-right:var(--sp-4)}.ox-auto{overflow-x:auto}
 .acc-pos{--accent:var(--pos)}
@@ -669,6 +674,9 @@ body.stale-data #lvHead .lvh-px .eyebrow::after{content:var(--stale-text);margin
    with narrower padding and wrapping headers, instead of scrolling sideways inside it (checked at 900 px: 638 of 638);
    the Levels page's Level history one step smaller (NQ's 9 price columns: 660 -> 638 of 638, 8 Dec 2026) */
 @media(min-width:821px) and (max-width:1180px){.trk-log table,.scr-wrap table{min-width:0}.trk-log th,.trk-log td,.scr-wrap th,.scr-wrap td{padding-left:var(--sp-1);padding-right:var(--sp-1)}.trk-log thead th,.scr-wrap thead th{white-space:normal}.ld-strip{flex-wrap:wrap}#lhTable td,#lhTable th{font-size:var(--fs-sm)}}
+/* the session log and the drivers table fit a 900 px window without scrolling inside their card (sweep L5/L6, 13 Dec */
+/* 2026: 689 px in 636 and 668 in 634): a size smaller, tags and earnings wrap, the weekday folds into the tooltip */
+@media(min-width:821px) and (max-width:1180px){.trk-log td,.trk-log th,.scr-wrap td,.scr-wrap th{font-size:var(--fs-sm)}.trk-log .trk-tag{white-space:normal;margin-left:0;padding:0 var(--sp-1)}.trk-log .trk-wd{display:none}.scr-wrap td:last-child{white-space:normal}}
 .trk-disclaimer{margin:var(--sp-3) 0 0;max-width:none}
 
 
