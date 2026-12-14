@@ -89,7 +89,16 @@ def _saved_map(m: dict) -> dict:
     return {k: m.get(k) for k in keep}
 
 
-def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
+def _forward_overnight(fwd: Optional[dict], asof: datetime) -> bool:
+    """True when the reference is a parity forward from options trading outside the cash session (Cboe's GTH)."""
+    import re
+    from . import marketcal
+    # "SPXW 2026-12-14 parity forward", never "quoted price (no parity forward fitted)"
+    return bool(fwd and fwd.get("options_live") and re.match(r"\S+ \d{4}-\d{2}-\d{2} parity forward", fwd.get("reference_source") or "")
+                and marketcal.session_state(asof) != "RTH")
+
+
+def run_pipeline(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
              alerts: Optional[AlertEngine] = None, futures_ref: Optional[tuple] = None) -> dict:
     src = SOURCES[cfg.source]
     snap = provider.fetch_snapshot(cfg.source, cfg.engine.max_dte, cfg.engine.include_0dte)
@@ -144,6 +153,10 @@ def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
     summary["ref_time"] = snap.spot_time.isoformat() if snap.spot_time else None
     if res.forward and res.forward.get("moved_at"):
         summary["ref_time"] = res.forward["moved_at"]          # the futures bar the reference came from
+    elif _forward_overnight(res.forward, snap.fetched_at):
+        # Cboe's overnight session: the reference is the option quotes' own parity forward, so it has their time, not
+        # the index's Friday close (site sweep, 14 Dec 2026: "Dec 11, 4:00 PM ET" over a Monday 1:31 AM price)
+        summary["ref_time"] = snap.fetched_at.isoformat()
 
     summary["etf"] = next((c.root for c in snap.contracts if c.group_strike is not None), None)
     summary["provider"] = getattr(provider, "last_label", None) or getattr(provider, "label", getattr(provider, "name", "?").upper())

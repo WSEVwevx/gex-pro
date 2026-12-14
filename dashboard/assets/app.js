@@ -742,6 +742,15 @@ function stateSentence(o){
   // a reading of an earlier session is told as what it was, with its day, never in the present tense
   return o.past ? `As of ${o.past}, ` + (out[0] === "Z" ? "z" : "") + out.slice(out[0] === "Z" ? 1 : 0).replace(/\b(is|has)\b/g, v => v === "is" ? "was" : "had") : out;
 }
+// the line under the headline: the number actually converted, so the sum adds up (site sweep, 14 Dec 2026: it showed the
+// index's Friday close, 7,066.17, under an overnight parity forward of 7,104.30 × basis)
+function refSub(s, w, mp){
+  const f = s.forward || {}, rs = f.reference_source || "";
+  if(f.moved_at) return `The live ${esc(w.market || market)} future: ${esc(w.source)} options are not trading, so the levels keep the close's open interest and vols`;
+  const what = /^\S+ \d{4}-\d{2}-\d{2} parity forward/.test(rs) ? `${esc(rs.split(" ")[0])} options' forward${/carried back/.test(rs) ? ", carried back" : ""}` : esc(w.source);
+  const conv = mp.method === "offset" ? `${mp.offset < 0 ? "−" : "+"} basis ${num(Math.abs(mp.offset), 2)}` : `× basis ${num(mp.factor, 5)}`;
+  return `${what} ${num(s.ref_price, 2)} ${conv}, not the live futures price`;
+}
 function renderHero(w, s, L, X, ref){
   const R = {POSITIVE:["Positive gamma","+","var(--pos)","Modeled dealers are long gamma, so their hedging leans against moves. That tends to mean tighter ranges and more mean reversion."],
              NEGATIVE:["Negative gamma","-","var(--neg)","Modeled dealers are short gamma, so their hedging follows the move. That tends to mean wider ranges and more trend days."],
@@ -757,7 +766,7 @@ function renderHero(w, s, L, X, ref){
   const says = {POSITIVE: "hedging leans against moves", NEGATIVE: "moves can extend", INDETERMINATE: "no clear tilt either way"}[s.regime] || "no usable estimate";
   const mp = w.result.mapped && w.result.mapped.mapping;     // the headline is the index converted with the frozen basis
   const pOld = oldDay(s.ref_time), rOld = oldDay(s.asof);
-  $("lvHead").innerHTML = `<div class="lvh-px"><div class="eyebrow">${esc(market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}${refAt(s.ref_time)}${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}</div><div class="lvh-big">${num(ref)}</div>${mp ? `<div class="lvh-sub">${esc(w.source)} ${num(mp.source_ref, 2)} × basis ${num(mp.factor, 5)}, not the live futures price</div>` : ""}${srcBadge(s)}</div>
+  $("lvHead").innerHTML = `<div class="lvh-px"><div class="eyebrow">${esc(market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}${refAt(s.ref_time)}${pOld ? ` <b class="c-warn">from ${esc(pOld)}</b>` : ""}</div><div class="lvh-big">${num(ref)}</div>${mp ? `<div class="lvh-sub">${refSub(s, w, mp)}</div>` : ""}${srcBadge(s)}</div>
     <div class="lvh-rg"><div class="eyebrow"><span class="wide-only">Gamma </span>regime (model)</div><div class="lvh-regime ${rc}">${R[0]}</div>
       <div class="lvh-sub">${sig == null ? "" : `${num(Math.abs(sig), 1)}σ ${sig >= 0 ? "above" : "below"} zero gamma · `}${says}</div></div>
     <div class="lvh-net"><div class="eyebrow">Net gamma, all expiries</div><div class="lvh-mid ${s.net >= 0 ? "c-pos" : "c-neg"}">${money(s.net)}</div><div class="lvh-sub">per 1% move</div></div>
@@ -2379,7 +2388,10 @@ function renderTrack(){
   const proof = trk.proof_url ? ` Every plan and grade is committed to a public git branch as it happens: <a href="${esc(trk.proof_url)}" target="_blank" rel="noopener">the history</a>.` : "";
   $("trkNote").innerHTML = ((S.early ? `Early days: ${n} graded session${n === 1 ? "" : "s"}; the numbers need about ${trk.rules.min_sample} sessions before they mean much, and 100+ to be convincing.` : "") + proof).trim();
   // scorecard
-  const row = (name, st, meaning) => st ? `<tr><td>${name}</td><td class="m"><b>${pct(st.rate)}</b></td><td class="m">${st.n ? `${st.k}/${st.n}` : "-"}</td><td class="m">${ciTxt(st)}</td><td class="trk-mean">${meaning}</td></tr>` : "";
+  // a test with no sessions yet says so, not "-" (site sweep, 14 Dec 2026)
+  const row = (name, st, meaning) => !st ? "" : !st.n ? `<tr><td>${name}</td><td class="m dim">no sessions yet</td><td class="m">0</td><td class="m"></td><td class="trk-mean">${meaning}</td></tr>`
+    : `<tr><td>${name}</td><td class="m"><b>${pct(st.rate)}</b></td><td class="m">${st.k}/${st.n}</td><td class="m">${ciTxt(st)}</td><td class="trk-mean">${meaning}</td></tr>`;
+  const rmx = x => x.mean == null ? `<span class="dim">none yet</span>` : `<b>${num(x.mean, 2)}×</b>`;
   const rp = (S.range_em || {}).positive || {}, rn = (S.range_em || {}).negative || {};
   // a verdict needs a few sessions on each side; one day proves nothing either way
   const regimeVerdict = rp.n >= 5 && rn.n >= 5 ? (rn.mean > rp.mean ? `<span class="trk-tag good">as modeled</span>` : `<span class="trk-tag bad">not as modeled</span>`)
@@ -2395,7 +2407,7 @@ function renderTrack(){
     ${row("Whole session inside the band", S.em_range, "Both the high and the low stayed inside the band.")}
     ${row("Broke above the band", S.em_up_break, "The high went past the upper edge.")}
     ${row("Broke below the band", S.em_down_break, "The low went past the lower edge.")}
-    <tr><td>Range: positive vs negative gamma</td><td class="m"><b>${rp.mean == null ? "-" : num(rp.mean, 2) + "×"}</b> vs <b>${rn.mean == null ? "-" : num(rn.mean, 2) + "×"}</b></td><td class="m">${rp.n || 0} / ${rn.n || 0}</td><td class="m">-</td>
+    <tr><td>Range: positive vs negative gamma</td><td class="m">${rmx(rp)} vs ${rmx(rn)}</td><td class="m">${rp.n || 0} / ${rn.n || 0}</td><td class="m"></td>
       <td class="trk-mean">Session range in expected moves. The model says negative gamma runs wider. ${regimeVerdict}</td></tr>
     ${row("Call wall held when touched", S.call_wall.held, `Reached on ${S.call_wall.touched.k} of ${S.call_wall.touched.n} sessions with a wall above.`)}
     ${row("Put wall held when touched", S.put_wall.held, `Reached on ${S.put_wall.touched.k} of ${S.put_wall.touched.n} sessions with a wall below.`)}
@@ -3148,6 +3160,15 @@ $("hmLevels").addEventListener("change", e => { hmShowLv = e.target.checked; sto
 
 // ---------- screener: the stocks that move NQ and ES (index weights x today's move, in futures points)
 let scr = null, scrSort = store.get("gex.drvsort", "impact"), scrDir = Number(store.get("gex.drvdir", "-1")) || -1;
+const extAt = e => `${e.session === "pre" ? "Pre-market" : "After-hours"} trade${e.time ? ", " + tmET(Date.parse(e.time)) + " ET" : ""}`;
+// which extended session the summary's points come from, with the newest print's time (site sweep, 14 Dec 2026: Friday
+// evening's prints read "PRE" on Monday at 1 AM)
+function extLabel(rows){
+  const ex = rows.map(r => r.ext).filter(Boolean), kinds = new Set(ex.map(e => e.session));
+  const t = Math.max(...ex.map(e => Date.parse(e.time || "")).filter(isFinite));
+  const what = kinds.size > 1 ? "Pre / after-hours moves" : kinds.has("pre") ? "Pre-market moves" : "After-hours moves";
+  return `${what}${isFinite(t) ? ` (to ${tmET(t)} ET)` : ""} imply`;
+}
 const SCR_COLS = [["symbol", "Stock"], ["spark", "20 days"], ["price", "Price"], ["pct", "Today"], ["ext", "Pre / after"],
   ["weight", "Weight"], ["impact", "Index pts"], ["rel_volume", "Rel vol"], ["earnings", "Earnings"]];
 // right after the app starts the first Screener download takes about 30 s: until a page with stocks arrives, ask
@@ -3212,7 +3233,7 @@ function renderScreener(){
       <div class="drv-chg">${F ? (F.change == null ? `<span class="dim">${esc(F.note || "change unavailable")}</span>` : sg(F.change, 2) + ` pts · ${signed(F.pct, 2)}%`) : ""}</div></div>
     <div class="drv-kv"><span>Top ${T.names || 0} stocks' move${scrLive ? "" : ", last session"}</span>${sg(pts)} <em>pts of ${market}</em></div>
     <div class="drv-kv"><span>They make up</span><b>${num(T.weight, 1)}%</b> <em>of the ${market === "ES" ? "S&P 500" : "Nasdaq-100"}</em></div>
-    ${ext ? `<div class="drv-kv"><span>Pre / after-hours moves imply</span>${sg(ext)} <em>pts</em></div>` : ""}
+    ${ext ? `<div class="drv-kv"><span>${extLabel(scr.stocks)}</span>${sg(ext)} <em>pts</em></div>` : ""}
     <div class="drv-breadth" title="${up} up, ${dn} down"><i class="good" style="flex:${up}"></i><i class="bad" style="flex:${dn}"></i></div>
     <div class="drv-kv sm"><span>${up} up · ${dn} down</span>${top && top["pts_" + k] > 0 ? `<em>lifting most: <b>${esc(top.symbol)}</b> ${signed(top["pts_" + k], 1)}</em>` : ""}${bot && bot["pts_" + k] < 0 ? `<em>dragging most: <b>${esc(bot.symbol)}</b> ${signed(bot["pts_" + k], 1)}</em>` : ""}</div>`;
   // contribution bars, biggest push at the top
@@ -3243,7 +3264,7 @@ function renderScreener(){
       <td>${spark(r.spark)}</td>
       <td class="m">${num(r.price, 2)}</td>
       <td class="m ${cls(r.pct)}">${signed(r.pct, 2)}%</td>
-      <td class="m ${r.ext ? cls(r.ext.pct) : ""}">${r.ext ? `<span class="drv-tag">${r.ext.session === "pre" ? "PRE" : "AH"}</span>${signed(r.ext.pct, 2)}%` : "-"}</td>
+      <td class="m ${r.ext ? cls(r.ext.pct) : ""}"${r.ext ? ` title="${esc(extAt(r.ext))}"` : ` title="No pre-market or after-hours trade"`}>${r.ext ? `<span class="drv-tag">${r.ext.session === "pre" ? "PRE" : "AH"}</span>${signed(r.ext.pct, 2)}%` : "-"}</td>
       <td class="m">${num(r["w_" + k], 2)}%</td>
       <td class="m drv-imp ${cls(v)}">${v == null ? "-" : signed(v, 1)}</td>
       <td class="m${r.rel_volume >= 1.5 ? " hot" : ""}">${r.rel_volume == null ? "-" : num(r.rel_volume, 1) + "×"}</td>
