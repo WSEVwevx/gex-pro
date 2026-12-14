@@ -135,6 +135,10 @@ class Layout(unittest.TestCase):
     def test_charm_clock_fits_900(self):
         self.assertIn(".ck-clkw .ck-clkt th,.ck-clkw .ck-clkt td{padding:var(--sp-1)}", CSS)
 
+    def test_no_text_cursor_outside_fields(self):
+        # Edge's caret browsing drew a blinking cursor on every page where text was clicked; inputs keep theirs
+        self.assertIn("html{caret-color:transparent}input,textarea,select,[contenteditable]{caret-color:auto}", CSS)
+
     def test_preview_value_fits_1366(self):
         self.assertIn("@media(max-width:1600px){.ui-sw .pv-n{font-size:var(--fs-md)}}", CSS)
 

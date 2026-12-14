@@ -33,6 +33,9 @@
 @media(prefers-reduced-motion:reduce){:root{--t-fast:0ms; --t-std:0ms; --t-slow:0ms}}     /* the one switch: everything becomes instant */
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--page);color:var(--ink);font:var(--fs-md)/1.5 var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+/* no text cursor in read-only text: Edge's caret browsing (F7, it sticks in the app window's profile) drew one wherever
+   you clicked, on every page (owner, 14 Dec 2026); fields you type in keep theirs */
+html{caret-color:transparent}input,textarea,select,[contenteditable]{caret-color:auto}
 button{font:inherit;cursor:pointer;color:inherit}
 :focus-visible{outline:2px solid var(--pos);outline-offset:2px;border-radius:var(--r-2)}
 a{color:var(--ink2)}
