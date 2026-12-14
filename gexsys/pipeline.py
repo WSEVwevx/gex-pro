@@ -98,7 +98,7 @@ def _forward_overnight(fwd: Optional[dict], asof: datetime) -> bool:
                 and marketcal.session_state(asof) != "RTH")
 
 
-def run_pipeline(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
+def run_once(cfg: MarketConfig, provider, store: Optional[SnapshotStore] = None,
              alerts: Optional[AlertEngine] = None, futures_ref: Optional[tuple] = None) -> dict:
     src = SOURCES[cfg.source]
     snap = provider.fetch_snapshot(cfg.source, cfg.engine.max_dte, cfg.engine.include_0dte)
