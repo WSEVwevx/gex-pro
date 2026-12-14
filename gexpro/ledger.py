@@ -566,6 +566,8 @@ class Ledger:
         """Write every due row. Returns {"rows": n, "days": n}."""
         now = now or self._now()
         got = {"rows": 0, "days": 0}
+        if getattr(self, "base", None) is None:          # a hosted ledger before its build gave it the state folder
+            return got
         with self._lock:
             try:
                 keys = list(self.keys())
@@ -700,6 +702,8 @@ class Ledger:
     BACKUP_EVERY_S = 600
 
     def start(self) -> None:
+        if self.writer == "hosted":                      # the hosted build writes in build_static, never in a thread
+            return
         self.started = True
         self.started_at = self._now()
 

@@ -577,6 +577,9 @@ class Hosted(unittest.TestCase):
         self.assertIn("public archive branch", row["detail"])
         self.assertIsNone(row["error"])
         self.assertEqual(L.Ledger(None, None, lambda: [], writer="pc").build_static(None, self.state), {})
+        idle = L.Ledger(None, None, lambda: [("NQ", "NQ-OCC", "primary")], writer="hosted")
+        idle.start()
+        self.assertEqual((idle.run_once(), idle.started, idle.sources()), ({"rows": 0, "days": 0}, False, []))
 
     def test_added_to_the_archive_branch_once(self):
         from unittest import mock
