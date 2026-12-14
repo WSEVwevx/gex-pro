@@ -662,7 +662,8 @@ function render(){
     : s && s.backup ? ""          // the estimate is named by the Data chip and the price's "Estimate ·" tag (owner, 3 Dec 2026: no banner)
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
     : h.last_error && !h.holds_latest ? `<div class="banner" title="${esc(h.last_error)}">The options data source failed on its last try. Showing the last good numbers; retrying by itself. Details are on the Data health page.</div>`
-    : slow ? `<div class="banner">These levels are from ${esc(tmET(Date.parse(s.asof)))} ET (${ago(s.asof)}): the refresh is behind ${esc(STATE_WORD[stateAt(Date.now())] || "")}. Data health says why.</div>`
+    // kept on purpose (the source gave nothing usable since: _accept): still old, but the refresh is not what is behind
+    : slow ? `<div class="banner">These levels are from ${esc(tmET(Date.parse(s.asof)))} ET (${ago(s.asof)}): ${h.last_error && h.holds_latest ? "the options source has given nothing newer since" : "the refresh is behind"} ${esc(STATE_WORD[stateAt(Date.now())] || "")}. Data health says why.</div>`
     : lag ? `<div class="banner">The hosted data was built ${ago(data.now)}. GitHub runs the refresh on a schedule that sometimes runs late; this page picks up the next build by itself.</div>` : "";
   // old data says so on each market card, not only in the banner
   document.body.classList.toggle("stale-data", !!lag || slow);
@@ -3302,7 +3303,10 @@ function renderScreener(){
   const top15 = new Set(rows.slice().sort((a, b) => b["w_" + k] - a["w_" + k]).slice(0, 15).map(r => r.symbol));
   $("drvRows").innerHTML = rows.map(r => { const v = r["pts_" + k], cls = x => x > 0 ? "good" : x < 0 ? "bad" : "", ch = top15.has(r.symbol);
     const sym = ch ? `<span class="scr-sym">${esc(r.symbol)}</span>` : `<a class="scr-sym" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.symbol.replace("-", "."))}" target="_blank" rel="noopener" title="Open ${esc(r.symbol)} on TradingView">${esc(r.symbol)}</a>`;
-    return `<tr class="${ch ? "clk" : ""}${r.stale ? " stale" : ""}"${ch ? ` data-sym="${esc(r.symbol)}" role="button" tabindex="0" title="Click for ${esc(r.symbol)}'s chart"` : r.stale ? ' title="Could not refresh: last known price"' : ""}><td title="${esc(r.name)}">${sym}${ch ? '<svg class="scr-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13h12M4 10l3-3 2 2 4-5"/></svg>' : ""}</td>
+    // a price older than its limit (gexsys/freshness.py) is marked like one that could not refresh, with its age
+    const old = r.time ? overAge(Date.parse(r.time), "stocks") : "", st = r.stale || !!old;
+    const stT = r.stale ? "Could not refresh: last known price" : old ? `Price from ${tmET(Date.parse(r.time))} ET, ${old}` : "";
+    return `<tr class="${ch ? "clk" : ""}${st ? " stale" : ""}"${ch ? ` data-sym="${esc(r.symbol)}" role="button" tabindex="0" title="${stT ? esc(stT) + " · " : ""}Click for ${esc(r.symbol)}'s chart"` : stT ? ` title="${esc(stT)}"` : ""}><td title="${esc(r.name)}">${sym}${ch ? '<svg class="scr-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13h12M4 10l3-3 2 2 4-5"/></svg>' : ""}</td>
       <td>${spark(r.spark)}</td>
       <td class="m">${num(r.price, 2)}</td>
       <td class="m ${cls(r.pct)}">${signed(r.pct, 2)}%</td>
@@ -3314,7 +3318,8 @@ function renderScreener(){
   const when = tmET(Date.parse(scr.prices_asof || scr.fetched));
   const wd = scr.weights_asof ? new Date(scr.weights_asof).toLocaleDateString("en-US", {...ET, month: "short", day: "numeric"}) : "?";
   const scrOld = scr.prices_asof ? overAge(Date.parse(scr.prices_asof), "stocks") : "";
-  $("scrSub").textContent = `${rows.length} biggest ${market === "ES" ? "S&P 500" : "Nasdaq-100"} weights · prices ${when} ET${scrOld ? ` (${scrOld})` : ""}${scr.refreshing ? " (updating)" : ""} · weights ${wd} · click a stock for its chart`;
+  const nOld = rows.filter(r => r.time && overAge(Date.parse(r.time), "stocks")).length;
+  $("scrSub").textContent = `${rows.length} biggest ${market === "ES" ? "S&P 500" : "Nasdaq-100"} weights · newest price ${when} ET${scrOld ? ` (${scrOld})` : nOld ? ` (${nOld} older than ${ageLimit("stocks")} minutes, marked)` : ""}${scr.refreshing ? " (updating)" : ""} · weights ${wd} · click a stock for its chart`;
   [...$("drvRows").querySelectorAll("tr[data-sym]")].forEach(tr => tr.onclick = () => openStockChart(tr.dataset.sym));
 }
 

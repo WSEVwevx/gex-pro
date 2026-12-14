@@ -2,6 +2,7 @@
 cadence that feeds it (configs/free_*.json, the Tradier tier), and the page's helpers (dashboard/assets/app.js
 stateAt / ageLimit / overAge / hmAsOf) run in node on a fixed calendar."""
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -96,14 +97,44 @@ class Page(unittest.TestCase):
         old = self.ms("2026-12-14T13:40:00Z")                                    # 50 min before the open
         self.assertNotEqual(self.run_js(f'overAge({old}, "levels", {self.ms("2026-12-14T14:31:00Z")})'), "")
 
+    def slow(self, now, asof, chain="tradier", table=True):
+        """The page's own lines that decide the "behind" banner (render), on a fixed clock."""
+        m = re.search(r"\n(  const ageS = .*?\n    : !!overAge\(Date\.parse\(s\.asof\), \"levels\"\)\);\n)", JS, re.S)
+        self.assertIsNotNone(m, "the page's slow rule moved: update this test")
+        block = m.group(1).replace("Date.now()", "NOW").replace("new Date()", "new Date(NOW)")
+        block = block.replace('overAge(Date.parse(s.asof), "levels")', 'overAge(Date.parse(s.asof), "levels", NOW)')
+        block = block.replace('ageLimit("levels")', 'ageLimit("levels", NOW)')
+        cal = dict(self.CAL, sessions=[{"date": "2026-12-14", "open": "2026-12-14T14:30:00Z", "close": "2026-12-14T21:00:00Z"}])
+        data = {"calendar": cal, **({"freshness": freshness.page()} if table else {})}
+        js = (f"const STATIC = false; let data = {json.dumps(data)}; const NOW = Date.parse({json.dumps(now)});\n"
+              f"const s = {{asof: {json.dumps(asof)}, chain: {json.dumps(chain)}}};\n"
+              + piece("const dur = ms =>", ";\n") + "\n" + piece("function stateAt(") + "\n" + piece("function stateSpan(") + "\n"
+              + "const STATE_WORD = " + JS.split("const STATE_WORD = ", 1)[1].split(";\n", 1)[0] + ";\n"
+              + piece("function ageLimit(") + "\n" + piece("function overAge(") + "\n"
+              + "const etDay = d => new Date(d).toISOString().slice(0, 10);\n" + piece("function sessionPhase(") + "\n"
+              + block + "console.log(JSON.stringify(slow));")
+        return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+    def test_the_behind_rule(self):
+        self.assertFalse(self.slow("2026-12-14T16:00:00Z", "2026-12-14T15:57:30Z"))              # cash, Tradier 2.5 min
+        self.assertTrue(self.slow("2026-12-14T16:00:00Z", "2026-12-14T15:56:30Z"))               # 3.5 min > 3
+        self.assertFalse(self.slow("2026-12-14T16:00:00Z", "2026-12-14T15:55:00Z", chain="occ+lse"))  # 5 < 6
+        self.assertTrue(self.slow("2026-12-14T16:00:00Z", "2026-12-14T15:56:30Z", table=False))  # no table: 3 min still
+        self.assertFalse(self.slow("2026-12-15T03:00:00Z", "2026-12-15T02:30:00Z"))              # overnight 30 < 35
+        self.assertTrue(self.slow("2026-12-15T03:00:00Z", "2026-12-15T02:20:00Z"))               # overnight 40 > 35
+        self.assertFalse(self.slow("2026-12-15T03:00:00Z", "2026-12-15T00:00:00Z", table=False))  # no table: as before
+
     def test_where_the_page_uses_it(self):
-        self.assertIn('s.chain === "tradier" ? (FR ? FR.levels_rth_tradier : 3) : (FR && ageLimit("levels")) || 6;', JS)
-        self.assertIn("(cashNow ? ageS > 60 * rthMin", JS)
-        self.assertIn(': !!overAge(Date.parse(s.asof), "levels"));', JS)
-        self.assertIn('the refresh is behind ${esc(STATE_WORD[stateAt(Date.now())] || "")}', JS)
-        self.assertIn('hmAsOf(ckView, "1m", ckReplay == null)', JS)                                # not in a replay
-        self.assertIn('overAge((c[0] + tfS) * 1000, "candles")', JS)                                 # a bar from its end
-        self.assertIn('overAge(Date.parse(scr.prices_asof), "stocks")', JS)
+        self.assertTrue('h.last_error && h.holds_latest ? "the options source has given nothing newer since" : "the refresh is behind"' in JS, 'h.last_error && h.holds_latest ? "the options source has given nothing newer since" : "the refresh is behind"')
+        self.assertTrue('const old = r.time ? overAge(Date.parse(r.time), "stocks") : ""' in JS, 'const old = r.time ? overAge(Date.parse(r.time), "stocks") : ""')
+        self.assertTrue('s.chain === "tradier" ? (FR ? FR.levels_rth_tradier : 3) : (FR && ageLimit("levels")) || 6;' in JS, 's.chain === "tradier" ? (FR ? FR.levels_rth_tradier : 3) : (FR && ageLimit("levels")) || 6;')
+        self.assertTrue("(cashNow ? ageS > 60 * rthMin" in JS, "(cashNow ? ageS > 60 * rthMin")
+        self.assertTrue(': !!overAge(Date.parse(s.asof), "levels"));' in JS, ': !!overAge(Date.parse(s.asof), "levels"));')
+        self.assertTrue('"the refresh is behind"} ${esc(STATE_WORD[stateAt(Date.now())] || "")}' in JS, '"the refresh is behind"} ${esc(STATE_WORD[stateAt(Date.now())] || "")}')
+        self.assertTrue('hmAsOf(ckView, "1m", ckReplay == null)' in JS, 'hmAsOf(ckView, "1m", ckReplay == null)')                                # not in a replay
+        self.assertTrue('overAge((c[0] + tfS) * 1000, "candles")' in JS, 'overAge((c[0] + tfS) * 1000, "candles")')                                 # a bar from its end
+        self.assertTrue('overAge(Date.parse(scr.prices_asof), "stocks")' in JS, 'overAge(Date.parse(scr.prices_asof), "stocks")')
+        self.assertTrue("newest price ${when} ET" in JS, "newest price ${when} ET")
 
 
 if __name__ == "__main__":
