@@ -181,7 +181,8 @@ interest, positioning sign and the price it was priced at (sticky strike, as `ga
     half a band width, `ladder.band_width`. Sign is ignored, so a percentage stays meaningful.
 * **Pin candidate:** the strike with the largest |net exposure| within 0.5 sigma of the price at the close - 15 min.
 * **Charm flow:** sum of sign x OI x multiplier x S x charm x 3600 / `YEAR_SECONDS`, the modeled dealers' delta change
-  per hour from time passing alone. charm is `pricing.bsm_charm` (per year, time passing).
+  per hour from time passing alone. charm is `pricing.bsm_charm` (per year, time passing). The Cockpit shows its
+  negative, the hedge trade (+ = dealers buy), the same sign as `charm_flow_usd_per_day` on Levels and Bias.
   * Black-76 futures options use q = r.
   * On the forward path the rates the carry implies are used: r = -ln DF / T, q = r - ln c_T / T. DF x c_T = e^(-qT) is
     then exactly the delta factor of an option on F = c_T x S.
