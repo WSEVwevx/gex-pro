@@ -22,6 +22,7 @@ from typing import Optional
 from . import marketcal, pricing
 from .engine import contract_q
 from .models import OptionType
+from .providers.common import rebase_etf
 
 WINDOW = 0.035                # rows cover price +/- 3.5%
 TARGET_ROWS = 60
@@ -73,10 +74,12 @@ def build_ladder(res, snap) -> Optional[dict]:
     other = len(exps)                                   # everything else in the basket, pooled
     tot = [[0.0, 0.0] for _ in range(other + 1)]
     cells: dict[float, dict[int, list]] = {}
-    # the put/call totals: flow_ratios' contracts (alive at asof, expiry date in the basket), every strike
+    # the put/call totals: flow_ratios' contracts (alive at asof, expiry date in the basket), every strike, the ETF
+    # options on the forward path's basis as extras counts them (rebase_etf scales their OI and volume)
     alive = set(res.basket or [])
     flow = [[0.0] * 4 for _ in range(other + 1)]                 # call OI, put OI, call volume, put volume
-    for c in snap.contracts:
+    fwd = getattr(res, "forward", None) or {}
+    for c in rebase_etf(snap.contracts, fwd.get("etf_rebase", 1.0)) if fwd else snap.contracts:
         if c.expiration <= res.asof or c.expiration.date().isoformat() not in alive:
             continue
         j = 0 if c.option_type == OptionType.CALL else 1

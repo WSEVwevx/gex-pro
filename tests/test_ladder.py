@@ -51,6 +51,12 @@ class TestLadder(unittest.TestCase):
         # the rows near price hold less: the far put is not in them (what the table used to sum)
         row_put_oi = sum(v[3] for r in ladder.build_ladder(res, snap)["rows"] for v in r["x"].values())
         self.assertEqual(row_put_oi, 310.0)
+        # an ETF option on the forward path counts as extras counts it: OI and volume / the rebase factor (2.0 here)
+        etf = OptionContract("QQQ1", "QQQ", "QQQ", P, 21000, e2, 100.0, 40, 8, iv=0.2, div_yield=0.005)
+        snap.contracts.append(etf)
+        res.forward = {"etf_rebase": 2.0}
+        E = ladder.build_ladder(res, snap)["expirations"]
+        self.assertEqual((E[1]["oi"], E[1]["vol"]), ([20.0, 30.0], [1.0, 6.0]))
 
     def test_expiry_strip_selection(self):
         ny = timezone(timedelta(hours=-4))
