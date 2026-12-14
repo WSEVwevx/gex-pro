@@ -744,10 +744,16 @@ function stateSentence(o){
 }
 // the line under the headline: the number actually converted, so the sum adds up (site sweep, 14 Dec 2026: it showed the
 // index's Friday close, 7,066.17, under an overnight parity forward of 7,104.30 × basis)
-function refSub(s, w, mp){
+// what the reference price is: the options' parity forward, the index at the live future (moved), or the index itself
+function refName(s, w){
   const f = s.forward || {}, rs = f.reference_source || "";
+  if(f.moved_at) return `${esc(w.source)} at the live future`;
+  return /^\S+ \d{4}-\d{2}-\d{2} parity forward/.test(rs) ? `${esc(rs.split(" ")[0])} options' forward${/carried back/.test(rs) ? ", carried back" : ""}` : esc(w.source);
+}
+function refSub(s, w, mp){
+  const f = s.forward || {};
   if(f.moved_at) return `The live ${esc(w.market || market)} future: ${esc(w.source)} options are not trading, so the levels keep the close's open interest and vols`;
-  const what = /^\S+ \d{4}-\d{2}-\d{2} parity forward/.test(rs) ? `${esc(rs.split(" ")[0])} options' forward${/carried back/.test(rs) ? ", carried back" : ""}` : esc(w.source);
+  const what = refName(s, w);
   const conv = mp.method === "offset" ? `${mp.offset < 0 ? "−" : "+"} basis ${num(Math.abs(mp.offset), 2)}` : `× basis ${num(mp.factor, 5)}`;
   return `${what} ${num(s.ref_price, 2)} ${conv}, not the live futures price`;
 }
@@ -779,8 +785,9 @@ function renderHero(w, s, L, X, ref){
   const fop = /_FOP$/.test(w.source);                 // levels straight from CME options on the future
   $("priceCard").innerHTML = `<div class="eyebrow">Reference price${refAt(s.ref_time)}</div>
     <div class="big">${num(ref)}</div>
-    <div class="kv"><span>${fop ? esc(s.underlying || market) + " future" : esc(w.source) + " close / last"}</span><b>${num(s.ref_price)}</b></div>
+    <div class="kv"><span>${fop ? esc(s.underlying || market) + " future" : refName(s, w) === esc(w.source) ? esc(w.source) + " close / last" : refName(s, w)}</span><b>${num(s.ref_price)}</b></div>
     <div class="expl">${fop ? "Levels come from CME options on the " + market + " future itself, so they are already in futures prices; no conversion needed."
+      : (s.forward || {}).moved_at ? `The live ${esc(market)} future: ${esc(w.source)} options are not trading, so the levels keep the close's open interest and vols. Your TradingView chart uses the live price.`
       : w.result.mapped ? market + " equivalent of the index price, from " + (/^measured/.test(w.result.mapped.mapping.futures_ref_mode || "") ? "the measured futures / index basis" : "the carry model") + ". Your TradingView chart uses the live price." : "Options-underlying price (no futures conversion available)."}</div>`;
   $("netCard").innerHTML = `<div class="eyebrow">Net gamma exposure</div>
     <div class="big sm" style="color:${s.net>=0?"var(--pos)":"var(--neg)"}">${money(s.net)}<span class="fs-base c-ink3"> per 1% move</span></div>

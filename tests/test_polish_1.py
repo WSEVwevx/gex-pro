@@ -57,5 +57,24 @@ class CharmSign(unittest.TestCase):
         self.assertNotIn("the modeled dealers' delta change per hour from time passing alone, in dollars of the index.", JS)
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ReferenceLabel(unittest.TestCase):
+    """Levels > More numbers read "NDX close / last 26,448.65": that was the live future converted back, and ES's
+    "SPX close / last 7,112.35" was the SPXW parity forward. The label now names what the number is."""
+
+    def name(self, fwd, source):
+        src = ("const esc = x => String(x);" + block("function refName(", "\nfunction refSub(")
+               + f"\nconsole.log(JSON.stringify(refName({{forward: {json.dumps(fwd)}}}, {{source: {json.dumps(source)}}})))")
+        return node(src)
+
+    def test_each_kind_of_reference(self):
+        self.assertEqual(self.name({"reference_source": "SPXW 2026-12-14 parity forward"}, "SPX"), "SPXW options' forward")
+        self.assertEqual(self.name({"moved_at": "2026-12-14T06:21:00+00:00"}, "NDX"), "NDX at the live future")
+        self.assertEqual(self.name({"reference_source": "quoted price (no parity forward fitted)"}, "SPX"), "SPX")
+
+    def test_the_card_uses_it(self):
+        self.assertIn('refName(s, w) === esc(w.source) ? esc(w.source) + " close / last" : refName(s, w)', JS)
+
+
 if __name__ == "__main__":
     unittest.main()

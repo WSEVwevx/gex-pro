@@ -30,7 +30,7 @@ class ReferenceFormula(unittest.TestCase):
     Friday close while the headline was the overnight SPXW parity forward. The line now names the number converted."""
 
     def sub(self, s, mp, market="ES", source="SPX"):
-        src = (NUM + f"const market = {json.dumps(market)};" + block("function refSub(", "\nfunction renderHero(")
+        src = (NUM + f"const market = {json.dumps(market)};" + block("function refName(", "\nfunction renderHero(")
                + f"\nconsole.log(JSON.stringify(refSub({json.dumps(s)}, {{source: {json.dumps(source)}}}, {json.dumps(mp)})))")
         return node(src)
 
