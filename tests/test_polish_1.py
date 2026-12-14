@@ -53,7 +53,7 @@ class CharmSign(unittest.TestCase):
         self.assertIn(">0%<", html)
 
     def test_the_help_says_which_sign(self):
-        self.assertIn("hedge trade per hour from time passing alone, in dollars of the index: + they buy, − they sell", JS)
+        self.assertIn("hedge flow per hour from time passing alone, in dollars of the index: + is demand (their purchases), − is supply", JS)
         self.assertNotIn("the modeled dealers' delta change per hour from time passing alone, in dollars of the index.", JS)
 
 
