@@ -71,6 +71,16 @@ def _day_slots(d, cfg: PublishConfig) -> list[datetime]:
     return out
 
 
+def slots_between(lo: datetime, hi: datetime, cfg: PublishConfig) -> list[datetime]:
+    """Every publish slot in [lo, hi), oldest first: the paste's own times, read by the levels ledger
+    (gexpro/ledger.py) so that it never keeps a second clock."""
+    out, d = [], lo.astimezone(marketcal.NY).date()
+    while d <= hi.astimezone(marketcal.NY).date():
+        out += [s for s in _day_slots(d, cfg) if lo <= s < hi]
+        d += timedelta(days=1)
+    return out
+
+
 def latest_slot(now: datetime, cfg: PublishConfig) -> Optional[datetime]:
     """Most recent publish slot at or before `now` (looks back up to 10 days)."""
     d = now.astimezone(marketcal.NY).date()
