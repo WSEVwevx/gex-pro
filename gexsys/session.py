@@ -86,13 +86,15 @@ def _read_light(f: Path) -> Optional[dict]:
     return hit
 
 
-def summaries_since(folder: Path, since: datetime) -> list:
+def summaries_since(folder: Path, since: datetime, until: Optional[datetime] = None) -> list:
     """Saved summaries (not raw chains) with asof >= since, oldest first; only the day folders that can hold them.
-    Each is the reduced form above: what the session and reaction-stat readers use, nothing else."""
+    Each is the reduced form above: what the session and reaction-stat readers use, nothing else. With `until`, the
+    day folders after until's (UTC) day are not read (the caller still filters by asof)."""
     out = []
     first = (since - timedelta(days=1)).strftime("%Y%m%d")
+    last = (until + timedelta(days=1)).strftime("%Y%m%d") if until else None
     for day in sorted(folder.glob("????????")):
-        if not day.is_dir() or day.name < first:
+        if not day.is_dir() or day.name < first or (last and day.name > last):
             continue
         for f in sorted(day.glob("*.json")):
             if f.name.endswith(".chain.json"):
@@ -113,7 +115,7 @@ def levels_at(folder: Path, t: datetime, back: timedelta = timedelta(hours=30)) 
     """The watched levels as the newest saved snapshot at or before t had them (never one after t), in futures prices
     with the mapping saved with that snapshot (the Cockpit's replay): {"asof", "regime", "levels", "sigma", "space"};
     None when no usable snapshot was saved in the `back` window before t."""
-    snaps = [s for s in summaries_since(folder, t - back) if datetime.fromisoformat(s["asof"]) <= t]
+    snaps = [s for s in summaries_since(folder, t - back, t) if datetime.fromisoformat(s["asof"]) <= t]
     if not snaps:
         return None
     s = snaps[-1]

@@ -3760,7 +3760,8 @@ function ckState(){
   const H = ckView || ckHm, c = H && H._key === market && H.candles.length ? H.candles[H.candles.length - 1] : null;
   // in a replay: every level of the newest snapshot this PC saved by then (/api/levels-at, with that snapshot's own
   // mapping and σ); the public site keeps only zero gamma and the walls for past times (the heatmap's columns)
-  const rpOk = ckReplay != null && ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.levels;
+  // (futures prices only: a snapshot saved without a futures mapping has index levels, which the chart can't show)
+  const rpOk = ckReplay != null && ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.levels && ckRpLv.space === "futures";
   const lv = rpOk ? {regime: ckRpLv.regime, ...ckRpLv.levels} : ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
@@ -3774,20 +3775,23 @@ function ckLevels(lv){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG
 function ckLens(price){
   const k = ckState(); if(k.sigma == null) return "";
   const rows = ckLadder(ckLevels(k.lv), price, k.sigma), n = rows.reduce((a, b) => Math.abs(b.pts) < Math.abs(a.pts) ? b : a, rows[0]);
-  return n ? `<br><span class="c-ink3">σ lens · nearest ${esc(n.name)} ${ckSg(n.pts, 0)} pts (${ckSg(n.sig, 2)}σ) · σ ${num(k.sigma, 0)} as of ${esc(tmET(Date.parse(k.s.asof)))} ET</span>` : "";
+  return n ? `<br><span class="c-ink3">σ lens · nearest ${esc(n.name)} ${ckSg(n.pts, 0)} pts (${ckSg(n.sig, 2)}σ) · σ ${num(k.sigma, 0)} as of ${esc(tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)))} ET</span>` : "";
 }
 // the replay's levels: fetched for the slider's minute (at most one request in flight per pause while dragging)
 let ckRpLv = null, ckRpTimer = 0;
 function ckRpWant(t){
-  if(STATIC || t == null || (ckRpLv && ckRpLv.t === t && ckRpLv.market === market)) return;
+  if(STATIC || t == null || (ckRpLv && ckRpLv.t === t && ckRpLv.market === market && !(ckRpLv.retry && Date.now() > ckRpLv.retry))) return;
   const mk = market;
   clearTimeout(ckRpTimer);
   ckRpTimer = setTimeout(async () => {
-    let got;
+    let got, failed = false;
     try { got = await (await fetch(`/api/levels-at?market=${encodeURIComponent(mk)}&t=${t}`)).json(); }
-    catch(e){ got = {unavailable: offline()}; }
+    catch(e){ got = {unavailable: offline()}; failed = true; }
     if(ckReplay !== t || market !== mk) return;
-    ckRpLv = {...got, t, market: mk};
+    if(!got.levels && !got.unavailable){ got = {unavailable: got.error || "no answer from this PC"}; failed = true; }
+    else if(got.levels && got.space !== "futures") got = {unavailable: "the snapshot saved by then has no futures mapping"};
+    // a failure is shown, and asked again at a render 15 s later (an answer, even "unavailable", is kept for the minute)
+    ckRpLv = {...got, t, market: mk, retry: failed ? Date.now() + 15000 : 0};
     if(page === "cockpit") renderCockpit();
   }, ckDrag ? 150 : 0);
 }
@@ -4085,7 +4089,7 @@ function renderCockpit(){
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
   $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `levels of the snapshot saved ${asof} ET, ${Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000)} min before`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
-      : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
+      : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
   const fr = ph.plan === "frozen" && k.S.open, P = fr ? k.S.open : k.lv, F = P.flip ?? P.ZG ?? k.lv.ZG, here = planHere(k.price, P.C1, P.P1, F);
   const p0 = x => x == null ? "-" : num(x, 0);

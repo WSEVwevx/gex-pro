@@ -8,6 +8,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from gexsys import component, session
 
@@ -56,6 +57,22 @@ class LevelsAt(unittest.TestCase):
         self.assertIsNone(session.levels_at(self.f, T0 - timedelta(seconds=1)))
         self.assertIsNone(session.levels_at(self.f, T0 + timedelta(hours=31)))                           # 30 h window
 
+    def test_no_futures_mapping_says_index(self):
+        f = Path(self.tmp.name) / "ES-TRADIER"
+        s = snap(f, T0, 6000.0)
+        p = next(f.rglob("*.json"))
+        s.pop("futures_map")
+        p.write_text(json.dumps(s), encoding="utf-8")
+        got = session.levels_at(f, T0)
+        self.assertEqual((got["space"], got["levels"]["ZG"], got["sigma"]), ("index", 6000.0, 100.0))
+
+    def test_later_day_folders_are_not_read(self):
+        snap(self.f, T0 + timedelta(days=3), 1.0)
+        with mock.patch.object(session, "_read_light", wraps=session._read_light) as rd:
+            session.levels_at(self.f, T0 + timedelta(minutes=5))
+        self.assertTrue(all(Path(c.args[0]).parent.name <= "20261217" for c in rd.call_args_list))
+        self.assertIn("20261216", {Path(c.args[0]).parent.name for c in rd.call_args_list})
+
     def test_the_route(self):
         w = SimpleNamespace(store=SimpleNamespace(root=self.f.parent), key="NQ-TRADIER")
         stub = SimpleNamespace(_worker=lambda q: w)
@@ -97,6 +114,29 @@ class NothingAfterTheSlider(unittest.TestCase):
         self.assertEqual(r["priceRange"], {"minValue": 99, "maxValue": 107})
         self.assertIsNone(self.run_js("ckRange(1000)", self.HM))
 
+    def fetch_js(self, answer):
+        """ckRpWant against a stand-in fetch: what the replay keeps, and whether a second render asks again."""
+        js = ("let STATIC = false, market = \"NQ\", ckReplay = 1200, ckDrag = false, page = \"x\", calls = 0;\n"
+              "const offline = () => \"Can't reach the GEX service\";\n"
+              f"const fetch = async () => {{ calls++; {answer} }};\n" + piece("let ckRpLv = null, ckRpTimer = 0;", "\n}") + "\n"
+              "(async () => { ckRpWant(1200); await new Promise(r => setTimeout(r, 30)); const first = {...ckRpLv};"
+              " ckRpWant(1200); await new Promise(r => setTimeout(r, 30));"
+              " console.log(JSON.stringify({first, calls})); })();")
+        return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+    def test_the_fetch_says_unavailable_and_why(self):
+        ok = self.fetch_js('return {json: async () => ({asof: "x", levels: {ZG: 1}, space: "futures"})};')
+        self.assertEqual((ok["first"]["levels"], ok["first"]["retry"], ok["calls"]), ({"ZG": 1}, 0, 1))   # kept: asked once
+        idx = self.fetch_js('return {json: async () => ({asof: "x", levels: {ZG: 1}, space: "index"})};')
+        self.assertEqual(idx["first"]["unavailable"], "the snapshot saved by then has no futures mapping")
+        self.assertNotIn("levels", idx["first"])
+        err = self.fetch_js('return {json: async () => ({error: "unknown market"})};')
+        self.assertEqual(err["first"]["unavailable"], "unknown market")
+        self.assertGreater(err["first"]["retry"], 0)
+        self.assertEqual(err["calls"], 1)                    # not asked again at once (no request loop); after 15 s
+        off = self.fetch_js('throw new Error("down");')
+        self.assertEqual(off["first"]["unavailable"], "Can't reach the GEX service")
+
     def test_the_curtain_is_opaque_and_the_hover_stops_at_the_slider(self):
         curtain = piece("class ReplayCurtain {", "\n}\n")
         self.assertIn("globalAlpha = 1; ctx.fillRect(X, 0, W - X, H)", curtain)
@@ -107,6 +147,8 @@ class NothingAfterTheSlider(unittest.TestCase):
         # live again: the library's own range (an undefined option would leave the replay's limit in place)
         self.assertIn("autoscaleInfoProvider: own => ckReplay == null ? own() : ckRange(ckReplay)", JS)
         self.assertNotIn("autoscaleInfoProvider: ckReplay == null ? undefined", JS)
+        self.assertIn('ckRpLv.levels && ckRpLv.space === "futures"', JS)                    # index levels never drawn
+        self.assertIn("as of ${esc(tmET(Date.parse(k.rpOk ? ckRpLv.asof : k.s.asof)))} ET", JS)  # the lens's σ time
         self.assertIn("CKC.vwSeries.applyOptions({lastValueVisible: ckReplay == null", JS)
         self.assertEqual(JS.count("get vwSeries(){ return hmVw; }"), 1)                # not the vwap(on) toggle
 
