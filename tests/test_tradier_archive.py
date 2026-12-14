@@ -129,6 +129,28 @@ class Pack(Base):
         with tarfile.open(p["verbatim"][0]) as tf:
             self.assertIn("NDX/20261207/999999_000000_9.gz", tf.getnames())
 
+    def test_a_streamed_answer_is_kept_as_text_and_v20_passes(self):
+        # OTHER, 13 Dec 2026: /v1/markets/events answers one JSON object per line; json.loads refused it, pack
+        # flagged it "bad", and V20 failed the day every night with "... missing from the compact file"
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        lines = b'{"type":"heartbeat"}\n{"type":"quote","symbol":"SPY","bid":708.05,"ask":708.17}\n'
+        st.save("", "/v1/markets/events", {"symbols": "SPY", "linebreak": "true"}, 200, {}, lines, now=DAY)
+        d = self.tmp / "tradier_raw" / "OTHER" / "20261207"
+        p = ta.pack(d, "OTHER", "20261207", self.tmp / "stage")
+        self.assertEqual((p["responses"], p["bad"]), (1, []))
+        rows = [json.loads(x) for x in lzma.decompress(p["compact"].read_bytes()).decode().splitlines() if x]
+        self.assertEqual(rows[0]["raw"], lines.decode())
+        self.assertTrue(ta.v20(d, p["compact"])[0])
+
+    def test_a_chain_answer_that_does_not_parse_still_fails_v20(self):
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX"}, 200, {}, b'{"options":1}\n{"x":2}', now=DAY)
+        d = self.tmp / "tradier_raw" / "NDX" / "20261207"
+        p = ta.pack(d, "NDX", "20261207", self.tmp / "stage")
+        ok, why = ta.v20(d, p["compact"])
+        self.assertFalse(ok)
+        self.assertIn("has no body in the compact file", why)
+
     def test_a_big_day_is_split_below_githubs_asset_limit(self):
         d = save_day(self.tmp)
         with mock.patch.object(ta, "PART_BYTES", 300):
