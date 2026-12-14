@@ -87,7 +87,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <!-- the 5-second answer: price and its time, the regime, the key levels, the plan beside the level map -->
       <section class="lv-head" id="lvHead" data-reserve><div class="eyebrow">Reference price</div><div class="skeleton">Loading</div></section>
       <section class="stats keys" id="keyStrip" data-help="ladder"></section>
-      <section class="grid2 plan-row" id="planRow">
+      <section class="grid2 plan-row eq" id="planRow">
         <div class="card" data-help="plan"><div id="planCard"><div class="skeleton">Loading</div></div></div>
         <div class="card lv-map-card" data-help="level_map"><div class="head"><h2>Level map</h2><span class="sub" id="lvMapSub"></span></div><div class="lv-map" id="lvMap"><div class="skeleton">Loading</div></div></div>
       </section>
@@ -167,7 +167,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
 
     <!-- SCREENER: the stocks that move NQ / ES -->
     <div id="screenerView" hidden>
-      <div class="grid2 drv-top">
+      <div class="grid2 drv-top eq">
         <section class="card" data-help="screener"><div class="head"><h2>Index drivers</h2></div><div id="drvSum"><div class="skeleton">Loading</div></div></section>
         <section class="card" data-help="screener"><div class="head"><h2 id="drvBarsH">Points contribution today</h2><span class="sub">weight × move, in futures points</span></div><div class="drv-bars" id="drvBars"></div></section>
       </div>
@@ -175,7 +175,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
       <section class="card" data-help="screener">
         <div class="head"><h2>Drivers</h2><span class="sub" id="scrSub"></span></div>
         <div class="scr-wrap"><table class="scr-table drv-table"><thead><tr id="drvHead"></tr></thead><tbody id="drvRows"><tr><td colspan="9"><div class="skeleton">Loading</div></td></tr></tbody></table></div>
-        <div class="expl">Index pts = the stock's index weight × its move today × the futures price: roughly how much of NQ / ES's move it explains. Weights from slickcharts.com, prices from Yahoo Finance (delayed), earnings from Nasdaq.com. Not trading advice.</div>
+        <div class="expl">Index pts = the stock's index weight × its move in the latest session (today's once the cash session opens) × the futures price: roughly how much of NQ / ES's move it explains. Weights from slickcharts.com, prices from Yahoo Finance (delayed), earnings from Nasdaq.com. Not trading advice.</div>
       </section>
     </div>
 
@@ -384,7 +384,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="head"><h2>Sample needed</h2><span class="sub" id="stNeedSub"></span></div>
         <div id="stNeed"></div>
       </section>
-      <div class="grid2 mt-3">
+      <div class="grid2 mt-3 eq">
         <section class="card" data-help="study_levels"><div class="head"><h2>Levels vs random levels</h2><span class="sub" id="stLvlSub"></span></div><div id="stLvl"></div></section>
         <section class="card" data-help="study_splits"><div class="head"><h2>When it works</h2><span class="sub" id="stSplitSub"></span></div><div id="stSplit"></div></section>
       </div>
@@ -423,7 +423,7 @@ setTimeout(function(){ document.documentElement.classList.remove("booting"); }, 
         <div class="qt-hero" id="qtHero"><div class="skeleton">Loading</div></div>
       </section>
       <section class="card" data-help="quant_odds"><div class="head"><h2>Level odds</h2><span class="sub" id="qtOddsSub"></span></div><div id="qtOdds"><div class="skeleton">Loading</div></div></section>
-      <div class="qt-grid">
+      <div class="qt-grid eq">
         <section class="card" data-help="quant_vol"><div class="head"><h2>Vol desk</h2><span class="sub" id="qtVolSub"></span></div><div id="qtVol"><div class="skeleton">Loading</div></div></section>
         <section class="card" data-help="quant_dist"><div class="head"><h2>Distribution</h2><span class="sub" id="qtDistSub"></span></div><div id="qtDist"><div class="skeleton">Loading</div></div></section>
       </div>
