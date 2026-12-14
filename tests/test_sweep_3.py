@@ -133,7 +133,7 @@ class Layout(unittest.TestCase):
         self.assertNotIn('rp.mean == null ? "-"', JS)
 
     def test_charm_clock_fits_900(self):
-        self.assertIn(".ck-clkt th,.ck-clkt td{padding:var(--sp-1)}", CSS)
+        self.assertIn(".ck-clkw .ck-clkt th,.ck-clkw .ck-clkt td{padding:var(--sp-1)}", CSS)
 
     def test_preview_value_fits_1366(self):
         self.assertIn("@media(max-width:1600px){.ui-sw .pv-n{font-size:var(--fs-md)}}", CSS)
