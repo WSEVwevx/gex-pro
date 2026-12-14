@@ -506,3 +506,88 @@ class OneRateBudget(unittest.TestCase):
             sent.append(t[0])
         worst = max(sum(1 for x in sent if s <= x < s + 60) for s in sent)
         self.assertLessEqual(worst, 95)                                     # 90 a minute + the burst, under 120
+
+
+class Dropped(unittest.TestCase):
+    """13 Dec 2026: one connection reset right after the PC woke left QQQ and SPY out of a pass; a call with no answer
+    is now tried again after 1 s and 3 s (tradier.RETRY_WAIT_S). An HTTP error is an answer and is not, except a gateway
+    error (502/503/504: on 7 Dec 2026 two 504s cost QQQ in one pass and ES its levels in another)."""
+    def flaky(self, fails, match="symbol=QQQ"):
+        fake, left = Fake(), {"n": fails}
+        def opener(req, timeout=None):
+            if match in req.full_url and left["n"] > 0:
+                left["n"] -= 1
+                fake.urls.append(req.full_url)
+                raise urllib.error.URLError(ConnectionResetError(10054, "An existing connection was forcibly closed"))
+            return fake(req, timeout)
+        p = provider(opener)
+        waits = []
+        p.sleep = waits.append
+        return p, fake, waits
+
+    def test_one_dropped_connection_is_tried_again_and_the_etf_stays(self):
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p, fake, waits = self.flaky(1)
+            s = p.fetch_snapshot("NDX", 45, True)
+        self.assertFalse(any("options not used" in w for w in s.warnings), s.warnings)
+        self.assertTrue(any(c.root == "QQQ" for c in s.contracts))
+        self.assertEqual(waits, [1.0])
+
+    def test_three_dropped_tries_give_up_with_the_cause(self):
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p, fake, waits = self.flaky(3)
+            s = p.fetch_snapshot("NDX", 45, True)
+        w = next(w for w in s.warnings if "QQQ options not used" in w)
+        self.assertIn("forcibly closed", w)
+        self.assertIn("tried 3 times", w)
+        self.assertEqual(waits, [1.0, 3.0])
+
+    def test_a_gateway_error_is_tried_again(self):
+        fake, left = Fake(), {"n": 1}
+        def opener(req, timeout=None):
+            if "symbol=NDX" in req.full_url and "/chains" in req.full_url and left["n"] > 0:
+                left["n"] -= 1
+                raise urllib.error.HTTPError(req.full_url, 504, "Gateway Time-out", {}, io.BytesIO(b"<!DOCTYPE html>"))
+            return fake(req, timeout)
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(opener)
+            waits = []
+            p.sleep = waits.append
+            s = p.fetch_snapshot("NDX", 45, True)
+        self.assertTrue(any(c.root.startswith("NDX") for c in s.contracts))
+        self.assertEqual(waits, [1.0])
+
+    def test_a_gateway_error_every_time_gives_up_and_says_so(self):
+        def opener(req, timeout=None):
+            if "/chains" in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 504, "Gateway Time-out", {}, io.BytesIO(b"<!DOCTYPE html>"))
+            return Fake()(req, timeout)
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(opener)
+            p.sleep = lambda s: None
+            with self.assertRaises(tradier.ProviderUnavailable) as e:
+                p.fetch_snapshot("NDX", 45, True)
+        self.assertIn("HTTP 504 from Tradier (tried 3 times)", str(e.exception))
+
+    def test_a_caller_that_counts_its_own_tries_gets_one_call(self):
+        # the trade tape (gexpro/tradier_tape.py) tries a contract 3 times itself: 3 x 3 calls was 9 (CI, 13 Dec 2026)
+        calls = []
+        def opener(req, timeout=None):
+            calls.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, io.BytesIO(b"bad gateway"))
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(opener)
+            p.retry_wait_s = ()
+            p.sleep = lambda s: self.fail("no wait without a retry")
+            with self.assertRaises(tradier.ProviderUnavailable) as e:
+                p._get("/markets/quotes", symbols="NDX")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(str(e.exception), "HTTP 502 from Tradier")
+
+    def test_an_http_error_is_not_tried_again(self):
+        with mock.patch.dict(os.environ, CLEAN, clear=True):
+            p = provider(Fake(fail=(401, '{"fault": {"faultstring": "Invalid Access Token"}}')))
+            p.sleep = lambda s: self.fail("an HTTP error must not be tried again")
+            with self.assertRaises(tradier.AuthError):
+                p.fetch_snapshot("NDX", 45, True)
+        self.assertEqual(p.calls, 1)

@@ -58,6 +58,11 @@ NEAR_DTE = 7                  # tiers: expiries this many calendar days out or f
 FAR_S = 300                   # later expiries at most this often
 TIER_RTH_S = 60               # the Tradier worker's refresh in the session (gexsys/service.py asks refresh_s)
 SOURCE, LABEL = "tradier", "TRADIER"
+# a dropped or refused connection, a timeout, or a gateway error (502/503/504) is tried again after these waits (13 Dec
+# 2026: one connection reset right after the PC woke left QQQ and SPY out of a pass, so both markets' levels came from
+# the index options alone; 7 Dec 2026: two 504s from Tradier's gateway cost QQQ in one pass and ES its levels in another)
+RETRY_WAIT_S = (1.0, 3.0)
+RETRY_HTTP = (502, 503, 504)
 _SHARED = RateLimiter(RATE_PER_MIN, burst=5)   # NQ and ES share it: two limiters of 100 could send 200 a minute
 
 
@@ -139,6 +144,10 @@ def check_summary(sym: str, res: list[dict]) -> str:
     return out + (f"; failed: {', '.join(bad)}" if bad else "") + (f"; not comparable now: {', '.join(nc)}" if nc else "")
 
 
+class _Dropped(Exception):
+    """A call that got no answer (connection dropped or refused, timeout) or a gateway error: tried again."""
+
+
 class TradierProvider:
     name = "tradier"
     label = LABEL
@@ -150,6 +159,8 @@ class TradierProvider:
         self._token = token
         self.opener = opener
         self.clock = clock or time.time
+        self.sleep = time.sleep             # between tries of a call whose connection dropped (RETRY_WAIT_S)
+        self.retry_wait_s = RETRY_WAIT_S    # () for a caller that counts its own tries (gexpro/tradier_tape.py)
         self.limiter = limiter or _SHARED
         self.raw = raw                      # tradier_raw.RawStore: every response kept byte for byte (V17)
         self._under = None                  # the underlying being fetched: the raw folder
@@ -180,6 +191,17 @@ class TradierProvider:
         token = self._token or read_key()
         if not token:
             raise AuthError("no Tradier key on this PC (%USERPROFILE%\\.tradier_key)")
+        waits = self.retry_wait_s
+        for attempt in range(len(waits) + 1):
+            if attempt:
+                self.sleep(waits[attempt - 1])
+            try:
+                return self._get_once(path, params, token)
+            except _Dropped as e:
+                if attempt == len(waits):
+                    raise ProviderUnavailable(f"{e}" + (f" (tried {attempt + 1} times)" if attempt else "")) from e.__cause__
+
+    def _get_once(self, path: str, params: dict, token: str) -> dict:
         self.limiter.wait()
         self.calls += 1
         req = urllib.request.Request(f"{BASE}{path}?{urllib.parse.urlencode(params)}",
@@ -205,8 +227,12 @@ class TradierProvider:
                 raise AuthError(f"HTTP {e.code}: Tradier refused the key" + (f" ({fault})" if fault else "")) from e
             if e.code == 429 or (e.code == 400 and "quota" in body.lower()):
                 raise RateLimitError("Tradier rate limit (Quota Violation)") from e
+            if e.code in RETRY_HTTP:                 # the gateway, not Tradier's answer: tried again
+                raise _Dropped(f"HTTP {e.code} from Tradier") from e
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e
-        except (OSError, ValueError) as e:
+        except OSError as e:                         # no answer at all: tried again (an HTTP error is an answer)
+            raise _Dropped(f"Tradier: {e}") from e
+        except ValueError as e:                      # an answer that is not JSON: not tried again
             raise ProviderUnavailable(f"Tradier: {e}") from e
 
     def _keep(self, path: str, params: dict, status: int, headers: dict, body: bytes) -> None:
