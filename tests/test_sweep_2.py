@@ -89,6 +89,16 @@ class QuantCells(unittest.TestCase):
         self.assertNotIn('${g("Price", usd(A.price), null)}', JS)
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_tradier_straddle_iv_is_the_mean_of_its_two_sides(self):
+        # 7 Dec Tradier answer at the 26,340 strike: call mid_iv 0.2226, put 0.2223 -> (22.26 + 22.23) / 2 = 22.245 -> "22.2%"
+        line = next(l for l in JS.splitlines() if l.lstrip().startswith("const miv = TR.mid_iv || []"))
+        src = ("const num = (x, d=2) => x == null || !isFinite(x) ? \"-\" : Number(x).toLocaleString(\"en-US\",{minimumFractionDigits:d,maximumFractionDigits:d});"
+               "const esc = x => String(x), noTr = \"\", TR = {mid_iv: [0.2226, 0.2223]};" + line + "console.log(JSON.stringify(trIv));")
+        self.assertEqual(node(src), '22.2% <span class="qt-dim">22.3 / 22.2</span>')
+        src2 = src.replace("TR = {mid_iv: [0.2226, 0.2223]}", "TR = {mid_iv: [0.2226, null]}")
+        self.assertIn(">unavailable</span>", node(src2))                                   # one side missing: no mean
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_tradier_time_is_utc(self):
         # gexsys/providers/tradier.py reads greeks.updated_at as UTC: 21:00:01 on Fri 11 Dec is the 4:00 PM ET close
         got = node('console.log(JSON.stringify(new Date(Date.parse(String("2026-12-11 21:00:01").replace(" ", "T") + "Z"))'
