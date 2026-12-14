@@ -101,6 +101,8 @@ a{color:var(--ink2)}
 /* a narrow desktop window: both markets fit the strip (sweep L4, 13 Dec 2026: at 900 px ES's PW, EM and NET ran past the
    right edge, 1096 px of strip in 900); NET is on the Levels page */
 @media(max-width:1180px){.tk{gap:var(--sp-2);padding:0 var(--sp-3)}.tk .tk-net{display:none}}
+@media(max-width:1180px){.ck-clkw .ck-clkt th,.ck-clkw .ck-clkt td{padding:var(--sp-1)}}
+@media(max-width:1600px){.ui-sw .pv-n{font-size:var(--fs-md)}}
 
 /* page navigation: one row of words under the top bar (scrolls sideways on a phone; never wraps into rows) */
 .side{grid-area:side;position:relative;display:flex;align-items:stretch;gap:var(--sp-1);padding:0 var(--sp-4);background:var(--bar);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;white-space:nowrap}

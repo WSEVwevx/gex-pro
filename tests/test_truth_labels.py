@@ -38,7 +38,9 @@ class Paste(unittest.TestCase):
 class Headline(unittest.TestCase):
     def test_the_price_is_named_as_the_index_converted_not_the_futures_price(self):
         self.assertIn('${w.result.mapped ? "equiv. of " + esc(w.source) : esc(w.source)}', JS)
-        self.assertIn("${esc(w.source)} ${num(mp.source_ref, 2)} × basis ${num(mp.factor, 5)}, not the live futures price", JS)
+        # the line names the number converted, so the sum adds up (re-sweep, 14 Dec 2026; tests/test_sweep_3.py runs it)
+        self.assertIn("return `${what} ${num(s.ref_price, 2)} ${conv}, not the live futures price`;", JS)
+        self.assertIn('<div class="lvh-sub">${refSub(s, w, mp)}</div>', JS)
         self.assertNotIn('w.result.mapped ? "futures" : esc(w.source)', JS)
         self.assertIn('<b class="ld-chip now">PX</b><span>${esc(w.market)} ${w.result.mapped ? "equiv. of " + esc(w.source) : "price"}</span>', JS)
 

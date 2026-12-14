@@ -94,7 +94,10 @@ def parse_intraday(raw: bytes) -> Optional[dict]:
     last = next(((t, c) for t, c in zip(reversed(r.get("timestamp") or []), reversed(closes)) if c and _ok(c)), None)
     if last and reg.get("start") and reg.get("end"):
         t, c = last
-        session = "after" if t >= reg["end"] else "pre" if t < reg["start"] else None
+        # Yahoo's periods are today's: a print before today's pre-market opened is the last session's after-hours
+        # (site sweep, 14 Dec 2026: Friday 7:59 PM prints read "PRE" on Monday at 1 AM)
+        pre0 = ((m.get("currentTradingPeriod") or {}).get("pre") or {}).get("start")
+        session = ("after" if t >= reg["end"] or (pre0 and t < pre0) else "pre" if t < reg["start"] else None)
         if session and abs(c / price - 1) > 1e-6:
             out["ext"] = {"session": session, "price": round(c, 4), "pct": (c / price - 1) * 100,
                           "time": datetime.fromtimestamp(t, timezone.utc).isoformat()}
