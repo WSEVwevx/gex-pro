@@ -19,6 +19,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
+from . import marketcal
+
 log = logging.getLogger("gexsys.heatmap")
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={tf}&range={rng}"
 SYMBOL = {"NQ": "NQ%3DF", "ES": "ES%3DF"}
@@ -28,9 +30,10 @@ HOSTED = "https://wsevwevx.github.io/gex-pro/data/heatmap-{market}-{tf}.json"   
 HOSTED_TTL_S = 600
 SAME_S = 60            # two sources within a minute: the same moment, the source in use wins
 GAP_S = 600            # a backup column fills in only where Tradier saved nothing within 10 minutes
-# a hosted column fills in only where this PC saved nothing within 65 minutes: longer than this PC's slowest cadence
-# (30 min overnight, an hour when closed; configs/free_*.json "refresh"). With 10 minutes the hosted OCC estimate
-# slipped in between two overnight Tradier passes and the chart jumped 290 NQ points and back (14 Dec 2026, 2:11 AM ET)
+# outside the cash session a hosted column fills in only where this PC saved nothing within 65 minutes: longer than its
+# cadence there (30 min overnight, an hour when closed; configs/free_*.json "refresh"). With 10 minutes the hosted OCC
+# estimate slipped in between two overnight Tradier passes and the chart jumped 290 NQ points and back (14 Dec 2026,
+# 2:11 AM ET). In the cash session this PC saves every 5 minutes, so GAP_S stays the rule there.
 HOSTED_GAP_S = 3900
 # the tooltip's name for each source folder on this PC ({M}-{label}), and for the hosted build's columns
 SOURCE_LABEL = {"OCCLSE": "this PC: OCC + previous session's smile", "OCC": "this PC: OCC estimate",
@@ -197,12 +200,19 @@ def hosted_columns(market: str, tf: str, get=_get_hosted) -> list:
     return [c for c in d.get("columns") or [] if isinstance(c, dict) and {"t", "base", "w", "v"} <= set(c)]
 
 
+def _hosted_gap(t: int) -> int:
+    """How far from this PC's columns a hosted one must be (seconds), by the session at its time."""
+    rth = marketcal.session_state(datetime.fromtimestamp(t, timezone.utc)) == "RTH"
+    return GAP_S if rth else HOSTED_GAP_S
+
+
 def fill_from_hosted(cols: list, hosted: list, since: datetime) -> list:
-    """`cols` plus the hosted columns for the times this PC saved nothing (no local column within HOSTED_GAP_S): the
-    PC was off, the hosted build kept going. Hosted columns are marked src="hosted"."""
+    """`cols` plus the hosted columns for the times this PC saved nothing (no local column within GAP_S in the cash
+    session, HOSTED_GAP_S outside it): the PC was off, the hosted build kept going. Hosted columns are marked
+    src="hosted"."""
     ts = sorted(c["t"] for c in cols)
     lo = int(since.timestamp())
-    add = [dict(c, src=HOSTED_LABEL) for c in hosted if c["t"] >= lo and not _near(ts, c["t"], HOSTED_GAP_S)]
+    add = [dict(c, src=HOSTED_LABEL) for c in hosted if c["t"] >= lo and not _near(ts, c["t"], _hosted_gap(c["t"]))]
     return _thin(sorted(cols + add, key=lambda c: c["t"]))
 
 
