@@ -45,7 +45,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from gexsys import atomic, marketcal, publish
+from gexsys import atomic, freshness, marketcal, publish
 
 log = logging.getLogger("gexpro.ledger")
 
@@ -62,8 +62,7 @@ MIN = timedelta(minutes=1)
 # 72 s in the cash session, OCC + LSE every 5 minutes, both every 30 minutes overnight and hourly when the futures are
 # shut (configs/free_*.json refresh; the publisher wakes the worker at each slot). The hosted build runs every 3-6
 # minutes while the futures trade, later when GitHub is slow.
-AGE = {"pc": {"RTH": 6 * MIN, "ETH": 35 * MIN, "CLOSED": 65 * MIN, "HOLIDAY": 65 * MIN},
-       "hosted": {"RTH": 15 * MIN, "ETH": 35 * MIN, "CLOSED": 65 * MIN, "HOLIDAY": 65 * MIN}}
+AGE = {w: freshness.levels_age(w) for w in ("pc", "hosted")}    # one table with the site's "behind" notes
 CLOUD_RTH = 16 * MIN                    # a cloud capture runs every 15 minutes in the cash session
 NAMES = {"TRADIER": "Tradier", "OCCLSE": "OCC + LSE", "OCC": "OCC estimate"}
 WHERE = {"pc": "this PC", "hosted": "GitHub"}
