@@ -291,8 +291,10 @@ class Drivers:
     def _build_behind(self) -> None:
         try:
             self._build()
-        except Exception:                           # noqa: BLE001 - the old page stays; the next get() tries again
+        except Exception:                           # noqa: BLE001 - the old page stays; tried again in 30 s
             log.exception("drivers: background refresh failed")
+            with self._lock:                        # the build stamped its start: let a new one run soon (code review)
+                self._fetched = self.clock() - self.ttl_s + 30
         finally:
             with self._lock:
                 self._refreshing = False

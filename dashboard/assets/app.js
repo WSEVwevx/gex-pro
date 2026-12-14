@@ -3182,8 +3182,9 @@ function earnReach(today){
   return {ok, th, why};
 }
 function earnCell(r, today){
-  if(r.earnings) return esc((r.earnings.date < today ? "last: " : "") + earnTxt(r.earnings));
   const R = earnReach(today);
+  // "last:" only while the calendar reaches today: past its end a later report may be missing (code review)
+  if(r.earnings) return esc((r.earnings.date < today ? (R.ok ? "last: " : "reported ") : "") + earnTxt(r.earnings));
   if(R.ok && r.earn_known !== false) return `<span class="dim" title="No report in the calendar through ${esc(ymdShort(R.th))}">none by ${esc(ymdShort(R.th))}</span>`;
   return `<span class="dim" title="${esc(R.ok ? "Not in the hosted site's calendar" : R.why)}">unavailable</span>`;
 }

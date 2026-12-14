@@ -46,7 +46,7 @@ class EarningsReach(unittest.TestCase):
                              [{"earnings": None, "earn_known": True}, {"earnings": {"date": "2026-11-17", "when": "after close"}}])
         self.assertIn(">unavailable</span>", got[0])
         self.assertIn("the earnings calendar ends Dec 1: the hosted site's copy could not be read (timed out)", got[0])
-        self.assertEqual(got[1], "last: Tue, Nov 17 · AMC")                                   # a past report stays a fact
+        self.assertEqual(got[1], "reported Tue, Nov 17 · AMC")    # not "last:": a later report may lie past the calendar's end
 
     def test_no_claim_of_no_reports_beyond_the_calendar(self):
         self.assertNotIn('<span class="expl">No driver reports in the next 30 days', JS)
