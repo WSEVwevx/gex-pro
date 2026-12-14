@@ -48,7 +48,7 @@ class Page(unittest.TestCase):
     def run_js(self, expr, static=False):
         data = {"calendar": self.CAL, "freshness": freshness.page()}
         js = (f"const STATIC = {json.dumps(static)}; let data = {json.dumps(data)};\n"
-              + piece("const dur = ms =>", ";\n") + "\n" + piece("function stateAt(") + "\n"
+              + piece("const dur = ms =>", ";\n") + "\n" + piece("function stateAt(") + "\n" + piece("function stateSpan(") + "\n"
               + "const STATE_WORD = " + JS.split("const STATE_WORD = ", 1)[1].split(";\n", 1)[0] + ";\n"
               + piece("function ageLimit(") + "\n" + piece("function overAge(") + "\n"
               + f"console.log(JSON.stringify({expr}));")
@@ -79,6 +79,22 @@ class Page(unittest.TestCase):
         rth = self.ms("2026-12-14T16:00:00Z")
         self.assertEqual(self.run_js(f'overAge({rth} - 21 * 60000, "candles", {rth})'),
                          "21 min old: over its 20-minute limit in the cash session")
+
+    def test_just_after_a_change_of_state(self):
+        # 6 PM reopen (23:00 UTC): the last bar ended at the 5 PM halt. At 6:10 PM it is 70 min old, but the futures were
+        # shut (no candle limit) and ETH began 10 min ago: not behind. At 6:31 PM, 30 min into ETH with no new bar: behind
+        bar = self.ms("2026-12-14T22:00:00Z")
+        self.assertEqual(self.run_js(f'overAge({bar}, "candles", {self.ms("2026-12-14T23:10:00Z")})'), "")
+        self.assertEqual(self.run_js(f'overAge({bar}, "candles", {self.ms("2026-12-14T23:31:00Z")})'),
+                         "91 min old: over its 30-minute limit overnight")
+        # the cash open (14:30 UTC): levels from 9:10 AM ET are 23 min old at 9:33, within ETH's 35 + 3 min since the open
+        lv = self.ms("2026-12-14T14:10:00Z")
+        self.assertEqual(self.run_js(f'overAge({lv}, "levels", {self.ms("2026-12-14T14:33:00Z")})'), "")
+        self.assertEqual(self.run_js(f'overAge({lv}, "levels", {self.ms("2026-12-14T14:37:00Z")})'),
+                         "27 min old: over its 6-minute limit in the cash session")
+        # a level that was already over the old state's limit stays behind across the change
+        old = self.ms("2026-12-14T13:40:00Z")                                    # 50 min before the open
+        self.assertNotEqual(self.run_js(f'overAge({old}, "levels", {self.ms("2026-12-14T14:31:00Z")})'), "")
 
     def test_where_the_page_uses_it(self):
         self.assertIn('s.chain === "tradier" ? (FR ? FR.levels_rth_tradier : 3) : (FR && ageLimit("levels")) || 6;', JS)

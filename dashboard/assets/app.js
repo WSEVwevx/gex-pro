@@ -1341,23 +1341,30 @@ function sessionOf(ms, cal){
   return best;
 }
 // the futures session state at ms (data.calendar.states, from marketcal): RTH, ETH, CLOSED or HOLIDAY; null if unknown
-function stateAt(ms, cal = data && data.calendar){
-  let st = null;
-  for(const [t, s] of (cal && cal.states) || []){ if(Date.parse(t) <= ms) st = s; else break; }
-  return st;
+function stateAt(ms, cal = data && data.calendar){ return stateSpan(ms, cal).state; }
+// that state, when it began (ms) and the state before it
+function stateSpan(ms, cal = data && data.calendar){
+  let state = null, from = null, prev = null;
+  for(const [t, s] of (cal && cal.states) || []){ const at = Date.parse(t); if(at > ms) break; prev = state; state = s; from = at; }
+  return {state, from, prev};
 }
 const STATE_WORD = {RTH: "in the cash session", ETH: "overnight", CLOSED: "while the futures are shut", HOLIDAY: "on a holiday"};
 // how old a number of this kind may be now (gexsys/freshness.py, data.freshness), in minutes; null: no limit applies
-function ageLimit(kind, ms = Date.now(), d = data){
-  const F = d && d.freshness, st = stateAt(ms, d && d.calendar);
+function ageLimit(kind, ms = Date.now(), d = data, st = stateAt(ms, d && d.calendar)){
+  const F = d && d.freshness;
   if(!F || !st) return null;
   const t = kind === "levels" ? F.levels[STATIC ? "hosted" : "pc"] : F[kind];
   return t && t[st] != null ? t[st] : null;
 }
-// "42 min old: over its 35-minute limit overnight", or "" when within it (or no limit applies)
+// "42 min old: over its 35-minute limit overnight", or "" when within it (or no limit applies). Just after a change of
+// state the new limit counts from the change, on top of the old state's (none: no limit yet): the first bars after the
+// 6 PM reopen and the stock prices at the open arrive minutes later and are not behind
 function overAge(atMs, kind, ms = Date.now(), d = data){
-  const lim = ageLimit(kind, ms, d), m = (ms - atMs) / 60000;
-  return lim == null || !isFinite(m) || m <= lim ? "" : `${m < 120 ? Math.round(m) + " min" : dur(ms - atMs)} old: over its ${lim}-minute limit ${STATE_WORD[stateAt(ms, d && d.calendar)]}`;
+  const sp = stateSpan(ms, d && d.calendar), lim = ageLimit(kind, ms, d, sp.state), m = (ms - atMs) / 60000;
+  if(lim == null || !isFinite(m) || m <= lim) return "";
+  const since = sp.from == null ? Infinity : (ms - sp.from) / 60000;
+  if(since < lim){ const was = sp.prev ? ageLimit(kind, ms, d, sp.prev) : null; if(was == null || m <= was + since) return ""; }
+  return `${m < 120 ? Math.round(m) + " min" : dur(ms - atMs)} old: over its ${lim}-minute limit ${STATE_WORD[sp.state]}`;
 }
 const dayName = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
 // a time from before the current or most recent session: that session's day ("Fri, Nov 27"), else null. Never shown
