@@ -50,12 +50,22 @@ class Merge(unittest.TestCase):
 
     def test_hosted_columns_only_where_this_pc_saved_nothing(self):
         local = [{"t": int(T0.timestamp()), "base": 1.0, "w": 1.0, "v": [1.0], "src": "this PC: OCC estimate"}]
-        hosted = [hcol(T0 + timedelta(minutes=5)),                     # within 10 min of a local one: not added
-                  hcol(T0 + timedelta(minutes=30)),                    # the PC saved nothing: added
+        hosted = [hcol(T0 + timedelta(minutes=5)),                     # within 65 min of a local one: not added
+                  hcol(T0 + timedelta(minutes=60)),                    # still within this PC's hourly cadence
+                  hcol(T0 + timedelta(minutes=90)),                    # the PC saved nothing: added
                   hcol(T0 - timedelta(days=9))]                        # before the chart starts: not added
         cols = H.fill_from_hosted(local, hosted, T0 - timedelta(days=1))
         self.assertEqual([(c["t"] - int(T0.timestamp()), c["src"]) for c in cols],
-                         [(0, "this PC: OCC estimate"), (1800, "hosted build")])
+                         [(0, "this PC: OCC estimate"), (5400, "hosted build")])
+
+    def test_no_hosted_column_between_two_overnight_passes(self):
+        # 14 Dec 2026: Tradier passes at 2:00 and 2:30 AM ET, the hosted OCC estimate at 2:11 (zero gamma 290 NQ
+        # points lower) drew between them and the chart jumped and back
+        t0 = datetime(2026, 12, 14, 7, 0, tzinfo=UTC)
+        local = [{"t": int((t0 + timedelta(minutes=m)).timestamp()), "base": 1.0, "w": 1.0, "v": [1.0], "src": "this PC: Tradier full chain"}
+                 for m in (0, 30)]
+        cols = H.fill_from_hosted(local, [hcol(t0 + timedelta(minutes=11))], t0 - timedelta(days=1))
+        self.assertEqual([c["src"] for c in cols], ["this PC: Tradier full chain"] * 2)
 
     def test_the_hosted_file_must_be_the_same_market(self):
         with self.assertRaisesRegex(ValueError, "not NQ"):
@@ -70,7 +80,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             snap(root, "NQ-OCCLSE", T0)
-            out = H.build(worker(root), "5m", candles=CANDLES, hosted=[hcol(T0 + timedelta(hours=1))])
+            out = H.build(worker(root), "5m", candles=CANDLES, hosted=[hcol(T0 + timedelta(hours=2))])
         self.assertEqual(out["counts"], {"local": 1, "hosted": 1, "hosted_error": None})
         self.assertIn("and the hosted build's for the times this PC was off", out["source"])
 
