@@ -404,7 +404,10 @@ window.GEX_LIBRARY = (() => {
   // which lesson to suggest from each Explain panel
   const forHelp = {regime: "positive-negative-gamma", reference: "index-etf-futures", net_gex: "what-is-gex", stats: "vanna-charm",
     ladder: "walls", livetable: "walls", by_strike: "walls", max_pain: "max-pain", by_expiry: "zero-dte",
-    bias: "daily-routine", base_case: "daily-routine", bias_range: "implied-volatility",
+    bias: "daily-routine", cockpit: "daily-routine", plan: "daily-routine", clock: "vanna-charm", level_map: "gamma-zones",
+    ladder_strip: "zero-dte", ladder_side: "dealers", ladder_levels: "ranked-levels", ladder_activity: "open-interest-volume",
+    backtest: "iv-bands", backtest_year: "iv-bands", backtest_dist: "iv-bands", backtest_vol: "iv-bands", track_moves: "implied-volatility",
+    quant_vol: "implied-volatility", quant_options: "skew", track_reactions: "walls", pastes: "indicator-setup", pastes_week: "indicator-setup",
     bias_chart: "implied-volatility", factors: "vanna-charm", briefings: "daily-routine", calendar: "limits", posts: "limits",
     indicator: "indicator-setup", paste: "indicator-setup", heatmap: "heatmap", screener: "index-drivers", glossary: "what-is-gex"};
 
