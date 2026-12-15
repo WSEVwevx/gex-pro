@@ -47,6 +47,8 @@ The levels ledger (gexpro/ledger.py; this PC's folder, SKIP without one):
       a day's .gz copy holds exactly the day file's bytes
   L14 the private copy (branch ledger of the private repo, read from a temporary bare clone; SKIP when it cannot be
       read): commits only add files, never change or delete one
+  L15 the hosted OCC estimate's rows on the public archive branch (ledger/{M}-OCC/{day}.jsonl.gz): each file is named
+      for its key and day and passes every L13 rule (A1 already holds the branch append-only)
 Tolerance: zero violations.
 """
 from __future__ import annotations
@@ -475,6 +477,37 @@ def audit_archive(br: str = "origin/" + archive.BRANCH) -> list[str]:
         if cal and datetime.fromisoformat(cal["fetched_at"]) >= marketcal.rth_open_dt(day):
             bad.append(f"A3 {d}: calendar copy fetched {cal['fetched_at']}, not before 09:30 ET")
     print(f"archive: {len(revs)} commits, {len(days)} days, {len(files)} files")
+    return bad + audit_ledger_branch(br, [f for f in files if f.startswith("ledger/")])
+
+
+def audit_ledger_branch(br: str, paths: list[str]) -> list[str]:
+    """L15: the hosted ledger's files on the archive branch, by the L13 rules."""
+    import gzip
+    from gexpro import ledger
+    bad, n = [], 0
+    for path in paths:
+        parts = path.split("/")
+        name = parts[-1]
+        if len(parts) != 3 or not parts[1].endswith("-OCC") or not name.endswith(".jsonl.gz"):
+            bad.append(f"L15 {path}: not a ledger day file")
+            continue
+        key, day = parts[1], name[:-len(".jsonl.gz")]
+        try:
+            raw = gzip.decompress(subprocess.run(["git", "show", f"{br}:{path}"], capture_output=True).stdout)
+            due = {s.isoformat() for s in ledger.slots(date.fromisoformat(day))}
+        except (OSError, EOFError, ValueError) as e:
+            bad.append(f"L15 {path}: unreadable ({type(e).__name__})")
+            continue
+        seen: set = set()
+        for i, line in enumerate(raw.split(b"\n")):
+            if not line.strip():
+                continue
+            n += 1
+            try:
+                bad += [b.replace("L13", "L15", 1) for b in _ledger_row(json.loads(line), key, day, due, seen, ledger)]
+            except (KeyError, TypeError, ValueError, AttributeError) as e:
+                bad.append(f"L15 {path} line {i + 1}: not a valid row ({type(e).__name__}: {e})")
+    print(f"archive ledger: {len(paths)} day files, {n} rows checked")
     return bad
 
 
