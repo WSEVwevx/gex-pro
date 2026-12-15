@@ -121,7 +121,8 @@ class TestBiasPage(unittest.TestCase):
         grab = lambda start, end: start + JS.split(start, 1)[1].split(end, 1)[0]
         src = "\n".join([grab("const ET =", "\n"), grab("const etDay =", "\n"), grab("const tmET =", "\n};") + "\n};",
                           grab("const hmFmt = {", "\n};") + "\n};",
-                         grab("function hmAsOf(h, tf){", "\n}") + "\n}"])
+                         "const overAge = () => \"\";",         # its age notes: tests/test_freshness.py
+                         grab("function hmAsOf(h, tf, live = true){", "\n}") + "\n}"])
         h = {"columns": [{"t": 1795060000}, {"t": 1795066948}], "candles": [[1795066200], [1795066500]]}   # 2026-11-19 05:42 / 05:35 UTC
         run = lambda x: subprocess.run(["node", "-e", src + f"\nconsole.log(hmAsOf({json.dumps(x)}, '5m'))"],
                                        capture_output=True, encoding="utf-8", check=True).stdout.strip()

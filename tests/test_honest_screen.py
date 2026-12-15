@@ -33,9 +33,11 @@ class BiasRecord(unittest.TestCase):
 class StaleInSession(unittest.TestCase):
     def test_the_rule(self):
         self.assertIn('const cashNow = sessionPhase(new Date(), data && data.calendar).phase === "cash session";', JS)
-        self.assertIn('const slow = !STATIC && !!s && cashNow && ageS > (s.chain === "tradier" ? 180 : 360);', JS)
+        # the limits by session state (Phase 3.2, 14 Dec 2026): run in node in tests/test_freshness.py test_the_behind_rule
+        self.assertIn('const slow = !STATIC && !!s && (cashNow ? ageS > 60 * rthMin', JS)
+        self.assertIn('const rthMin = s && s.chain === "tradier" ? (FR ? FR.levels_rth_tradier : 3) : (FR && ageLimit("levels")) || 6;', JS)
         self.assertIn('document.body.classList.toggle("stale-data", !!lag || slow);', JS)
-        self.assertIn("the refresh is behind during the session. Data health says why.", JS)
+        self.assertIn('"the refresh is behind"} ${esc(STATE_WORD[stateAt(Date.now())] || "")}. Data health says why.', JS)
 
 
 if __name__ == "__main__":
