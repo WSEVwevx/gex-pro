@@ -31,6 +31,12 @@ before each write). From LIVE_FROM every slot gets a row, with a calculation or 
 where a snapshot still exists: the backfill, every row rebuilt.
 
 Studies read `calc` (no look-ahead: tools/stress/lookahead_audit.py L13); `payload` is the record of what was pasted.
+
+Two writers. This PC (writer "pc"): every worker's folder, rows in %LOCALAPPDATA%/gexsys/ledger, finished Tradier days
+copied to the private repo. The hosted build (writer "hosted", the public OCC estimate): the same rows in the build's
+state on every build (state/ledger), and each finished day added once, gzipped, to the public archive branch as
+ledger/{M}-OCC/{day}.jsonl.gz by the archive step (gexpro/archive.py; audit L15). The build's state keeps 7 days of
+snapshots, so its backfill starts there; a day already on the branch is never written again.
 """
 from __future__ import annotations
 
@@ -362,11 +368,15 @@ def day_file(base: Path, key: str, d: date) -> Path:
 def read_rows(path: Path) -> list[dict]:
     """The rows of one day file; a damaged line is skipped (and kept: the file is never rewritten without it)."""
     try:
-        lines = path.read_bytes().split(b"\n")
+        return read_rows_bytes(path.read_bytes())
     except OSError:
         return []
+
+
+def read_rows_bytes(b: bytes) -> list[dict]:
+    """The rows in a day file's bytes (see read_rows)."""
     out = []
-    for ln in lines:
+    for ln in b.split(b"\n"):
         if ln.strip():
             try:
                 r = json.loads(ln)
@@ -448,6 +458,48 @@ def pack(path: Path) -> Optional[Path]:
     return gz
 
 
+# ------------------------------------------------------------------------------------------------- the public copy
+ARCHIVE_DIR = "ledger"                  # on the public archive branch: ledger/{M}-OCC/{day}.jsonl.gz
+KEEP_ARCHIVED_DAYS = 8                  # the build's state keeps a day this long after it is on the branch
+
+
+def archive_files(state: Path) -> dict[str, Path]:
+    """{branch path: local .gz} of every finished hosted day in the build's state (state/ledger/{M}-OCC/{day}.jsonl.gz,
+    written once the day was done). The archive step adds those the branch does not have."""
+    base = Path(state) / "ledger"
+    done = _load_json(base / "ledger.json").get("done") or {}
+    out = {}
+    for gz in sorted(base.glob("*-OCC/*.jsonl.gz")):
+        key, day = gz.parent.name, gz.name[:-len(".jsonl.gz")]
+        if done.get(key) and day <= done[key]:
+            out[f"{ARCHIVE_DIR}/{key}/{gz.name}"] = gz
+    return out
+
+
+def prune_archived(state: Path, on_branch: set[str], today: date) -> int:
+    """Remove from the build's state the day files (and their pastes) already on the branch and older than
+    KEEP_ARCHIVED_DAYS: the branch holds them for good, the state cache stays small. Returns the files removed."""
+    base, n = Path(state) / "ledger", 0
+    for branch_path, gz in archive_files(state).items():
+        d = date.fromisoformat(gz.name[:-len(".jsonl.gz")])
+        if branch_path not in on_branch or (today - d).days <= KEEP_ARCHIVED_DAYS:
+            continue
+        market = gz.parent.name.split("-", 1)[0]
+        for f in (gz, gz.with_name(gz.name[:-3]), gz.with_name(gz.name[:-3] + ".lock"),
+                  pastes_file(base, market, d), pastes_file(base, market, d).with_name(f"{d.isoformat()}.jsonl.lock")):
+            with contextlib.suppress(FileNotFoundError):
+                f.unlink()
+                n += 1
+    return n
+
+
+def _load_json(f: Path) -> dict:
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 # ------------------------------------------------------------------------------------------------- the writer
 class Ledger:
     """Writes the rows of every (market, source) folder it is given, for the slots that are due, and backfills the
@@ -457,23 +509,29 @@ class Ledger:
     later of the two). Pastes are kept as they are published (keep_pastes), so a row that waits keeps its paste."""
     name = "ledger"
 
-    def __init__(self, snapshots: Path, base: Path, keys: Callable[[], Iterable[tuple[str, str, str]]],
+    def __init__(self, snapshots: Optional[Path], base: Optional[Path], keys: Callable[[], Iterable[tuple[str, str, str]]],
                  writer: str = "pc", cfg: Optional[publish.PublishConfig] = None,
                  ready: Optional[Callable[[str, datetime], bool]] = None, clock: Callable[[], float] = time.time,
                  backup=None, first_day: Optional[date] = None):
-        self.snapshots, self.base, self.keys, self.writer = Path(snapshots), Path(base), keys, writer
+        self.keys, self.writer = keys, writer
         self.cfg = cfg or publish.PublishConfig()
         self.ready = ready or (lambda key, slot: True)
         self.clock = clock
         self.backup = backup
         self.first_day = first_day
-        self.state_path = self.base / "ledger.json"
-        self.state = self._load()
+        self.state = {"done": {}, "last_ok": None, "error": None, "written": 0}
+        if snapshots is not None and base is not None:     # the hosted build gives its folders in build_static
+            self._at(Path(snapshots), Path(base))
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self.started = False
         self.started_at: Optional[datetime] = None
         self._pushed = 0.0
+
+    def _at(self, snapshots: Path, base: Path) -> None:
+        self.snapshots, self.base = snapshots, base
+        self.state_path = self.base / "ledger.json"
+        self.state = self._load()
 
     def _load(self) -> dict:
         try:
@@ -507,6 +565,8 @@ class Ledger:
         """Write every due row. Returns {"rows": n, "days": n}."""
         now = now or self._now()
         got = {"rows": 0, "days": 0}
+        if getattr(self, "base", None) is None:          # a hosted ledger before its build gave it the state folder
+            return got
         with self._lock:
             try:
                 keys = list(self.keys())
@@ -559,8 +619,8 @@ class Ledger:
             if waiting:
                 break
             if marketcal.globex_day(d)[1] + WRITE_AFTER <= now:
-                if key.endswith("-TRADIER"):
-                    pack(path)
+                if key.endswith("-TRADIER") or self.writer == "hosted":
+                    pack(path)                    # the copy that leaves: the private repo, or the public archive
                 self.state["done"][key] = d.isoformat()
                 got["days"] += 1
             d += timedelta(days=1)
@@ -595,8 +655,11 @@ class Ledger:
             parts = [f"{m} {c['filled']} of {c['due']}" for m, c in sorted(counts.items())]
             empty = sorted((r for c in counts.values() for r in c["empty"]), key=lambda r: r["slot"])
             overdue = sorted(s for c in counts.values() for s in c["overdue"])
+            where = (f"kept for good in ledger/ on {WHERE[self.writer]}" if self.writer != "hosted" else
+                     f"kept in the build's state; each finished day added once to the public archive branch "
+                     f"(ledger/{{M}}-OCC/, {len(_load_json(self.base.parent / 'archive-ledger.json') or [])} files so far)")
             detail = (f"half-hours with levels today (ledger day {marketcal.day_text(day)}): {', '.join(parts)}. "
-                      f"One row per paste slot, kept for good in ledger/ on {WHERE[self.writer]}"
+                      f"One row per paste slot, {where}"
                       + (f"; finished Tradier days copied to the private repo's branch ledger "
                          f"({len((self.backup.state or {}).get('pushed') or {})} so far)"
                          if source == "TRADIER" and self.backup is not None else "")
@@ -638,6 +701,8 @@ class Ledger:
     BACKUP_EVERY_S = 600
 
     def start(self) -> None:
+        if self.writer == "hosted":                      # the hosted build writes in build_static, never in a thread
+            return
         self.started = True
         self.started_at = self._now()
 
@@ -656,4 +721,10 @@ class Ledger:
         self._stop.set()
 
     def build_static(self, data, state) -> dict:
+        """The hosted build: this build's rows, in its state (the archive step adds finished days to the branch)."""
+        if self.writer != "hosted":
+            return {}
+        self._at(Path(state) / "snapshots", Path(state) / "ledger")
+        self.started = True
+        self.run_once()
         return {}

@@ -91,6 +91,9 @@ def default_components(gex_configs) -> list:
     trad = tradier_record(gex, cloud, track) if tradier_series_on() else []
     # the levels ledger (14 Dec 2026): one row per market, source and paste slot, kept for good; this PC only here
     led = [ledger_component(gex, cloud)] if occ_series_on() else []
+    # the hosted build's OCC estimate: its rows in the build's state, finished days added to the public archive branch
+    led += [Ledger(None, None, lambda: sorted((w.cfg.market, k, "primary") for k, w in dict(gex.workers).items()),
+                   writer="hosted")] if occ_public_on() else []
     # who bought, who sold (fix 2, 12 Dec 2026): the dealer-sign test from the saved quotes and the nightly tape
     flowst = [FlowStudy(tradier_root(gex.configs), tradier_root(gex.configs) / "snapshots", lambda: tape.state)] \
         if tradier_series_on() else []
