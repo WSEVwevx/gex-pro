@@ -16,6 +16,12 @@ session's open, when its chain window is complete: contracts first seen later ar
 the check compares with grow to their final value. Read only at the close, 7 Dec 2026 missed 455 traded contracts and
 compared 416 with a volume taken before the curb's last trades (343 of its 434 "mismatches"); 11 Dec was marked
 "no chain" for good because the app restarted at 5:14 pm ET a few seconds before its first chain was saved.
+Tradier stops serving an expired contract: on Monday 14 Dec 2026 every 11 Dec expiry answered HTTP 400 "symbol not
+found" (on 7 Dec, the same evening, they were served). Such a contract is recorded "gone" at once, never as a network
+failure: before, every one of them took three tries and five in a row ended each run, so the 11 Dec tape moved 5
+contracts every 6 minutes and the 14 Dec tape never started. After GONE_AFTER of those answers for one expiry date with
+none served, its other expired contracts are recorded gone without a call. Within a day the soonest expiries go first,
+so a day's own expiries are fetched the same evening, while Tradier still has them.
 Runs in the app's own thread on the shared rate limiter, never from 08:30 ET to 15 minutes after the close on a
 trading day; resumes where it stopped (state file). Local only, when Tradier is on. Nothing here deletes anything.
 """
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -45,6 +52,17 @@ IN_A_ROW = 5                      # this many failures in a row end the run (the
 TAPE_RATE = 60                    # a minute, on top of the shared 90: at least 30 a minute stay for the live map
 ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
 WINDOW = 2                        # 1 (no key): from midnight ET; 2: from Cboe's overnight open the evening before
+GONE_AFTER = 3                    # "symbol not found" answers for one expired expiry date before the rest are not asked
+_OCC = re.compile(r"^[A-Z]+(\d{2})(\d{2})(\d{2})[CP]")
+
+
+def expiry(sym: str) -> Optional[date]:
+    """The expiry date in an OCC option symbol (NDXP261211C26575000 -> 2026-12-11), or None."""
+    m = _OCC.match(sym)
+    try:
+        return date(2000 + int(m[1]), int(m[2]), int(m[3])) if m else None
+    except ValueError:
+        return None
 
 
 def ticks(body: dict) -> list:
@@ -185,6 +203,7 @@ class TradierTape:
         """Fetch what is missing for every day in the window, oldest first, until done, quiet hours or max_calls."""
         now = now or datetime.fromtimestamp(self.clock(), timezone.utc)
         calls, in_a_row = 0, 0
+        not_found, served = {}, set()                  # by expiry date, this run: "symbol not found" answers, any served
         with self._lock:
             try:
                 in_window = {d.isoformat() for d in self.window(now)}
@@ -208,8 +227,14 @@ class TradierTape:
                     if not st["want"]:
                         st.update(status="no chain", why=self._why_none(d))
                         continue
-                    for sym, (under, vol) in sorted(st["want"].items()):
+                    for sym, (under, vol) in sorted(st["want"].items(), key=lambda kv: (expiry(kv[0]) or date.max, kv[0])):
                         if sym in st["done"]:
+                            continue
+                        exp = expiry(sym)
+                        expired = exp is not None and exp < datetime.fromtimestamp(self.clock(), timezone.utc).astimezone(marketcal.NY).date()
+                        if expired and exp not in served and not_found.get(exp, 0) >= GONE_AFTER:
+                            st["done"][sym] = [None, None, vol]                  # gone: Tradier no longer has it
+                            st["gone"] = st.get("gone", 0) + 1
                             continue
                         if self._stop.is_set() or self.quiet(datetime.fromtimestamp(self.clock(), timezone.utc)) \
                                 or (max_calls is not None and calls >= max_calls):
@@ -219,16 +244,19 @@ class TradierTape:
                         try:
                             st["done"][sym] = self._fetch(sym, under, d, vol)
                             in_a_row = 0
+                            served.add(exp)
                         except (AuthError, RateLimitError):
                             raise
+                        except tradier.SymbolNotFound as e:
+                            if not expired:                                 # a live contract: an ordinary failure
+                                in_a_row = self._failed(st, sym, vol, in_a_row, e)
+                            else:                                           # expired and no longer served: not retried
+                                st["done"][sym] = [None, None, vol]
+                                st["gone"] = st.get("gone", 0) + 1
+                                not_found[exp] = not_found.get(exp, 0) + 1
+                                in_a_row = 0
                         except ProviderError as e:
-                            fails = st.setdefault("fail", {})
-                            fails[sym] = fails.get(sym, 0) + 1
-                            if fails[sym] >= TRIES:
-                                st["done"][sym] = [None, None, vol]          # recorded as failed, not retried
-                            in_a_row += 1
-                            if in_a_row >= IN_A_ROW:
-                                raise ProviderError(f"{IN_A_ROW} tick calls failed in a row; last: {e}") from e
+                            in_a_row = self._failed(st, sym, vol, in_a_row, e)
                         if calls % SAVE_EVERY == 0:
                             self._save()
                     if all(sym in st["done"] for sym in st["want"]):
@@ -241,6 +269,18 @@ class TradierTape:
                 self.state["error"] = f"{type(e).__name__}: {e}"[:300]
             self._save()
             return dict(self.state)
+
+    @staticmethod
+    def _failed(st: dict, sym: str, vol: float, in_a_row: int, e: Exception) -> int:
+        """One failed try: TRIES of them record the contract as failed; IN_A_ROW in a row end the run."""
+        fails = st.setdefault("fail", {})
+        fails[sym] = fails.get(sym, 0) + 1
+        if fails[sym] >= TRIES:
+            st["done"][sym] = [None, None, vol]          # recorded as failed, not retried
+        in_a_row += 1
+        if in_a_row >= IN_A_ROW:
+            raise ProviderError(f"{IN_A_ROW} tick calls failed in a row; last: {e}") from e
+        return in_a_row
 
     def _traded(self, d: date) -> dict:
         """traded() over this PC's own chains and the cloud captures' (the larger volume of a contract counts): a day
@@ -282,6 +322,7 @@ class TradierTape:
             del st["done"][s]
         st.pop("fail", None)
         st.pop("check", None)
+        st.pop("gone", None)
         st.update(status="partial", window=WINDOW, redone=len(redo))
 
     def _fetch(self, sym: str, under: str, d: date, chain_vol: float) -> list:
@@ -301,7 +342,7 @@ class TradierTape:
         got = [x for x in st["done"].values() if x[0] is not None]
         n = len(got)
         equal = sum(1 for _, v, c in got if v == c)
-        return {"n": n, "failed": len(st["done"]) - n, "equal": equal, "share": round(equal / n, 4) if n else None,
+        return {"n": n, "failed": len(st["done"]) - n - st.get("gone", 0), "gone": st.get("gone", 0), "equal": equal, "share": round(equal / n, 4) if n else None,
                 "ticks": sum(t for t, _, _ in got)}
 
     # ------------------------------------------------------------------------------------------- app component
@@ -347,6 +388,8 @@ class TradierTape:
                                                   f"tick sizes sum to the chain's volume for {last['share']:.1%}"
                                                   if last and last["share"] is not None else "")
                   + "".join(f"; {k}: {len(v['done'])} of {len(v.get('want', {}))} fetched" for k, v in sorted(part.items()))
+                  + "".join(f"; {k}: {v['gone']:,} contracts had expired and Tradier no longer serves their trades"
+                            for k, v in sorted(days.items()) if v.get("gone"))
                   + (f"; no chain saved: {', '.join(k + (' (Tradier refused the key)' if 'refused' in days[k].get('why', '') else '') for k in no_chain[-5:])}" if no_chain else "")
                   + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
         note = None

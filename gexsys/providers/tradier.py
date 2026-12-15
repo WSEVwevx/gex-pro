@@ -148,6 +148,11 @@ class _Dropped(Exception):
     """A call that got no answer (connection dropped or refused, timeout) or a gateway error: tried again."""
 
 
+class SymbolNotFound(ProviderUnavailable):
+    """HTTP 400 "Invalid parameter, <symbol>: symbol not found": Tradier does not know the contract. Seen 14 Dec 2026
+    for every 11 Dec 2026 expiry asked for on the Monday night after (the nightly tape, /markets/timesales)."""
+
+
 class TradierProvider:
     name = "tradier"
     label = LABEL
@@ -229,6 +234,8 @@ class TradierProvider:
                 raise RateLimitError("Tradier rate limit (Quota Violation)") from e
             if e.code in RETRY_HTTP:                 # the gateway, not Tradier's answer: tried again
                 raise _Dropped(f"HTTP {e.code} from Tradier") from e
+            if e.code == 400 and "symbol not found" in body.lower():
+                raise SymbolNotFound(f"HTTP 400 from Tradier: {body.strip()[:120]}") from e
             raise ProviderUnavailable(f"HTTP {e.code} from Tradier") from e
         except OSError as e:                         # no answer at all: tried again (an HTTP error is an answer)
             raise _Dropped(f"Tradier: {e}") from e

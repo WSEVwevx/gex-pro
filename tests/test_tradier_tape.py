@@ -27,13 +27,16 @@ def opt(sym, root, vol):
 
 class FakeTape:
     def __init__(self, fail=()):
-        self.calls, self.fail = [], set(fail)
+        self.calls, self.fail, self.gone = [], set(fail), set()
 
     def __call__(self, req, timeout=None):
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(req.full_url).query))
         self.calls.append(q)
         if q["symbol"] in self.fail:
             raise urllib.error.HTTPError(req.full_url, 502, "x", {}, io.BytesIO(b"bad gateway"))
+        if q["symbol"] in self.gone:                  # Tradier's answer, 14 Dec 2026, for an 11 Dec expiry
+            raise urllib.error.HTTPError(req.full_url, 400, "x", {}, io.BytesIO(
+                f"Invalid parameter, {q['symbol']}: symbol not found.".encode()))
         n = int(q["symbol"][-1])                    # the test symbols end in their volume's tick count
         data = [{"time": "2026-12-04T15:00:00", "timestamp": 1796396400000 + i, "price": 1.0, "volume": 2}
                 for i in range(n)]
@@ -107,7 +110,7 @@ class Fetch(Base):
         self.assertEqual(day["done"]["NDXP261207C2"], [2, 4, 4])
         self.assertEqual(day["done"]["QQQ261207C1"], [1, 2, 2])         # a single tick, given as an object
         self.assertEqual(day["done"]["NDXP261207C3"], [3, 6, 7])        # a mismatch the check must count
-        self.assertEqual(day["check"], {"n": 3, "failed": 0, "equal": 2, "share": 0.6667, "ticks": 6})
+        self.assertEqual(day["check"], {"n": 3, "failed": 0, "gone": 0, "equal": 2, "share": 0.6667, "ticks": 6})
         self.assertEqual(st["days"]["2026-12-03"]["status"], "no chain")    # the PC saved nothing that day
         saved = [tradier_raw.read(f)[0] for f in (self.tmp / "tradier_raw").rglob("*.gz")]
         self.assertEqual(sum(h["path"] == "/markets/timesales" for h in saved), 3)
@@ -287,6 +290,85 @@ class Health(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+TUE = datetime(2026, 12, 8, 8, 0, tzinfo=timezone.utc)            # Tue 8 Dec 3:00 AM ET: the 7 Dec expiries are past
+
+
+class Expired(Base):
+    """14 Dec 2026: Tradier answered "symbol not found" for every 11 Dec expiry on the Monday night after; each took
+    three tries and five in a row ended the run, so the 11 Dec tape moved 5 contracts every 6 minutes and 14 Dec's
+    never started (the error row said only "5 tick calls failed in a row; last: HTTP 400 from Tradier")."""
+
+    def setUp(self):
+        super().setUp()
+        self.tape = self.make(clock=TUE.timestamp)
+        self.fake.gone = {"NDXP261207C2", "NDXP261207C3", "QQQ261207C1"}
+
+    def test_expiry_from_the_symbol(self):
+        self.assertEqual(tt.expiry("NDXP261211C26575000"), date(2026, 12, 11))
+        self.assertEqual(tt.expiry("SPY261218P00600000"), date(2026, 12, 18))
+        self.assertIsNone(tt.expiry("NDX"))
+        self.assertIsNone(tt.expiry("XX261399C1"))                       # no such date
+
+    def test_the_answer_has_its_own_error(self):
+        p = self.tape.provider
+        with self.assertRaises(tradier.SymbolNotFound) as e:
+            p._get("/markets/timesales", symbol="NDXP261207C2", interval="tick")
+        self.assertIn("symbol not found", str(e.exception))
+
+    def test_an_expired_contract_no_longer_served_is_gone_at_once_and_the_run_goes_on(self):
+        st = self.tape.run_once(TUE)
+        self.assertIsNone(st["error"])
+        day = st["days"]["2026-12-04"]
+        self.assertEqual(day["status"], "done")
+        self.assertEqual(day["gone"], 3)
+        self.assertEqual(day["check"], {"n": 0, "failed": 0, "gone": 3, "equal": 0, "share": None, "ticks": 0})
+        self.assertEqual(len(self.fake.calls), 3)                         # one call each, no retries
+        self.assertNotIn("fail", day)
+
+    def test_after_gone_after_answers_the_rest_of_that_expiry_is_not_asked(self):
+        with mock.patch.object(tt, "GONE_AFTER", 1):
+            st = self.tape.run_once(TUE)
+        self.assertEqual(len(self.fake.calls), 1)
+        self.assertEqual(st["days"]["2026-12-04"]["gone"], 3)
+        self.assertEqual(st["days"]["2026-12-04"]["status"], "done")
+
+    def test_an_expired_contract_still_served_is_fetched(self):
+        # C2 is served, C3 is not: an expiry with a contract served is never skipped, so QQQ is still asked
+        self.fake.gone = {"NDXP261207C3"}
+        with mock.patch.object(tt, "GONE_AFTER", 1):
+            day = self.tape.run_once(TUE)["days"]["2026-12-04"]
+        self.assertEqual(day["done"]["NDXP261207C2"], [2, 4, 4])
+        self.assertEqual(day["done"]["NDXP261207C3"], [None, None, 7])
+        self.assertEqual(day["done"]["QQQ261207C1"], [1, 2, 2])
+        self.assertEqual((day["gone"], len(self.fake.calls)), (1, 3))
+
+    def test_a_live_contract_not_found_is_an_ordinary_failure(self):
+        tape = self.make(clock=SUN.timestamp)                               # 6 Dec: the 7 Dec expiries are live
+        for _ in range(3):
+            tape.run_once(SUN)
+        day = tape.state["days"]["2026-12-04"]
+        self.assertEqual(day["done"]["NDXP261207C2"], [None, None, 4])
+        self.assertNotIn("gone", day)
+        self.assertEqual(sum(c["symbol"] == "NDXP261207C2" for c in self.fake.calls), 3)
+
+    def test_the_soonest_expiries_go_first(self):
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        later = {"options": {"option": [opt("AAA261218C1", "NDXP", 1)]}}       # sorts first by name, expires later
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-18"}, 200, {},
+                json.dumps(later).encode(), now=FRI)
+        tape = self.make(clock=SUN.timestamp)
+        self.fake.gone = set()
+        tape.run_once(SUN)
+        self.assertEqual([c["symbol"] for c in self.fake.calls][-1], "AAA261218C1")
+
+    def test_the_row_says_why(self):
+        self.tape.started = True
+        self.tape.run_once(TUE)
+        row = self.tape.sources()[0]
+        self.assertIsNone(row["error"])
+        self.assertIn("2026-12-04: 3 contracts had expired and Tradier no longer serves their trades", row["detail"])
 
 
 class Step(unittest.TestCase):
