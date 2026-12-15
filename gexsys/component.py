@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
-from . import atomic, heatmap, hosted, marketcal, session, timeline
+from . import atomic, freshness, heatmap, hosted, marketcal, session, timeline
 from .config import MarketConfig
 from .export import combine
 from .heatmap import RANGE, HeatmapCache, build as build_heatmap
@@ -110,7 +110,7 @@ def _with_bands(w) -> Optional[dict]:
 
 def _all(workers: Iterable[MarketWorker], **extra) -> dict:
     now = datetime.now(timezone.utc)
-    return to_jsonable(dict(now=now.isoformat(), calendar=_calendar(now), **extra, workers=[
+    return to_jsonable(dict(now=now.isoformat(), calendar=_calendar(now), freshness=freshness.page(), **extra, workers=[
         {"key": w.key, "market": w.cfg.market, "provider": w.label, "source": w.cfg.source,
          "description": w.cfg.description, "health": w.health(), "published": w.published, "result": _with_bands(w)}
         for w in workers]))

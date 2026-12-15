@@ -70,7 +70,8 @@ let scrRetry = null;
         self.assertEqual(node(js), [1, [4000]])                     # drawn at once, asked again in 4 s
 
     def test_the_sub_line_says_updating(self):
-        self.assertIn('prices ${when} ET${scr.refreshing ? " (updating)" : ""}', JS)
+        self.assertIn('newest price ${when} ET', JS)
+        self.assertIn('older than ${ageLimit("stocks")} minutes, marked)` : ""}${scr.refreshing ? " (updating)" : ""}', JS)
 
 
 class QuantCells(unittest.TestCase):
