@@ -153,6 +153,10 @@ class TestDrivers(unittest.TestCase):
         rows = {r["symbol"]: r for r in d.get()["stocks"]}
         self.assertTrue(rows["NVDA"]["stale"])                                           # last good price kept
         self.assertFalse(rows["AAPL"]["stale"])
+        # each row carries its own price time (the page marks a price older than its limit; prices_asof is the newest)
+        out = d.get()
+        self.assertTrue(all("time" in r for r in out["stocks"]))
+        self.assertEqual(out["prices_asof"], max((r["time"] for r in out["stocks"] if r["time"]), default=None))
 
 
 if __name__ == "__main__":

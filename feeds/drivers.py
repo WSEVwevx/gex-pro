@@ -335,7 +335,7 @@ class Drivers:
                        "rel_volume": p["volume"] / d["avg_volume"] if p["volume"] and d.get("avg_volume") else None,
                        "w_nq": w_nq, "w_es": w_es, "spark": (d.get("spark") or []) + [round(p["price"], 2)],
                        "earnings": e, "earn_known": bool(e) or covered is None or sym in covered,
-                       "earn_move": None, "stale": p["stale"]}
+                       "earn_move": None, "stale": p["stale"], "time": p.get("time")}     # this price's own time
                 for m, w in (("nq", w_nq), ("es", w_es)):
                     f = fut[m.upper()]
                     row["pts_" + m] = w / 100 * p["pct"] / 100 * f["price"] if f and w else None

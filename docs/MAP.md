@@ -40,6 +40,7 @@ listed. Names, not line numbers: grep the name, then read with an offset.
 | `gexsys/quant/odds.py` | Quant tab: Level odds: the frozen plan's levels as first-passage touch chances, beside the graded record's touch and hold rates |
 | `gexsys/bands.py` | level bands: each level's 80% range when open interest, IV and the ETF ratio move; the background runner (docs/METHODOLOGY.md 4f) |
 | `gexsys/clock.py` | the charm clock: today's chain repriced at later times in the session (time decay only; docs/METHODOLOGY.md 4e) |
+| `gexsys/freshness.py` | how old each number may be before the site says it is behind, by session state (levels, candles, stock prices); the levels ledger's age limits; sent to the page as `freshness` |
 | `gexsys/heatmap.py` | Heatmap data: candles + GEX history; local folders + the hosted build's columns |
 | `gexsys/hosted.py` | local app only: reads the hosted build's public files (archive index, Bias replay) |
 | `gexsys/indicator.py` | the Pine source as shown on the Indicator page |

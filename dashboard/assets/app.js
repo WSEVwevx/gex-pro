@@ -642,7 +642,13 @@ function render(){
   // so (project review, 12 Dec 2026: the service called itself stale only after 45 minutes)
   const ageS = s ? (Date.now() - Date.parse(s.asof)) / 1000 : 0;
   const cashNow = sessionPhase(new Date(), data && data.calendar).phase === "cash session";
-  const slow = !STATIC && !!s && cashNow && ageS > (s.chain === "tradier" ? 180 : 360);
+  // and outside it the state's own limit (gexsys/freshness.py: 35 minutes overnight, 65 while the futures are shut; it
+  // said nothing outside the cash session, so levels hours old overnight looked current: Phase 3.2, 14 Dec 2026)
+  const FR = data && data.freshness;
+  // (a server that sends no table yet, before its restart: the old cash-session rule, 3 minutes with Tradier, else 6)
+  const rthMin = s && s.chain === "tradier" ? (FR ? FR.levels_rth_tradier : 3) : (FR && ageLimit("levels")) || 6;
+  const slow = !STATIC && !!s && (cashNow ? ageS > 60 * rthMin
+    : !!overAge(Date.parse(s.asof), "levels"));
   const svc = h.status === "ok" && !lag && !slow ? "ok" : h.status === "starting" ? "" : "warn";
   const prov = (s && s.provider) || w.provider, used = !STATIC && prov === "OCCLSE" ? "OCC + LSE" : provName(prov), rt = s && s.ref_quality === "RT", bk = s && s.backup;
   const opts = s ? esc(s.options_source || w.source) + (s.etf ? "+" + esc(s.etf) : "") : esc(w.source);
@@ -656,7 +662,8 @@ function render(){
     : s && s.backup ? ""          // the estimate is named by the Data chip and the price's "Estimate ·" tag (owner, 3 Dec 2026: no banner)
     // closed market and the close's numbers already shown: a failed retry changes nothing (Data health still says so)
     : h.last_error && !h.holds_latest ? `<div class="banner" title="${esc(h.last_error)}">The options data source failed on its last try. Showing the last good numbers; retrying by itself. Details are on the Data health page.</div>`
-    : slow ? `<div class="banner">These levels are from ${esc(tmET(Date.parse(s.asof)))} ET (${ago(s.asof)}): the refresh is behind during the session. Data health says why.</div>`
+    // kept on purpose (the source gave nothing usable since: _accept): still old, but the refresh is not what is behind
+    : slow ? `<div class="banner">These levels are from ${esc(tmET(Date.parse(s.asof)))} ET (${ago(s.asof)}): ${h.last_error && h.holds_latest ? "the options source has given nothing newer since" : "the refresh is behind"} ${esc(STATE_WORD[stateAt(Date.now())] || "")}. Data health says why.</div>`
     : lag ? `<div class="banner">The hosted data was built ${ago(data.now)}. GitHub runs the refresh on a schedule that sometimes runs late; this page picks up the next build by itself.</div>` : "";
   // old data says so on each market card, not only in the banner
   document.body.classList.toggle("stale-data", !!lag || slow);
@@ -1333,6 +1340,32 @@ function sessionOf(ms, cal){
   for(const s of [...((cal && cal.past_sessions) || []), ...((cal && cal.sessions) || [])])
     if(Date.parse(s.open) <= ms && (!best || s.date > best.date)) best = s;
   return best;
+}
+// the futures session state at ms (data.calendar.states, from marketcal): RTH, ETH, CLOSED or HOLIDAY; null if unknown
+function stateAt(ms, cal = data && data.calendar){ return stateSpan(ms, cal).state; }
+// that state, when it began (ms) and the state before it
+function stateSpan(ms, cal = data && data.calendar){
+  let state = null, from = null, prev = null;
+  for(const [t, s] of (cal && cal.states) || []){ const at = Date.parse(t); if(at > ms) break; prev = state; state = s; from = at; }
+  return {state, from, prev};
+}
+const STATE_WORD = {RTH: "in the cash session", ETH: "overnight", CLOSED: "while the futures are shut", HOLIDAY: "on a holiday"};
+// how old a number of this kind may be now (gexsys/freshness.py, data.freshness), in minutes; null: no limit applies
+function ageLimit(kind, ms = Date.now(), d = data, st = stateAt(ms, d && d.calendar)){
+  const F = d && d.freshness;
+  if(!F || !st) return null;
+  const t = kind === "levels" ? F.levels[STATIC ? "hosted" : "pc"] : F[kind];
+  return t && t[st] != null ? t[st] : null;
+}
+// "42 min old: over its 35-minute limit overnight", or "" when within it (or no limit applies). Just after a change of
+// state the new limit counts from the change, on top of the old state's (none: no limit yet): the first bars after the
+// 6 PM reopen and the stock prices at the open arrive minutes later and are not behind
+function overAge(atMs, kind, ms = Date.now(), d = data){
+  const sp = stateSpan(ms, d && d.calendar), lim = ageLimit(kind, ms, d, sp.state), m = (ms - atMs) / 60000;
+  if(lim == null || !isFinite(m) || m <= lim) return "";
+  const since = sp.from == null ? Infinity : (ms - sp.from) / 60000;
+  if(since < lim){ const was = sp.prev ? ageLimit(kind, ms, d, sp.prev) : null; if(was == null || m <= was + since) return ""; }
+  return `${m < 120 ? Math.round(m) + " min" : dur(ms - atMs)} old: over its ${lim}-minute limit ${STATE_WORD[sp.state]}`;
 }
 const dayName = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {timeZone: "UTC", weekday: "short", month: "short", day: "numeric"});
 // a time from before the current or most recent session: that session's day ("Fri, Nov 27"), else null. Never shown
@@ -2766,11 +2799,14 @@ const hmFmt = {
   wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}),   // "Fri Dec 11 open", month-first
 };
 // the card's "as of": the newest GEX snapshot and the newest candle in the file, not the time it was loaded
-function hmAsOf(h, tf){
+// live: say when the newest snapshot or bar is older than its limit (gexsys/freshness.py); not in a replay
+function hmAsOf(h, tf, live = true){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
   const k = h.counts, split = k && k.hosted ? ` (${k.local} from this PC, ${k.hosted} from the hosted build)` : "";
-  return `${n} GEX snapshot${n === 1 ? "" : "s"}${split}${s ? `, latest ${hmFmt.full.format(new Date(s.t * 1000))} ET` : ""}`
-    + ` · candles ${tf}, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}`;
+  const tfS = (parseInt(tf, 10) || 1) * 60;                // a bar counts from its end: one still forming is not old
+  const sOld = live && s ? overAge(s.t * 1000, "levels") : "", cOld = live && c ? overAge((c[0] + tfS) * 1000, "candles") : "";
+  return `${n} GEX snapshot${n === 1 ? "" : "s"}${split}${s ? `, latest ${hmFmt.full.format(new Date(s.t * 1000))} ET` : ""}${sOld ? ` (${sOld})` : ""}`
+    + ` · candles ${tf}, delayed${c ? `, last ${tmET(c[0] * 1000)} ET` : ""}${cOld ? ` (${cOld})` : ""}`;
 }
 function hmTimeOpts(){
   return {localization: {timeFormatter: t => hmFmt.full.format(new Date(t * 1000)) + " ET", priceFormatter: p => num(p, 2)},
@@ -3275,7 +3311,10 @@ function renderScreener(){
   const top15 = new Set(rows.slice().sort((a, b) => b["w_" + k] - a["w_" + k]).slice(0, 15).map(r => r.symbol));
   $("drvRows").innerHTML = rows.map(r => { const v = r["pts_" + k], cls = x => x > 0 ? "good" : x < 0 ? "bad" : "", ch = top15.has(r.symbol);
     const sym = ch ? `<span class="scr-sym">${esc(r.symbol)}</span>` : `<a class="scr-sym" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.symbol.replace("-", "."))}" target="_blank" rel="noopener" title="Open ${esc(r.symbol)} on TradingView">${esc(r.symbol)}</a>`;
-    return `<tr class="${ch ? "clk" : ""}${r.stale ? " stale" : ""}"${ch ? ` data-sym="${esc(r.symbol)}" role="button" tabindex="0" title="Click for ${esc(r.symbol)}'s chart"` : r.stale ? ' title="Could not refresh: last known price"' : ""}><td title="${esc(r.name)}">${sym}${ch ? '<svg class="scr-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13h12M4 10l3-3 2 2 4-5"/></svg>' : ""}</td>
+    // a price older than its limit (gexsys/freshness.py) is marked like one that could not refresh, with its age
+    const old = r.time ? overAge(Date.parse(r.time), "stocks") : "", st = r.stale || !!old;
+    const stT = r.stale ? "Could not refresh: last known price" : old ? `Price from ${tmET(Date.parse(r.time))} ET, ${old}` : "";
+    return `<tr class="${ch ? "clk" : ""}${st ? " stale" : ""}"${ch ? ` data-sym="${esc(r.symbol)}" role="button" tabindex="0" title="${stT ? esc(stT) + " · " : ""}Click for ${esc(r.symbol)}'s chart"` : stT ? ` title="${esc(stT)}"` : ""}><td title="${esc(r.name)}">${sym}${ch ? '<svg class="scr-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13h12M4 10l3-3 2 2 4-5"/></svg>' : ""}</td>
       <td>${spark(r.spark)}</td>
       <td class="m">${num(r.price, 2)}</td>
       <td class="m ${cls(r.pct)}">${signed(r.pct, 2)}%</td>
@@ -3286,7 +3325,9 @@ function renderScreener(){
       <td class="m${earnSoon(r.earnings) ? " hot" : ""}${r.earnings && r.earnings.date < todayET ? " c-ink3" : ""}">${earnCell(r, todayET)}</td></tr>`; }).join("");
   const when = tmET(Date.parse(scr.prices_asof || scr.fetched));
   const wd = scr.weights_asof ? new Date(scr.weights_asof).toLocaleDateString("en-US", {...ET, month: "short", day: "numeric"}) : "?";
-  $("scrSub").textContent = `${rows.length} biggest ${market === "ES" ? "S&P 500" : "Nasdaq-100"} weights · prices ${when} ET${scr.refreshing ? " (updating)" : ""} · weights ${wd} · click a stock for its chart`;
+  const scrOld = scr.prices_asof ? overAge(Date.parse(scr.prices_asof), "stocks") : "";
+  const nOld = rows.filter(r => r.time && overAge(Date.parse(r.time), "stocks")).length;
+  $("scrSub").textContent = `${rows.length} biggest ${market === "ES" ? "S&P 500" : "Nasdaq-100"} weights · newest price ${when} ET${scrOld ? ` (${scrOld})` : nOld ? ` (${nOld} older than ${ageLimit("stocks")} minutes, marked)` : ""}${scr.refreshing ? " (updating)" : ""} · weights ${wd} · click a stock for its chart`;
   [...$("drvRows").querySelectorAll("tr[data-sym]")].forEach(tr => tr.onclick = () => openStockChart(tr.dataset.sym));
 }
 
@@ -4118,7 +4159,7 @@ function renderCockpit(){
   $("ckClk").innerHTML = ckClock(ckReplay != null ? null : k.M && k.M.clock, ckReplay != null);
   if(ckMode === "mc") $("ckMc").innerHTML = ckMission();
   // the chart, with a σ grid from the price and today's levels
-  $("ckChSub").textContent = ckView && ckView._key === market ? `${market} futures · 1-minute candles, delayed · ${hmAsOf(ckView, "1m")}` : "";
+  $("ckChSub").textContent = ckView && ckView._key === market ? `${market} futures · 1-minute candles, delayed · ${hmAsOf(ckView, "1m", ckReplay == null)}` : "";
   if(ckHm && ckHm._key === market && window.LightweightCharts){
     if(!ckHm.candles.length && !ckHm.columns.length){ $("ckMsg").textContent = "No candles or GEX history yet."; $("ckMsg").hidden = false; return; }
     // the chart keeps the whole day's data and its zoom; a replay only moves the curtain over what came after it, so
