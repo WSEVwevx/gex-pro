@@ -1564,7 +1564,7 @@ const HELP = {
     body: `<p>Bars count sessions by how many expected moves (σ) the close moved. The gray curve is a normal distribution, the shape the band assumes.</p><p>Real markets have a taller middle (most days are quieter than implied) and fatter tails (the big days are bigger than a normal curve allows). That's why a band can hold most days and still be blown through on a few.</p>`},
   backtest_vol: {title: "By volatility level", tldr: "Does the band hold better in calm or stressed markets?",
     body: `<p>Sessions split into five equal groups by the vol index the evening before. Compare the close-inside rate and the breaks across the groups to see when the band is most and least reliable.</p>`},
-  livetable: {title: "GEX live table", tldr: "Gamma, delta, open interest and volume at every strike near price, for the expirations you pick.", isnt: "Not live positions: open interest is the last close's; volume is today's.",
+  livetable: {title: "GEX live table", tldr: "Gamma, delta, open interest and volume at every strike near price, for the expirations you pick.", isnt: "Not live positions: open interest is the last close's; volume is the latest session's.",
     body: `<p>Each row is a price band (strikes grouped every few points) in futures prices. <b>Net GEX</b> is the dealer gamma there, in $ per 1% move: right and blue = positive (hedging calms moves), left and orange = negative (hedging adds to moves). <b>Net DEX</b> is the modeled dollar delta of dealers at that strike, <b>Net OI</b> is call minus put open interest, and <b>Net volume</b> is call minus put contracts traded today.</p><p>The highlighted row is price; the amber underline is zero gamma. Chips on the left mark the levels (C1, P1, Ab1, ZG, walls, expected move). Hover a row for its numbers.</p><p>Net DEX is a model: the Net exposure "?" says why its totals can run far above dealers' real delta.</p>`,
     watch: ["Big orange bars just below price = support that can break fast", "Pick only today's expiration to see the 0DTE map"]},
   ladder_strip: {title: "Expirations", tldr: "Pick which expirations the table adds up.",
@@ -1606,7 +1606,7 @@ function openExplain(key){
   const lesson = (window.GEX_LIBRARY || {lessons: []}).lessons.find(l => l.id === ((window.GEX_LIBRARY || {}).forHelp || {})[key]);
   $("exMore").innerHTML = (lesson ? `<button class="ex-learn" data-lesson="${esc(lesson.id)}"><span class="eyebrow">Learn the basics</span><b>${esc(lesson.title)}</b><span>${lesson.minutes} min lesson in the Library →</span></button>` : "")
     + (rel.length ? `<span class="eyebrow w-100">Also on this page</span>` + rel.map(k => `<button data-k="${k}">${esc(HELP[k].title)}</button>`).join("") : "")
-    + (() => { const ts = glTermsIn(h.title + " " + h.tldr + " " + h.body); return ts.length ? `<span class="eyebrow w-100">Terms in the glossary</span>` + ts.map(t => `<button data-g="${esc(t)}">${esc(t)}</button>`).join("") : ""; })();
+    + (() => { const ts = glTermsIn(h.title + " " + h.tldr + " " + (h.isnt || "") + " " + h.body); return ts.length ? `<span class="eyebrow w-100">Terms in the glossary</span>` + ts.map(t => `<button data-g="${esc(t)}">${esc(t)}</button>`).join("") : ""; })();
   [...$("exMore").querySelectorAll("button[data-g]")].forEach(b => b.onclick = () => openGlossary(b.dataset.g));
   [...$("exMore").querySelectorAll("button[data-k]")].forEach(b => b.onclick = () => openExplain(b.dataset.k));
   const lb = $("exMore").querySelector("[data-lesson]");

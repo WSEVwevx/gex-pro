@@ -59,6 +59,7 @@ class EveryEntryHasAPlace(unittest.TestCase):
 
 
 def sentences(text):
+    """Sentences of 40+ characters; one holding a template value ("${") is skipped, as its words are not fixed."""
     out = []
     for sen in re.split(r"(?<=[.!?])\s+|`|\",\s*\"|\[\"|\"\]", text):
         sen = " ".join(sen.split())
