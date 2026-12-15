@@ -5,8 +5,10 @@
             profile; older snapshots without it fall back to the relative profile (marked rel)
   levels    zero gamma and the call / put walls at each snapshot, as step lines
 
-Snapshot prices are index points; they are mapped to futures with the worker's current factor (the
-basis moves only slowly over a few days, so this is close, not exact).
+Snapshot prices are index points. Each column carries the futures mapping saved with its snapshot (f, o): the page
+draws its levels (the walls, zero gamma, the hover's numbers, the Cockpit's replay) with it, never a later ratio
+(14 Dec 2026: with the newest factor a 9:41 AM zero gamma sat 11.25 NQ points from where it was). The heat image's
+bands (25-40 points wide) are drawn with the file's newest factor; the difference stays under one band.
 """
 from __future__ import annotations
 
@@ -138,6 +140,9 @@ def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) 
                     continue
                 col = {"t": int(t.timestamp()), "base": pr["base"], "w": pr["width"], "v": pr["values"], "rel": True}
             col.update(zg=_p(s.get("zero_gamma")), cw=_p(s.get("call_wall")), pw=_p(s.get("put_wall")))
+            fm = s.get("futures_map") or {}
+            if isinstance(fm.get("factor"), (int, float)) and not isinstance(fm["factor"], bool) and fm["factor"] > 0:
+                col.update(f=fm["factor"], o=fm.get("offset") or 0.0)      # this snapshot's own mapping
             if s.get("capture") == "cloud":
                 col["cloud"] = True
             if held(s):
