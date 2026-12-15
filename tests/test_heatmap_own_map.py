@@ -43,6 +43,7 @@ def piece(start, end="\n}"):
 class OnThePage(unittest.TestCase):
     def run_js(self, expr):
         js = (piece("function colFut(") + "\nconst CK_FRESH_S = 900;\n" + piece("function ckRegimeLine(") + "\n"
+              + piece("function hmSteady(") + "\n" + piece("function hmLevelRuns(") + "\n"
               + piece("function ckSavedLevels(") + f"\nconsole.log(JSON.stringify({expr}));")
         return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
 
@@ -60,9 +61,19 @@ class OnThePage(unittest.TestCase):
         got = self.run_js('ckRegimeLine([[1000, 0, 0, 0, 100], [1060, 0, 0, 0, 110]], [{t: 1125, zg: 50, f: 2, o: -5}], 1, 0, 10, 60, 0, 1e9)')
         self.assertEqual(got, [[1125, 1.5]])
 
+    def test_a_wall_stays_one_run_while_the_basis_drifts(self):
+        # the review's case: the call wall at index 26700 all day while the factor moves; 12 equal-price bars were needed
+        # to draw it, and the drifting futures price broke every run. Runs are keyed by the strike now.
+        cols = [{"_bar": i, "cw": 26700, "f": 1.000755 - i * 0.00003, "o": 0} for i in range(14)]
+        got = self.run_js("hmLevelRuns(" + json.dumps(cols) + ', "cw", 1, 0)')
+        self.assertEqual({r[3] for r in got}, {26700})                                  # one strike: one run
+        self.assertEqual(got[0][2], round(26700 * 1.000755 * 4) / 4)                      # each column at its own map
+        self.assertEqual(got[13][2], round(26700 * (1.000755 - 13 * 0.00003) * 4) / 4)
+        self.assertEqual([r[:2] for r in got[:2]], [[0, 1], [1, 2]]); self.assertIsNone(got[13][1])
+
     def test_every_place_that_draws_a_column_level(self):
-        for s in ('hmSteady(C.map(c => colFut(c, k, hm.factor, hm.offset)))', 'price: colFut(lastCol, k, hm.factor, hm.offset)',
-                  'colFut(col, "zg", hm.factor, hm.offset)'):
+        for s in ('hm._lv[k] = hmLevelRuns(C, k, hm.factor, hm.offset)', 'price: colFut(lastCol, k, hm.factor, hm.offset)',
+                  'colFut(col, "zg", hm.factor, hm.offset)', 'colFut(c, "zg", factor, offset)', 'run.key === key'):
             self.assertTrue(s in JS, s)
         self.assertFalse("c[k] * hm.factor" in JS or "lastCol[k] * hm.factor" in JS or "col.zg * hm.factor" in JS)
 

@@ -2761,12 +2761,19 @@ const hmFmt = {
   wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}),   // "Fri Dec 11 open", month-first
 };
 // a column's price k (index points) in futures with the mapping saved with its snapshot (gexsys/heatmap.py: f, o), never
-// a later ratio; a column saved before that carries none and takes the file's (factor, offset)
+// a later ratio; a column saved before that carries none and takes the file's (factor, offset). The heat image's bands
+// (25-40 points) and the hover's band lookup keep the file's factor: the gap stays under one band
 function colFut(c, k, factor, offset){
   const v = c && c[k];
   if(v == null) return null;
   const f = c.f != null ? c.f : factor, o = c.f != null ? c.o || 0 : offset;
   return Math.round((v * f + o) * 4) / 4;
+}
+// a wall's path, one [from bar, to bar, futures price, strike] per column: steadied in index points, so one strike stays
+// one run while the basis drifts, and each column sits at its own map's price
+function hmLevelRuns(C, k, factor, offset){
+  const st = hmSteady(C.map(c => c[k] == null ? null : c[k]));
+  return C.map((c, i) => [c._bar, C[i + 1] ? C[i + 1]._bar : null, st[i] == null ? null : colFut({...c, [k]: st[i]}, k, factor, offset), st[i]]);
 }
 // the card's "as of": the newest GEX snapshot and the newest candle in the file, not the time it was loaded
 function hmAsOf(h, tf){
@@ -2996,15 +3003,25 @@ class HeatPrimitive {
       ctx.lineWidth = Math.max(1, Math.round(vr)); ctx.globalAlpha = .75;
       for(const [k, col] of [["cw", cssVar("--pos")], ["pw", cssVar("--neg")]]){
         ctx.strokeStyle = col;
+        // a run is one strike (its index value); its pieces sit at each column's own futures price (a tick apart at most)
         let run = null;
         const flush = () => {
-          if(run && run.n >= MIN_BARS){ const y = this.series.priceToCoordinate(run.v);
-            if(y != null){ ctx.beginPath(); ctx.moveTo(Math.round(run.x0 * hr), Math.round(y * vr) + .5); ctx.lineTo(Math.round(run.x1 * hr), Math.round(y * vr) + .5); ctx.stroke(); } }
+          if(run && run.n >= MIN_BARS){
+            ctx.beginPath(); let on = false;
+            for(const [a, b, v] of run.seg){
+              const y = this.series.priceToCoordinate(v);
+              if(y == null) continue;
+              const Y = Math.round(y * vr) + .5;
+              if(on) ctx.lineTo(Math.round(a * hr), Y); else { ctx.moveTo(Math.round(a * hr), Y); on = true; }
+              ctx.lineTo(Math.round(b * hr), Y);
+            }
+            if(on) ctx.stroke();
+          }
           run = null; };
-        hm._lv[k].forEach(([x0t, x1t, v], i, all) => {
+        hm._lv[k].forEach(([x0t, x1t, v, key], i, all) => {
           const x0 = xOf(x0t), x1 = i === all.length - 1 ? W / hr : xOf(x1t);
           if(v == null || x0 == null){ flush(); return; }
-          if(run && run.v === v){ run.x1 = x1 ?? run.x1; run.n++; } else { flush(); run = {v, x0, x1: x1 ?? x0, n: 1}; }
+          if(run && run.key === key){ run.seg.push([x0, x1 ?? x0, v]); run.n++; } else { flush(); run = {key, seg: [[x0, x1 ?? x0, v]], n: 1}; }
         });
         flush();
       }
@@ -3094,10 +3111,7 @@ function heatChart(el, tip, msg, cfg){
     // level paths (steadied) as [from bar, to bar, price] per snapshot; today's values as axis labels only
     hm._lv = {};
     const C = hm._cols;
-    for(const k of ["cw", "pw"]){
-      const st = hmSteady(C.map(c => colFut(c, k, hm.factor, hm.offset)));
-      hm._lv[k] = C.map((c, i) => [c._bar, C[i + 1] ? C[i + 1]._bar : null, st[i]]);
-    }
+    for(const k of ["cw", "pw"]) hm._lv[k] = hmLevelRuns(C, k, hm.factor, hm.offset);
     (hmLines.tags || []).forEach(l => hmCandles.removePriceLine(l));
     const lastCol = hm.columns[hm.columns.length - 1];
     hmLines.tags = !cfg.showLv() || !lastCol ? [] : [["zg", "ZG", cssVar("--zg")], ["cw", "CW", cssVar("--pos")], ["pw", "PW", cssVar("--neg")]]
@@ -3689,7 +3703,7 @@ function ckRegimeLine(candles, columns, factor, offset, sigma, tfS, from, to){
     if(c.zg == null || c.t < from || c.t > to) continue;
     while(i + 1 < candles.length && candles[i + 1][0] + tfS <= c.t) i++;
     if(i < 0 || c.t - (candles[i][0] + tfS) > CK_FRESH_S) continue;
-    out.push([c.t, (candles[i][4] - (c.f != null ? c.zg * c.f + (c.o || 0) : c.zg * factor + offset)) / sigma]);   // its own map
+    out.push([c.t, (candles[i][4] - colFut(c, "zg", factor, offset)) / sigma]);   // its own map
   }
   return out;
 }

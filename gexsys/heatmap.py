@@ -141,7 +141,7 @@ def columns_from(folder: Path, since: datetime, provider: Optional[str] = None) 
                 col = {"t": int(t.timestamp()), "base": pr["base"], "w": pr["width"], "v": pr["values"], "rel": True}
             col.update(zg=_p(s.get("zero_gamma")), cw=_p(s.get("call_wall")), pw=_p(s.get("put_wall")))
             fm = s.get("futures_map") or {}
-            if isinstance(fm.get("factor"), (int, float)) and fm["factor"] > 0:
+            if isinstance(fm.get("factor"), (int, float)) and not isinstance(fm["factor"], bool) and fm["factor"] > 0:
                 col.update(f=fm["factor"], o=fm.get("offset") or 0.0)      # this snapshot's own mapping
             if s.get("capture") == "cloud":
                 col["cloud"] = True

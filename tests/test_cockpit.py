@@ -25,7 +25,7 @@ def piece(start, end="\n}"):
 
 SRC = "\n".join([next(l for l in CK.splitlines() if l.startswith("const CK_")) for _ in [0]]
                 + [l for l in CK.splitlines() if l.startswith("const CK_")][1:]
-                + [piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckLadder(")])
+                + [piece("function colFut("), piece("function ckRegimeLine("), piece("function ckTouches("), piece("function ckLadder(")])
 
 
 def run(expr):
