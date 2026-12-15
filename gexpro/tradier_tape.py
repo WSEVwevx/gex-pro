@@ -6,7 +6,8 @@ responses are saved byte for byte with the rest (tradier_raw/, so the nightly ar
 Raw sample, 6 Dec 2026 (NDXP261207P23600000, Friday 4 Dec): series.data = [{"time": "2026-12-04T14:30:17" (UTC),
 "timestamp": 1796394617022 (ms), "price": 1.03, "volume": 3}, ...]; the 5 ticks' volumes sum to 21, the chain's
 `volume` for that day, and the last tick's timestamp is the chain's `trade_date`: a tick's volume is its own size.
-Check (part of V13): per contract, the ticks' summed volume equals the chain's volume.
+Check (part of V13): per contract, the ticks' summed volume equals the chain's volume ("failed": contracts whose call
+failed; "gone": expired contracts Tradier no longer served, counted apart).
 SPX/SPXW also trade in Cboe's overnight session, which opens at 20:15 ET the evening before and counts in the next
 day's volume: the window starts there (marketcal.option_trade_window). With a midnight start, 4 Dec 2026 matched for
 only 92.8% of contracts, all the misses SPX/SPXW and short; the wider window matched SPXW261207P07350000 exactly
@@ -210,7 +211,9 @@ class TradierTape:
                 for key, st in self.state["days"].items():            # out of Tradier's window and not finished
                     if key not in in_window and st.get("status") == "partial":
                         st.update(status="missed", why=f"older than Tradier's {TAPE_DAYS}-day tick window")
-                for d in self.window(now):
+                # first every day's contracts that expire today or earlier (Tradier may soon stop serving them), then
+                # the rest: 11 Dec's 16,700 live-expiry contracts would otherwise hold 14 Dec's own expiries for hours
+                for urgent, d in [(u, x) for u in (True, False) for x in self.window(now)]:
                     key = d.isoformat()
                     st = self.state["days"].setdefault(key, {"status": "partial", "done": {}, "window": WINDOW})
                     if st.get("window") != WINDOW and st["status"] in ("done", "partial"):
@@ -231,7 +234,10 @@ class TradierTape:
                         if sym in st["done"]:
                             continue
                         exp = expiry(sym)
-                        expired = exp is not None and exp < datetime.fromtimestamp(self.clock(), timezone.utc).astimezone(marketcal.NY).date()
+                        today = datetime.fromtimestamp(self.clock(), timezone.utc).astimezone(marketcal.NY).date()
+                        if urgent and (exp is None or exp > today):
+                            continue
+                        expired = exp is not None and exp < today
                         if expired and exp not in served and not_found.get(exp, 0) >= GONE_AFTER:
                             st["done"][sym] = [None, None, vol]                  # gone: Tradier no longer has it
                             st["gone"] = st.get("gone", 0) + 1
@@ -393,7 +399,10 @@ class TradierTape:
                   + (f"; no chain saved: {', '.join(k + (' (Tradier refused the key)' if 'refused' in days[k].get('why', '') else '') for k in no_chain[-5:])}" if no_chain else "")
                   + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
         note = None
-        if missed:
+        gone = {k: v["gone"] for k, v in sorted(days.items()) if v.get("gone")}
+        if gone:
+            note = "trades lost: " + ", ".join(f"{k} {n:,} contracts (expired before the tape reached them)" for k, n in gone.items())
+        elif missed:
             note = f"missed (older than Tradier's {TAPE_DAYS}-day window): {', '.join(missed[-5:])}"
         elif last and last["share"] is not None and last["share"] < 0.99:
             note = f"tick sizes match the chain's volume for only {last['share']:.1%} of contracts"

@@ -369,6 +369,23 @@ class Expired(Base):
         row = self.tape.sources()[0]
         self.assertIsNone(row["error"])
         self.assertIn("2026-12-04: 3 contracts had expired and Tradier no longer serves their trades", row["detail"])
+        self.assertEqual(row["note"], "trades lost: 2026-12-04 3 contracts (expired before the tape reached them)")
+
+    def test_expiring_contracts_of_every_day_go_before_the_rest(self):
+        # the review's case: an older day's live-expiry contracts must not hold a newer day's expiries
+        st = tradier_raw.RawStore(self.tmp / "tradier_raw")
+        mon = datetime(2026, 12, 7, 20, 0, tzinfo=timezone.utc)                 # Mon 7 Dec 3:00 PM ET
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-18"}, 200, {},
+                json.dumps({"options": {"option": [opt("NDXP261218C1", "NDXP", 1)]}}).encode(), now=FRI)
+        st.save("NDX", "/markets/options/chains", {"symbol": "NDX", "expiration": "2026-12-07"}, 200, {},
+                json.dumps({"options": {"option": [opt("NDXP261207C5", "NDXP", 5)]}}).encode(), now=mon)
+        mon_night = datetime(2026, 12, 8, 2, 0, tzinfo=timezone.utc)            # Mon 7 Dec 9:00 PM ET
+        tape = self.make(clock=mon_night.timestamp)
+        self.fake.gone = set()
+        tape.run_once(mon_night)
+        order = [c["symbol"] for c in self.fake.calls]
+        self.assertLess(order.index("NDXP261207C5"), order.index("NDXP261218C1"))      # 7 Dec's own expiry first
+        self.assertEqual(order[-1], "NDXP261218C1")
 
 
 class Step(unittest.TestCase):
