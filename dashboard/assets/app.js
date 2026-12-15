@@ -2760,6 +2760,14 @@ const hmFmt = {
   full: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}),
   wd: new Intl.DateTimeFormat("en-US", {...ET, weekday: "short", month: "short", day: "numeric"}),   // "Fri Dec 11 open", month-first
 };
+// a column's price k (index points) in futures with the mapping saved with its snapshot (gexsys/heatmap.py: f, o), never
+// a later ratio; a column saved before that carries none and takes the file's (factor, offset)
+function colFut(c, k, factor, offset){
+  const v = c && c[k];
+  if(v == null) return null;
+  const f = c.f != null ? c.f : factor, o = c.f != null ? c.o || 0 : offset;
+  return Math.round((v * f + o) * 4) / 4;
+}
 // the card's "as of": the newest GEX snapshot and the newest candle in the file, not the time it was loaded
 function hmAsOf(h, tf){
   const s = h.columns[h.columns.length - 1], c = h.candles[h.candles.length - 1], n = h.columns.length;
@@ -3087,14 +3095,14 @@ function heatChart(el, tip, msg, cfg){
     hm._lv = {};
     const C = hm._cols;
     for(const k of ["cw", "pw"]){
-      const st = hmSteady(C.map(c => c[k] == null ? null : Math.round((c[k] * hm.factor + hm.offset) * 4) / 4));
+      const st = hmSteady(C.map(c => colFut(c, k, hm.factor, hm.offset)));
       hm._lv[k] = C.map((c, i) => [c._bar, C[i + 1] ? C[i + 1]._bar : null, st[i]]);
     }
     (hmLines.tags || []).forEach(l => hmCandles.removePriceLine(l));
     const lastCol = hm.columns[hm.columns.length - 1];
     hmLines.tags = !cfg.showLv() || !lastCol ? [] : [["zg", "ZG", cssVar("--zg")], ["cw", "CW", cssVar("--pos")], ["pw", "PW", cssVar("--neg")]]
       .filter(([k]) => lastCol[k] != null)
-      .map(([k, title, color]) => hmCandles.createPriceLine({price: Math.round((lastCol[k] * hm.factor + hm.offset) * 4) / 4, color, title, lineVisible: false, axisLabelVisible: true}));
+      .map(([k, title, color]) => hmCandles.createPriceLine({price: colFut(lastCol, k, hm.factor, hm.offset), color, title, lineVisible: false, axisLabelVisible: true}));
     if(keep) hmChart.timeScale().setVisibleLogicalRange(keep);
     else if(el.clientWidth < 100){                 // not laid out yet (a hidden tab): set the view once it has a size
       hmReset = true;
@@ -3134,7 +3142,7 @@ function heatChart(el, tip, msg, cfg){
       ? `<br><span class="c-ink3">options not trading: the close's open interest and vols, priced at the futures' price</span>`
       : `<br><span class="c-ink3">held from the last close: these options are not trading now, so the levels move again when they reopen</span>`;
     tip.innerHTML = `<b>${num(price, 2)}</b> · snapshot ${esc(when)} ET${from}${held}<br>${v == null ? "outside the saved range" : col.rel ? `relative gamma ${signed(v, 0)} (older snapshot)` : `net GEX <b class="${v >= 0 ? "c-pos" : "c-neg"}">${money(v * 1e6)}</b> per 1%`}`
-      + `<br><span class="c-ink3">ZG ${num(col.zg * hm.factor + hm.offset, 0)} · CW ${num(col.cw * hm.factor + hm.offset, 0)} · PW ${num(col.pw * hm.factor + hm.offset, 0)}</span>`
+      + `<br><span class="c-ink3">ZG ${num(colFut(col, "zg", hm.factor, hm.offset), 0)} · CW ${num(colFut(col, "cw", hm.factor, hm.offset), 0)} · PW ${num(colFut(col, "pw", hm.factor, hm.offset), 0)}</span>`
       + (cfg.lens ? cfg.lens(price, col) : "");
     tipAt(tip, Math.min(p.point.x + 16, el.clientWidth - 260), Math.max(8, p.point.y - 60));
   }
@@ -3681,7 +3689,7 @@ function ckRegimeLine(candles, columns, factor, offset, sigma, tfS, from, to){
     if(c.zg == null || c.t < from || c.t > to) continue;
     while(i + 1 < candles.length && candles[i + 1][0] + tfS <= c.t) i++;
     if(i < 0 || c.t - (candles[i][0] + tfS) > CK_FRESH_S) continue;
-    out.push([c.t, (candles[i][4] - (c.zg * factor + offset)) / sigma]);
+    out.push([c.t, (candles[i][4] - (c.f != null ? c.zg * c.f + (c.o || 0) : c.zg * factor + offset)) / sigma]);   // its own map
   }
   return out;
 }
@@ -3802,8 +3810,7 @@ function ckAt(hm, t, tfS = 60){
 }
 // the levels a past moment can show: only zero gamma and the walls are saved with each snapshot (in futures)
 function ckSavedLevels(col, factor, offset){
-  const f = x => x == null ? null : Math.round((x * factor + offset) * 4) / 4;
-  return col ? {ZG: f(col.zg), CW: f(col.cw), PW: f(col.pw)} : {};
+  return col ? {ZG: colFut(col, "zg", factor, offset), CW: colFut(col, "cw", factor, offset), PW: colFut(col, "pw", factor, offset)} : {};
 }
 // the gauges, from the latest calculation's own totals (unit: $ of dealer gamma per 1% move)
 function ckGauges(s, sz){
