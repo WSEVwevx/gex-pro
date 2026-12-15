@@ -14,6 +14,7 @@ from unittest import mock
 
 from gexpro import tradier_tape as tt
 from gexsys.providers import tradier, tradier_raw
+from gexsys.providers.base import ProviderError
 from tests.test_tradier import CLEAN
 
 FRI = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)           # Fri 4 Dec 15:00 ET: a chain fetch that day
@@ -312,10 +313,14 @@ class Expired(Base):
         self.assertIsNone(tt.expiry("XX261399C1"))                       # no such date
 
     def test_the_answer_has_its_own_error(self):
-        p = self.tape.provider
-        with self.assertRaises(tradier.SymbolNotFound) as e:
-            p._get("/markets/timesales", symbol="NDXP261207C2", interval="tick")
+        with self.assertRaises(tt.SymbolNotFound) as e:
+            self.tape._fetch("NDXP261207C2", "NDX", date(2026, 12, 4), 4)
         self.assertIn("symbol not found", str(e.exception))
+        self.fake.fail = {"NDXP261207C3"}                                  # any other failure stays what it was
+        with self.assertRaises(ProviderError) as e:
+            self.tape._fetch("NDXP261207C3", "NDX", date(2026, 12, 4), 7)
+        self.assertNotIsInstance(e.exception, tt.SymbolNotFound)
+        self.assertEqual(len(list((self.tmp / "tradier_raw").rglob("*.gz"))), 4)    # both answers still kept
 
     def test_an_expired_contract_no_longer_served_is_gone_at_once_and_the_run_goes_on(self):
         st = self.tape.run_once(TUE)

@@ -41,7 +41,7 @@ from gexsys import atomic, marketcal
 from gexpro.cloud_capture import CLOUD_RAW
 from gexpro.tradier_archive import quiet_hours
 from gexsys.providers import tradier, tradier_raw
-from gexsys.providers.base import AuthError, ProviderError, RateLimiter, RateLimitError
+from gexsys.providers.base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, RateLimitError
 
 log = logging.getLogger("gexpro.tradier_tape")
 
@@ -55,6 +55,26 @@ ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
 WINDOW = 2                        # 1 (no key): from midnight ET; 2: from Cboe's overnight open the evening before
 GONE_AFTER = 3                    # "symbol not found" answers for one expired expiry date before the rest are not asked
 _OCC = re.compile(r"^[A-Z]+(\d{2})(\d{2})(\d{2})[CP]")
+
+
+class SymbolNotFound(ProviderUnavailable):
+    """Tradier's HTTP 400 "Invalid parameter, <symbol>: symbol not found": it does not know the contract (any more)."""
+
+
+class _LastAnswer:
+    """The provider's raw store, noting the last answer's status and first bytes, so the tape can tell "symbol not
+    found" from another HTTP 400 without changing the provider (gexsys/providers/tradier.py is one of
+    tools/verify_tradier.py RULE_FILES: the code behind the levels)."""
+
+    def __init__(self, store):
+        self.store, self.last = store, None
+
+    def save(self, underlying, path, params, status, headers, body, now=None):
+        self.last = (status, bytes(body[:300]))
+        return self.store.save(underlying, path, params, status, headers, body, now=now)
+
+    def __getattr__(self, name):
+        return getattr(self.store, name)
 
 
 def expiry(sym: str) -> Optional[date]:
@@ -253,7 +273,7 @@ class TradierTape:
                             served.add(exp)
                         except (AuthError, RateLimitError):
                             raise
-                        except tradier.SymbolNotFound as e:
+                        except SymbolNotFound as e:
                             if not expired:                                 # a live contract: an ordinary failure
                                 in_a_row = self._failed(st, sym, vol, in_a_row, e)
                             else:                                           # expired and no longer served: not retried
@@ -337,9 +357,17 @@ class TradierTape:
         self.provider = p
         p.retry_wait_s = ()                   # the tape counts its own tries (TRIES, IN_A_ROW): one call per try
         p._under = under                      # the raw folder: the contract's underlying
+        if p.raw is not None and not isinstance(p.raw, _LastAnswer):
+            p.raw = _LastAnswer(p.raw)
         start, end = marketcal.option_trade_window(d)
-        body = p._get("/markets/timesales", symbol=sym, interval="tick", start=start.strftime("%Y-%m-%d %H:%M"),
-                      end=end.strftime("%Y-%m-%d %H:%M"), session_filter="all")
+        try:
+            body = p._get("/markets/timesales", symbol=sym, interval="tick", start=start.strftime("%Y-%m-%d %H:%M"),
+                          end=end.strftime("%Y-%m-%d %H:%M"), session_filter="all")
+        except ProviderUnavailable as e:
+            last = p.raw.last if p.raw is not None else None
+            if last and last[0] == 400 and b"symbol not found" in last[1].lower():
+                raise SymbolNotFound(f"HTTP 400 from Tradier: {last[1].decode('utf-8', 'replace').strip()[:120]}") from e
+            raise
         t = ticks(body)
         return [len(t), sum(x.get("volume") or 0 for x in t), chain_vol]
 
