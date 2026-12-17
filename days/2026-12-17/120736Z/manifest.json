@@ -1,0 +1,82 @@
+{
+ "fetched_at": "2026-12-17T12:07:36.904959+00:00",
+ "files": {
+  "occ_NDX": {
+   "error": "HTTP 503",
+   "status": 503,
+   "url": "https://marketdata.theocc.com/series-search?symbolType=U&symbol=NDX"
+  },
+  "occ_QQQ": {
+   "error": "HTTP 503",
+   "status": 503,
+   "url": "https://marketdata.theocc.com/series-search?symbolType=U&symbol=QQQ"
+  },
+  "occ_SPX": {
+   "error": "HTTP 503",
+   "status": 503,
+   "url": "https://marketdata.theocc.com/series-search?symbolType=U&symbol=SPX"
+  },
+  "occ_SPY": {
+   "bytes": 474717,
+   "sha256": "4fc61df2eaa94c5f8c15023e754ea261278d2d15ac275c0f4b2251063400fa81",
+   "status": 200,
+   "url": "https://marketdata.theocc.com/series-search?symbolType=U&symbol=SPY"
+  },
+  "price_NDX": {
+   "bytes": 1327,
+   "sha256": "116adf26b0737fcfdc318dd05b35bfe918bfede26a1fd9160f3f2c99f7c6e77f",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ENDX?range=1d&interval=1d"
+  },
+  "price_QQQ": {
+   "bytes": 1336,
+   "sha256": "4a559bbc1e2c887303eec439155b40099240f926eaf110b89a0442d1f188e580",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=1d&interval=1d"
+  },
+  "price_SPX": {
+   "bytes": 1304,
+   "sha256": "4efbf437bad06feeab602cc0db01e5ba6888e714e7fbd75bcea406485a58bca8",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=1d&interval=1d"
+  },
+  "price_SPY": {
+   "bytes": 1358,
+   "sha256": "12f9f45a0a17b4251df00fe1f1b68bf4b6dfb3c3efdade786c0c3324e8452380",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=1d&interval=1d"
+  },
+  "yvol_VIX": {
+   "bytes": 3644,
+   "sha256": "1cf88ab1502095ca6e595bb7a8fa363471a8fc1caaa2eabff30b452d6d9a3f58",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=1mo&interval=1d"
+  },
+  "yvol_VIX1D": {
+   "bytes": 3351,
+   "sha256": "5a11412839f5cea2d1960ad963afe449c38a2ffe3f2377bdf2a7ed476d05aef7",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX1D?range=1mo&interval=1d"
+  },
+  "yvol_VIX3M": {
+   "bytes": 3412,
+   "sha256": "97d108bdc312382cf81fffe01a1872931cd5dc894ff36a1107d7d157e51ef799",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX3M?range=1mo&interval=1d"
+  },
+  "yvol_VIX9D": {
+   "bytes": 3439,
+   "sha256": "6e08e3e029ff77d30a347996c0556392b16aa7b7def170d239153621acb4a362",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX9D?range=1mo&interval=1d"
+  },
+  "yvol_VXN": {
+   "bytes": 3313,
+   "sha256": "ce0aa9eba5eddeb277a68fd0c4e83790142489ec927648068e6074c936f53529",
+   "status": 200,
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EVXN?range=1mo&interval=1d"
+  }
+ },
+ "rules": 1,
+ "session": "2026-12-17"
+}
