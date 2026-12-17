@@ -1,0 +1,28 @@
+{
+ "session": "2026-12-17",
+ "market": "NQ",
+ "status": "pending",
+ "plan": {
+  "session": "2026-12-17",
+  "market": "NQ",
+  "underlying": "NDX",
+  "asof": "2026-12-17T14:29:51.595195+00:00",
+  "frozen_at": "2026-12-17T15:00:40.137395+00:00",
+  "ref": 26252.68,
+  "em": 487.0,
+  "em_iv": 0.2945,
+  "regime": "NEGATIVE",
+  "net": -2438823532.0,
+  "zg": 26465.12,
+  "cw": 26300.0,
+  "pw": 26200.0,
+  "ag": 26300.0,
+  "bias": "Neutral",
+  "confidence": "Low",
+  "day_type": "Trend / expansion",
+  "side": "negative",
+  "target": 26252.68,
+  "chain": "occ+vix"
+ },
+ "outcome": null
+}
