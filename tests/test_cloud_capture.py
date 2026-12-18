@@ -338,7 +338,8 @@ class Pace(unittest.TestCase):
     def test_the_seal_keeps_the_pcs_pace(self):
         rep, seen = self.run_capture(et(2026, 12, 8, 9, 20) + timedelta(seconds=40))
         self.assertEqual(rep["pace_per_min"], 90)
-        self.assertFalse(cc.at_seal(et(2026, 12, 8, 9, 30)))
+        self.assertTrue(cc.at_seal(et(2026, 12, 8, 9, 31)))                      # started late by GitHub: still 90
+        self.assertFalse(cc.at_seal(et(2026, 12, 8, 9, 35)))
         self.assertFalse(cc.at_seal(et(2026, 12, 12, 9, 20)))                   # a Saturday has no seal
         self.assertLess(cc.CLOUD_PER_MIN, 120)                                    # the key's own limit
 
