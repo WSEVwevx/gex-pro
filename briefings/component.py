@@ -269,7 +269,10 @@ class BriefingsComponent:
         now = self.clock()
         nxt = {k: (lambda s: s.isoformat() if s else None)(schedule.next_slot(k, now, self.is_trading_day)) for k in schedule.KINDS}
         return {"latest": latest, "next": nxt,
+                # the span the score covers: its first and newest graded session (ids start with the session's date)
                 "score": {"rows": morning.score(grades), "briefs": len({g["id"] for g in grades}), "min": morning.MIN,
+                          "first": min((g["id"][:10] for g in grades), default=None),
+                          "newest": max((g["id"][:10] for g in grades), default=None),
                           "grades": {sid: [g for g in grades if g["id"] == sid] for sid in {g["id"] for g in grades[-200:]}}},
                 "history": [{"id": schedule.slot_id(b["kind"], datetime.fromisoformat(b["slot"])), "kind": b["kind"],
                              "title": b["title"], "session": b["session"], "slot": b["slot"]} for b in hist],

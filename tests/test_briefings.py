@@ -334,6 +334,8 @@ class TestComponent(unittest.TestCase):
             c.corrections = lambda: [{"session": "2026-10-20", "market": "NQ", "correction": {"close": "official"}, "outcome": fixed}]
             again = c._current_grades()
             self.assertTrue(first and all(not g.get("corrected") for g in first))
+            sc = c.payload()["score"]                                # the span the score covers, with its as-of session
+            self.assertEqual((sc["briefs"], sc["first"], sc["newest"]), (1, "2026-10-20", "2026-10-20"))
             self.assertTrue(again and all(g.get("corrected") for g in again))
 
     def test_after_the_open_with_nothing_saved_before_it_no_brief_and_data_health_says_why(self):
