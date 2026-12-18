@@ -207,26 +207,39 @@ def _extract_snapshots(tgz: Path, dest: Path) -> int:
     return n
 
 
-def write_ledger(out: Path, now: datetime, markets: list, gh: Optional[Gh] = None) -> dict:
+def write_ledger(out: Path, now: datetime, markets: list, gh: Optional[Gh] = None,
+                 started: Optional[datetime] = None) -> dict:
+    """write_ledger_rows, never raising: a capture is packed and uploaded whatever happens to its rows."""
+    try:
+        return write_ledger_rows(out, now, markets, gh, started)
+    except Exception as e:                        # noqa: BLE001 - the capture itself must never be lost
+        log.exception("ledger rows")
+        return {"rows": 0, "why": f"the rows could not be written ({type(e).__name__}: {str(e)[:160]})"}
+
+
+def write_ledger_rows(out: Path, now: datetime, markets: list, gh: Optional[Gh] = None,
+                      started: Optional[datetime] = None) -> dict:
     """The levels-ledger rows (gexpro/ledger.py, writer "cloud") of every paste slot since the previous capture of
     the same ET day, into out/ledger/{M}-TRADIER/{ledger day}.jsonl, so they leave inside this capture's tar.gz and
     GitHub's upload time seals them. Each row's calculation is the newest at or before its slot (ledger.choose), from
     this capture and the day's earlier ones read back from the release: the previous capture and the seal (the
-    mapping frozen with the plan). Only the markets this capture made. The seal itself writes none (no earlier
+    mapping frozen with the plan). The slots run to this capture's start (`started`, else now): a slot is written by
+    the first capture that started at or after it, once. Only the markets this capture made. The seal writes none (no earlier
     capture that day: the overnight rows are the PC's, or the public OCC estimate's while it is off). Returns
     {"rows": n, "why": None or why none were written}."""
     from . import ledger
     gh = gh or Gh()
-    tag = f"cloud-{now.astimezone(marketcal.NY):%Y%m%d}"
+    upto = started or now
+    tag = f"cloud-{upto.astimezone(marketcal.NY):%Y%m%d}"
     try:
         assets = gh.asset_info(tag) or {}
     except RuntimeError as e:
         return {"rows": 0, "why": f"the day's earlier captures could not be read ({str(e)[:160]})"}
-    caps = sorted((t, n) for n in assets if n + ".sha256" in assets and (t := capture_time(n)) and t < now)
+    caps = sorted((t, n) for n in assets if n + ".sha256" in assets and (t := capture_time(n)) and t < upto)
     if not caps:
         return {"rows": 0, "why": "no earlier capture today: the rows start with the next capture"}
     prev = caps[-1][0]
-    open_t = marketcal.rth_open_dt(now.astimezone(marketcal.NY).date())
+    open_t = marketcal.rth_open_dt(upto.astimezone(marketcal.NY).date())
     want = {caps[-1][1]} | set([n for t, n in caps if t < open_t][-1:])      # the previous capture and the seal
     with tempfile.TemporaryDirectory() as tmp:
         snaps = Path(tmp) / "snapshots"
@@ -244,12 +257,12 @@ def write_ledger(out: Path, now: datetime, markets: list, gh: Optional[Gh] = Non
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(f.read_bytes())
         n = 0
-        days = sorted({ledger.ledger_day(prev), ledger.ledger_day(now)})
+        days = sorted({ledger.ledger_day(prev), ledger.ledger_day(upto)})
         for market in markets:
             key = f"{market}-TRADIER"
             for d in days:
                 rows = [ledger.build_row(snaps / key, market, "TRADIER", slot, "cloud", now)
-                        for slot in ledger.slots(d) if prev < slot <= now]
+                        for slot in ledger.slots(d) if prev < slot <= upto]
                 if rows:
                     ledger.append_rows(Path(out) / "ledger" / key / f"{d.isoformat()}.jsonl", rows)
                     n += len(rows)

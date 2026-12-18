@@ -116,6 +116,23 @@ class Writer(unittest.TestCase):
         cc.write_ledger(out, et(9, 31, 5), [], gh=FakeGh(self.rel))
         self.assertFalse((out / "ledger").exists())
 
+    def test_a_slot_belongs_to_the_first_capture_started_at_or_after_it(self):
+        self.upload(et(9, 20, 15), snap(et(9, 20, 40), 1.0040))
+        self.upload(et(9, 30, 15), snap(et(9, 30, 40), 1.0050))
+        out = self.this_capture(snap(et(9, 45, 30), 1.0060))
+        # GitHub started this one a second early: 9:45 is left to the next capture, which starts after it
+        got = cc.write_ledger(out, et(9, 46, 5), ["NQ"], gh=FakeGh(self.rel), started=et(9, 44, 59))
+        self.assertEqual(got, {"rows": 0, "why": None})
+
+    def test_a_failure_while_writing_rows_never_loses_the_capture(self):
+        self.upload(et(9, 20, 15), snap(et(9, 20, 40), 1.0040))
+        out = self.this_capture(snap(et(9, 30, 40), 1.0050))
+        from unittest import mock
+        with mock.patch.object(ledger, "build_row", side_effect=KeyError("asof")):
+            got = cc.write_ledger(out, et(9, 31, 5), ["NQ"], gh=FakeGh(self.rel))
+        self.assertEqual(got["rows"], 0)
+        self.assertIn("the rows could not be written (KeyError", got["why"])
+
     def test_capture_names_give_their_start(self):
         self.assertEqual(cc.capture_time("cloud-20261215-092015.tar.gz"), et(9, 20, 15))
         self.assertIsNone(cc.capture_time("cloud-20261215-092015.tar.gz.sha256"))

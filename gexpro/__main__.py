@@ -101,7 +101,7 @@ def main(argv=None) -> int:
         started = datetime.now(timezone.utc)
         rep = capture(Path(a.out), now=started)
         made = [m for m, r in rep["markets"].items() if "asof" in r]
-        rep["ledger"] = write_ledger(Path(a.out), datetime.now(timezone.utc), made)
+        rep["ledger"] = write_ledger(Path(a.out), datetime.now(timezone.utc), made, started=started)
         print(f"ledger rows: {rep['ledger']['rows']}" + (f" ({rep['ledger']['why']})" if rep["ledger"]["why"] else ""))
         tag, tgz, _ = pack(Path(a.out), Path(a.pack), started)
         (Path(a.pack) / "tag").write_text(tag, encoding="utf-8")
