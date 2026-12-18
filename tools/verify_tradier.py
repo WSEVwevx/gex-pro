@@ -44,8 +44,9 @@ TOL_NET, TOL_ZG = 0.005, 0.0005
 # by older code and is never rewritten, so it is a SKIP, not a mismatch (--any-age recounts it anyway). Last change:
 # 18 Dec 2026, the smile's own IV solved only from a two-sided quote (bid above zero, as this file and the provider's
 # "two-sided" rule always had it): a 0.00 / 4.00 far call put 50-90% IVs into the engine's smile and moved the NQ
-# 14 Dec 9:30:40 AM ET pass 1.09% off this recount; on the new code all 61 passes of 14 Dec match. The app runs it
-# from its restart after that day's close, before 4:00 PM CT. Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
+# 14 Dec 9:30:40 AM ET pass 1.09% off this recount; on the new code all 61 passes of 14 Dec match. The cut-off is
+# that day's close plus an hour: only cash-session passes are recounted, and the app restarts on the new code before
+# the next session (Mon 21 Dec), so every session pass after the cut-off is the new code's. Earlier: 7b81f80, 8 Dec 2026 (a refused quote takes its
 # parity twin's IV; 6a9a562: a chain answered after its expiry is left out). Move it with each rule change.
 RULES_SINCE = datetime(2026, 12, 18, 22, 0, 0, tzinfo=timezone.utc)
 # The files whose code makes the Tradier levels. Their code (comments, docstrings and layout left out) is hashed into
