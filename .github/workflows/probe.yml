@@ -22,3 +22,4 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python tools/probe_sources.py
       - run: python tools/probe_vix.py        # candidates for the hosted VIX vs S&P 500 chart (GitHub only)
+      - run: python tools/probe_news.py       # candidates for News and the Briefings (upgrade plan Phase 4; GitHub only)
