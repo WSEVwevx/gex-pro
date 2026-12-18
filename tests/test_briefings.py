@@ -238,7 +238,8 @@ class TestCompose(unittest.TestCase):
         m = b["markets"][0]
         self.assertEqual((b["kind"], b["version"], b["session"]), ("asia", 2, "2026-10-21"))
         self.assertEqual(m["changes"], {"since": "Tue Oct 20", "items": ["Regime: positive gamma → negative gamma.",
-                                                                         "Zero gamma 29,900.00 → 30,000.00 (+100.00)."]})
+                                                                         "Zero gamma 29,900.00 → 30,000.00 (+100.00).",
+                                                                         "Unchanged: call wall, put wall and the expected move."]})
         self.assertIn("Expected range next session 28,650.00 to 29,450.00", m["range"]["text"])
         overnight, us = b["calendar"]
         self.assertEqual([e["title"] for e in overnight["items"]], ["BOJ Policy Rate"])
@@ -300,6 +301,24 @@ class TestComponent(unittest.TestCase):
             c = BriefingsComponent(context=lambda: ctx(now), is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now)
             c.tick()
             self.assertTrue(c.payload()["latest"]["nyam"]["late"])
+
+    def test_after_the_open_a_late_brief_is_rebuilt_from_what_was_saved_before_it_and_never_graded(self):
+        # upgrade plan 3.4: this PC slept through 9:00 AM; at 1:00 PM it reads the 9:20 AM cloud capture, not live data
+        with tempfile.TemporaryDirectory() as tmp:
+            now, sealed = et(2026, 10, 20, 13, 0), et(2026, 10, 20, 9, 20)
+            pre = dict(ctx(sealed), now=now.astimezone(timezone.utc).isoformat())
+            pre["markets"][0]["capture"] = "cloud"
+            live = lambda: (_ for _ in ()).throw(AssertionError("a brief rebuilt after the open never reads live data"))
+            c = BriefingsComponent(context=live, is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now,
+                                   before_open=lambda d: pre, record=lambda: [{"session": "2026-10-20", "market": "NQ",
+                                   "plan": {}, "outcome": {"high": 29500.0, "low": 28700.0, "close": 29000.0}}])
+            c.tick()
+            b = c.payload()["latest"]["nyam"]
+            self.assertEqual(b["markets"][0]["asof"], sealed.isoformat())
+            self.assertEqual(b["rebuilt"]["text"], "Rebuilt at 1:00 PM ET, after the open: this PC was off at 9:00 AM ET, "
+                             "so this brief is built from the calculations saved before the open (NQ 9:20 AM ET (the "
+                             "cloud capture)), never from live data, and it is not graded.")
+            self.assertEqual(c.grade_due(), [])                      # its session has an outcome: still never graded
 
 
 if __name__ == "__main__":

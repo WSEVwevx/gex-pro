@@ -369,10 +369,12 @@ function renderBriefings(){
   $("briefSides").hidden = weekly;      // no calendar or posts in a recap
   $("briefHead").classList.toggle("b2h", isBrief2(b));
   $("briefMeta").innerHTML = `<span class="chip">Written <b>${new Date(b.generated_at).toLocaleString("en-US", {...ET, weekday:"short", hour:"numeric", minute:"2-digit"})} ET</b></span>`
-    + (b.late ? `<span class="chip" title="The app wasn't running at the scheduled time, so this was written when it started"><i class="dot warn"></i>Written late</span>` : "") + nxt
+    // a NY AM brief written after the open is built from what was saved before it, and says so (briefings/morning.py rebuilt_note)
+    + (b.rebuilt ? `<span class="chip"><i class="dot warn"></i>Rebuilt after the open · not graded</span>`
+      : b.late ? `<span class="chip" title="The app wasn't running at the scheduled time, so this was written when it started"><i class="dot warn"></i>Written late</span>` : "") + nxt
     + (b.indexes || []).map(x => `<span class="chip">${esc(x.name)} <b style="color:${x.pct > 0 ? "var(--good)" : x.pct < 0 ? "var(--bad)" : "inherit"}">${signed(x.pct, 1)}%</b></span>`).join("");
   if(b.sections) $("briefLead").innerHTML = b.sections.map(x => `<div class="bsec"><div class="eyebrow">${esc(x.title)}</div><p>${esc(x.text)}</p></div>`).join("");
-  else if(isBrief2(b)) $("briefLead").textContent = "";      // the cards and the calendar say it once
+  else if(isBrief2(b)) $("briefLead").textContent = b.rebuilt ? b.rebuilt.text : "";      // the cards and the calendar say it once
   else $("briefLead").textContent = b.headline;
   $("briefNews").hidden = !(b.headlines || []).length;
   $("briefNewsList").innerHTML = (b.headlines || []).map(x => `<div class="bpost"><div class="meta"><b class="c-ink2">${esc(new Date(x.day + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", timeZone: "UTC"}))}</b>${x.source ? `<span>${esc(x.source)}</span>` : ""}${/^https:/.test(x.url || "") ? `<a href="${link(x.url)}" target="_blank" rel="noopener">open</a>` : ""}</div>${esc(x.title)}</div>`).join("");
@@ -1448,8 +1450,8 @@ const HELP = {
   bias_chart: {title: "Session path", tldr: "An illustration of how the day could unfold.",
     body: `<p>The line is the base-case path; the cone is the ±1σ expected move growing through the session. About one day in three, price leaves the cone.</p>`},
   factors: {title: "Factors", tldr: "Each ingredient of the bias, with its score and reason.", body: `<p>Positive scores lean bullish, negative bearish. "Day type" rows set the character of the session rather than the direction.</p>`},
-  briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.",
-    body: `<p><b>NY AM</b> at 9:00 AM ET: levels, regime, expected range, 0DTE levels, today's US data and market-moving posts. <b>Asia</b> at 7:00 PM ET: where we closed, what changed since the morning, the overnight Asia/Europe calendar and tomorrow's US data. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
+  briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.", isnt: "Not a forecast or advice: computed facts, frozen when written, and the NY AM brief graded after the close.",
+    body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels, the expected range, what changed since the last close, the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's) and today's US releases. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
     body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>`},
   posts: {title: "Trump posts", tldr: "Posts that have moved futures, tagged when they mention market topics.",

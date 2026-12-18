@@ -72,9 +72,58 @@ def market_snapshot(w) -> dict | None:
     }
 
 
-def snapshot(gex, feeds) -> dict:
-    """gex: GexComponent (its workers), feeds: FeedsComponent."""
-    markets = [m for m in (market_snapshot(w) for w in gex.workers.values() if not getattr(w, "silent", False)) if m]
+def saved_market(w, s: dict) -> dict:
+    """market_snapshot's shape from a SAVED calculation (its summary file): the futures prices at the mapping saved with
+    it, as the live result maps them. For a brief rebuilt after the open from what was saved before it."""
+    fm = s.get("futures_map") or {}
+    factor, offset = fm.get("factor") or 1.0, fm.get("offset") or 0.0
+    tick = FUTURES[w.cfg.market].tick_size
+    fut = lambda v: None if _p(v) is None else round_to_tick(_p(v) * factor + offset, tick)
+    em = (s.get("extras") or {}).get("expected_move") or s.get("expected_move") or {}
+    near = (s.get("extras") or {}).get("nearest") or {}
+    scale = lambda x: None if x is None else x * factor
+    return {
+        "factor": factor, "offset": offset,
+        "prev": prev_close(w, datetime.fromisoformat(s["asof"]), factor, offset),
+        "market": w.cfg.market, "price": s["ref_price"] * factor + offset if s.get("ref_price") is not None else None,
+        "asof": s.get("asof"), "quality": s.get("ref_quality"),
+        "options": (s.get("options_source") or w.cfg.source) + ("+" + s["etf"] if s.get("etf") else ""),
+        "regime": s.get("regime"), "net": s.get("net"),
+        "zero_gamma": fut(s.get("zero_gamma")), "call_wall": fut(s.get("call_wall")),
+        "put_wall": fut(s.get("put_wall")), "abs_gamma": fut(s.get("abs_gamma")),
+        "nearest": {"label": near.get("label"), "zero_gamma": fut(near.get("zero_gamma")),
+                    "call_wall": fut(near.get("call_wall")), "put_wall": fut(near.get("put_wall"))},
+        "em": {"anchor": None if em.get("anchor") is None else em["anchor"] * factor + offset,
+               "daily": scale(em.get("daily_points")), "weekly": scale(em.get("weekly_points")),
+               "weekly_expiry": em.get("weekly_expiry")},
+        "bias": None, "delta": None,
+        "backup": bool(s.get("backup")), "chain": s.get("chain"),
+        "capture": s.get("capture"),                   # "cloud": the private repo's capture while this PC was off
+    }
+
+
+def snapshot_before_open(gex, feeds, d: date, now: datetime | None = None) -> dict | None:
+    """The briefing context of session d as it stood before its 9:30 ET open, from saved calculations only (each
+    worker's newest usable one before the open, a full Tradier chain before an estimate): for a NY AM brief written
+    after the open, when this PC slept through 9:00 AM (upgrade plan 3.4, 18 Dec 2026). None before the open, when
+    the live context is still the pre-open one."""
+    now = now or datetime.now(timezone.utc)
+    if now < marketcal.rth_open_dt(d):
+        return None
+    ctx = snapshot(gex, feeds, markets=[])
+    for w in gex.workers.values():
+        if getattr(w, "silent", False):
+            continue
+        seen = sorted(_before_open(w, d), key=lambda ts: (not ts[1].get("backup"), ts[0]))
+        if seen:
+            ctx["markets"].append(saved_market(w, seen[-1][1]))
+    return ctx
+
+
+def snapshot(gex, feeds, markets: list | None = None) -> dict:
+    """gex: GexComponent (its workers), feeds: FeedsComponent. markets: given (snapshot_before_open), or the live ones."""
+    if markets is None:
+        markets = [m for m in (market_snapshot(w) for w in gex.workers.values() if not getattr(w, "silent", False)) if m]
     # an empty list must mean "nothing scheduled", never "the calendar did not load" (verify-all 3.3, 13 Dec 2026: the
     # brief said "no high- or medium-impact events" whatever the reason)
     cal_off = None

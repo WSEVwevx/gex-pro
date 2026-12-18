@@ -43,10 +43,15 @@ class BriefingsComponent:
     def __init__(self, context: Callable[[], dict], is_trading_day: Callable, notify: Optional[Callable] = None,
                  store_dir: Optional[Path] = None, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  week_data: Optional[Callable] = None, record: Optional[Callable[[], list]] = None,
-                 session_close: Optional[Callable] = None):
+                 session_close: Optional[Callable] = None, record_name: Optional[Callable[[], str]] = None,
+                 before_open: Optional[Callable] = None):
         self.context, self.is_trading_day, self.notify, self.clock = context, is_trading_day, notify, clock
         self.session_close = session_close     # date -> the session's close (ET, early closes included)
-        self.record = record                   # the Track record's sessions: the brief's history and its grades
+        self.record = record                   # the lead record's sessions: the brief's history and its grades
+        self.record_name = record_name         # what that record is called, for the history line
+        # session -> the context from calculations saved before its open, or None before the open (gexpro/context.py
+        # snapshot_before_open): a NY AM brief written after the open never reads live, post-open data
+        self.before_open = before_open
         self.week_data = week_data
         self._week_try: Optional[datetime] = None
         self.dir = Path(store_dir) if store_dir else _default_dir()
@@ -140,16 +145,21 @@ class BriefingsComponent:
                         log.info("weekly recap %s waiting for final prices", sid)
                         continue
                 else:
-                    ctx = self.context()
+                    ctx = self.before_open(session) if kind == "nyam" and self.before_open else None
+                    rebuilt = ctx is not None
+                    ctx = ctx or self.context()
                     if not any(m.get("price") and any(m.get(k) is not None for k in ("zero_gamma", "call_wall", "put_wall")) for m in ctx.get("markets", [])):
                         # no zero gamma is a result (no crossing near price, as on the backup), not a wait
                         log.info("briefing %s waiting for GEX levels", sid)
                         continue
                     try:
-                        b = compose(kind, ctx, slot, session, record=self._record(), past=self.history())
+                        b = compose(kind, ctx, slot, session, record=self._record(), past=self.history(),
+                                    record_name=self.record_name() if self.record_name else None)
                     except ValueError as e:                # data stamped after the brief's own time: wait for a clean read
                         log.warning("briefing %s not written: %s", sid, e)
                         continue
+                    if rebuilt:
+                        b["rebuilt"] = morning.rebuilt_note(ctx.get("markets", []), now)
                 self._save(sid, b)
                 written.append(sid)
                 log.info("briefing %s written", sid)
@@ -214,7 +224,9 @@ class BriefingsComponent:
         own outcome arrives: the Track record grades NQ and ES separately."""
         done = {(g["id"], g.get("market")) for g in self._grades()}
         sid_of = lambda b: schedule.slot_id("nyam", datetime.fromisoformat(b["slot"]))
+        # a brief rebuilt after the open is shown, never graded: its grades would sit beside ones written before it
         todo = [b for b in self.history() if b.get("kind") == "nyam" and b.get("version", 1) >= morning.VERSION
+                and not b.get("rebuilt")
                 and any((sid_of(b), mb.get("market")) not in done for mb in b.get("markets", []))]
         if not todo:
             return []

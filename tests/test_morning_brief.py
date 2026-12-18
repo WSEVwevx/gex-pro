@@ -65,7 +65,8 @@ class TestText(unittest.TestCase):
             ("0DTE call wall", 28200.0, 200.0, 0.5, "largest call gamma strike")])
         self.assertEqual(m["range"]["text"], "Expected range today 27,600.00 to 28,400.00 (±400 pts, 1σ).")
         self.assertEqual(m["changes"], {"since": "Fri Nov 13", "items": [
-            "Zero gamma 28,540.00 → 28,500.00 (-40.00).", "Put wall 28,000.00 → 27,900.00 (-100.00).", "Expected move ±380 → ±400 pts."]})
+            "Zero gamma 28,540.00 → 28,500.00 (-40.00).", "Put wall 28,000.00 → 27,900.00 (-100.00).", "Expected move ±380 → ±400 pts.",
+            "Unchanged: call wall."]})
         self.assertEqual(m["yesterday"]["text"], "Fri Nov 13: closed inside the expected range (move +0.25σ), range 1.25× the expected move; "
                                                  "call wall held; zero gamma not crossed.")
         self.assertEqual(b["headline"], "NQ: negative gamma, 1.2σ below zero gamma. 1 high-impact release: CPI m/m 8:30 AM.")
