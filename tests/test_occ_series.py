@@ -120,7 +120,8 @@ class Page(unittest.TestCase):
         self.assertIn('trackOcc: "/api/trackrecord-occ"', js)
         self.assertIn('id="trkOcc" data-help="track_occ" hidden', html)
         self.assertLess(html.index('id="trkSmile"'), html.index('id="trkOcc"'))
-        self.assertIn("trackView:[259,578,635,297,272,1661,330,300,300,370,365,365,320]", js)   # the Tradier card (12 Dec) before the smile one
+        # the Tradier card (12 Dec) before the smile one; the lead cards' first-visit heights measured at 1366 px (18 Dec)
+        self.assertIn("trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320]", js)
         self.assertIn("renderTrackSmile(); renderTrackOcc();", js)
         self.assertIn("track_occ: {title:", js)
 
