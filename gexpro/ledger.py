@@ -37,6 +37,11 @@ copied to the private repo. The hosted build (writer "hosted", the public OCC es
 state on every build (state/ledger), and each finished day added once, gzipped, to the public archive branch as
 ledger/{M}-OCC/{day}.jsonl.gz by the archive step (gexpro/archive.py; audit L15). The build's state keeps 7 days of
 snapshots, so its backfill starts there; a day already on the branch is never written again.
+
+A third writer, "cloud": the private repo's Tradier capture (gexpro/cloud_capture.py write_ledger) writes the rows of
+the slots since its previous capture into its own tar.gz, sealed by GitHub's upload time. This PC's pull adds them to
+its day files where it has no row for the slot, with that proof; the first row written for a slot is the one kept, and
+a cloud row stays in the release where this PC's own came first.
 """
 from __future__ import annotations
 
@@ -68,10 +73,10 @@ MIN = timedelta(minutes=1)
 # 72 s in the cash session, OCC + LSE every 5 minutes, both every 30 minutes overnight and hourly when the futures are
 # shut (configs/free_*.json refresh; the publisher wakes the worker at each slot). The hosted build runs every 3-6
 # minutes while the futures trade, later when GitHub is slow.
-AGE = {w: freshness.levels_age(w) for w in ("pc", "hosted")}    # one table with the site's "behind" notes
+AGE = {w: freshness.levels_age(w) for w in ("pc", "hosted", "cloud")}    # one table with the site's "behind" notes
 CLOUD_RTH = 16 * MIN                    # a cloud capture runs every 15 minutes in the cash session
 NAMES = {"TRADIER": "Tradier", "OCCLSE": "OCC + LSE", "OCC": "OCC estimate"}
-WHERE = {"pc": "this PC", "hosted": "GitHub"}
+WHERE = {"pc": "this PC", "hosted": "GitHub", "cloud": "the private repo's cloud capture"}
 
 
 # ------------------------------------------------------------------------------------------------- days and slots
@@ -353,6 +358,8 @@ def build_row(folder: Path, market: str, source: str, slot: datetime, writer: st
         row["payload_why"] = f"the paste at this slot came from {NAMES.get(p.get('prov'), p.get('prov'))}"
     elif role == "comparison":
         row["payload_why"] = "this source's worker freezes no paste (a comparison beside the shown one)"
+    elif writer == "cloud":
+        row["payload_why"] = "a cloud capture keeps no paste: the paste is frozen on this PC"
     elif d < LIVE_FROM:
         row["payload_why"] = "not kept: before the ledger the app kept only its latest paste"
     else:

@@ -97,9 +97,12 @@ def main(argv=None) -> int:
         from datetime import datetime, timezone
         from pathlib import Path                  # (main imports Path locally below too, so it is local here)
 
-        from .cloud_capture import capture, pack
+        from .cloud_capture import capture, pack, write_ledger
         started = datetime.now(timezone.utc)
         rep = capture(Path(a.out), now=started)
+        made = [m for m, r in rep["markets"].items() if "asof" in r]
+        rep["ledger"] = write_ledger(Path(a.out), datetime.now(timezone.utc), made)
+        print(f"ledger rows: {rep['ledger']['rows']}" + (f" ({rep['ledger']['why']})" if rep["ledger"]["why"] else ""))
         tag, tgz, _ = pack(Path(a.out), Path(a.pack), started)
         (Path(a.pack) / "tag").write_text(tag, encoding="utf-8")
         for m, r in rep["markets"].items():                 # statuses and counts only: never a quote or the key

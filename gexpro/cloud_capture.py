@@ -67,6 +67,8 @@ KEY_FILE = Path.home() / ".tradier_key"     # only its date is read here (gexsys
 MINUTES_FREE = 2000                    # GitHub Free: private repos' Actions minutes a month
 CLOUD_LABEL = "GitHub: Tradier cloud capture"
 SNAP = re.compile(r"^snapshots/(NQ|ES)-TRADIER/(\d{8})/(\d{6}_\d{6})\.json$")
+LEDGER_ROWS = re.compile(r"^ledger/((NQ|ES)-TRADIER)/(\d{4}-\d{2}-\d{2})\.jsonl$")
+CAPTURE_NAME = re.compile(r"^cloud-(\d{8})-(\d{6})\.tar\.gz$")
 RAW = re.compile(r"^tradier_raw/([A-Z]+)/(\d{8})/([\w.-]+)$")
 CLOUD_RAW = "tradier_raw_cloud"        # this PC's copy of the captures' raw responses (gexpro/tradier_tape.py reads it)
 READY_AFTER = timedelta(minutes=30)    # a pull this long after the open has the 9:20 capture, or it failed
@@ -181,6 +183,74 @@ def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> 
     report["raw_saved"], report["raw_failed"] = raw.saved, raw.failed
     atomic.write_text(out / "report.json", json.dumps(report, indent=1, sort_keys=True))
     return report
+
+
+def capture_time(name: str) -> Optional[datetime]:
+    """When a capture started (UTC), from its asset name cloud-YYYYMMDD-HHMMSS.tar.gz (ET); None for any other name."""
+    m = CAPTURE_NAME.match(name)
+    if not m:
+        return None
+    return datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S").replace(tzinfo=marketcal.NY).astimezone(timezone.utc)
+
+
+def _extract_snapshots(tgz: Path, dest: Path) -> int:
+    n = 0
+    with tarfile.open(tgz) as tf:
+        for m, key, day, stem in snapshot_members(tf):
+            f = dest / key / day / f"{stem}.json"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(tf.extractfile(m).read())
+            n += 1
+    return n
+
+
+def write_ledger(out: Path, now: datetime, markets: list, gh: Optional[Gh] = None) -> dict:
+    """The levels-ledger rows (gexpro/ledger.py, writer "cloud") of every paste slot since the previous capture of
+    the same ET day, into out/ledger/{M}-TRADIER/{ledger day}.jsonl, so they leave inside this capture's tar.gz and
+    GitHub's upload time seals them. Each row's calculation is the newest at or before its slot (ledger.choose), from
+    this capture and the day's earlier ones read back from the release: the previous capture and the seal (the
+    mapping frozen with the plan). Only the markets this capture made. The seal itself writes none (no earlier
+    capture that day: the overnight rows are the PC's, or the public OCC estimate's while it is off). Returns
+    {"rows": n, "why": None or why none were written}."""
+    from . import ledger
+    gh = gh or Gh()
+    tag = f"cloud-{now.astimezone(marketcal.NY):%Y%m%d}"
+    try:
+        assets = gh.asset_info(tag) or {}
+    except RuntimeError as e:
+        return {"rows": 0, "why": f"the day's earlier captures could not be read ({str(e)[:160]})"}
+    caps = sorted((t, n) for n in assets if n + ".sha256" in assets and (t := capture_time(n)) and t < now)
+    if not caps:
+        return {"rows": 0, "why": "no earlier capture today: the rows start with the next capture"}
+    prev = caps[-1][0]
+    open_t = marketcal.rth_open_dt(now.astimezone(marketcal.NY).date())
+    want = {caps[-1][1]} | set([n for t, n in caps if t < open_t][-1:])      # the previous capture and the seal
+    with tempfile.TemporaryDirectory() as tmp:
+        snaps = Path(tmp) / "snapshots"
+        try:
+            for name in sorted(want):
+                tgz = gh.download(tag, name, Path(tmp))
+                sha = gh.download(tag, name + ".sha256", Path(tmp)).read_text(encoding="utf-8").split()[0]
+                if _sha(tgz) != sha:
+                    return {"rows": 0, "why": f"{name}: SHA-256 differs from its .sha256"}
+                _extract_snapshots(tgz, snaps)
+        except (RuntimeError, OSError, tarfile.TarError) as e:
+            return {"rows": 0, "why": f"the day's earlier captures could not be read ({type(e).__name__}: {str(e)[:160]})"}
+        for f in (Path(out) / "snapshots").rglob("*.json"):
+            dest = snaps / f.relative_to(Path(out) / "snapshots")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(f.read_bytes())
+        n = 0
+        days = sorted({ledger.ledger_day(prev), ledger.ledger_day(now)})
+        for market in markets:
+            key = f"{market}-TRADIER"
+            for d in days:
+                rows = [ledger.build_row(snaps / key, market, "TRADIER", slot, "cloud", now)
+                        for slot in ledger.slots(d) if prev < slot <= now]
+                if rows:
+                    ledger.append_rows(Path(out) / "ledger" / key / f"{d.isoformat()}.jsonl", rows)
+                    n += len(rows)
+    return {"rows": n, "why": None}
 
 
 def pack(out: Path, dest: Path, started: datetime) -> tuple[str, Path, Path]:
@@ -407,8 +477,9 @@ class CloudCapture:
         return (now or self._now()) >= self.started_at + CATCH_UP
 
     def _import(self, tag: str, name: str, uploaded_at: Optional[str] = None) -> tuple[int, int]:
-        """Copy one capture's snapshots (each sealed) and raw responses in. Returns (snapshots, raw files) added."""
-        added = raw = 0
+        """Copy one capture's snapshots (each sealed), raw responses and ledger rows in. Returns (snapshots, raw files)
+        added; the rows added are counted in the state (ledger_rows)."""
+        added = raw = rows_in = 0
         with tempfile.TemporaryDirectory() as tmp:
             tgz = self.gh.download(tag, name, Path(tmp))
             want = self.gh.download(tag, name + ".sha256", Path(tmp)).read_text(encoding="utf-8").split()[0]
@@ -429,6 +500,12 @@ class CloudCapture:
                     atomic.write_text(dest, json.dumps(data, separators=(",", ":")))
                     added += 1
                 for m in tf.getmembers():                  # every member was checked by snapshot_members above
+                    g = LEDGER_ROWS.match(m.name)
+                    if g:
+                        rows_in += self._ledger_rows(g.group(1), g.group(3), tf.extractfile(m).read(),
+                                                     {"release": tag, "asset": name, "sha256": want,
+                                                      "uploaded_at": uploaded_at})
+                        continue
                     g = RAW.match(m.name)
                     if not g:
                         continue
@@ -438,7 +515,24 @@ class CloudCapture:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     atomic.write_bytes(dest, tf.extractfile(m).read())
                     raw += 1
+        if rows_in:
+            self.state["ledger_rows"] = self.state.get("ledger_rows", 0) + rows_in
         return added, raw
+
+    def _ledger_rows(self, key: str, day: str, data: bytes, proof: dict) -> int:
+        """A capture's ledger rows into this PC's ledger day file, for the slots it has no row for: one row per slot,
+        the first written wins (the PC's own while it captured; the cloud's when the pull brings it first, which the
+        PC's ledger waits for: gexpro/components.py ready). Each row is added as the cloud wrote it, with where it
+        came from and GitHub's upload time (`proof`). Never over a row, never twice."""
+        from . import ledger
+        path = ledger.day_file(self.base / "ledger", key, date.fromisoformat(day))
+        rows = [r for r in ledger.read_rows_bytes(data) if r.get("writer") == "cloud" and r.get("slot")]
+        with ledger.locked(path):
+            have = {r.get("slot") for r in ledger.read_rows(path)}
+            new = [dict(r, proof=proof) for r in rows if r["slot"] not in have]
+            if new:
+                ledger.append_rows(path, new)
+        return len(new)
 
     def _secret_at(self) -> Optional[str]:
         """When the private repo's TRADIER_KEY secret was last set (GitHub gives the date, never the value)."""

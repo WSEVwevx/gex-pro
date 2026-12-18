@@ -44,7 +44,8 @@ The levels ledger (gexpro/ledger.py; this PC's folder, SKIP without one):
   L13 every row's calculation is timed at or before its slot and within the slot's age limit; its day is the slot's
       ledger day and the slot is one of that day's paste slots; a file holds one row per slot, in its own folder and
       day; a row without a calculation says why; a row written more than LATE_AFTER after its slot is marked rebuilt;
-      a day's .gz copy holds exactly the day file's bytes
+      a day's .gz copy holds exactly the day file's bytes; a row the private repo's capture wrote (writer "cloud",
+      gexpro/cloud_capture.py) carries its proof of time, GitHub's upload time, at or after the time it was written
   L14 the private copy (branch ledger of the private repo, read from a temporary bare clone; SKIP when it cannot be
       read): commits only add files, never change or delete one
   L15 the hosted OCC estimate's rows on the public archive branch (ledger/{M}-OCC/{day}.jsonl.gz): each file is named
@@ -203,6 +204,12 @@ def _ledger_row(r: dict, key: str, day: str, due: set, seen: set, ledger) -> lis
         bad.append(f"{where}: no calculation and no reason")
     if datetime.fromisoformat(r["written_at"]) - slot > ledger.LATE_AFTER and not r.get("rebuilt"):
         bad.append(f"{where}: written {r['written_at']} but not marked rebuilt")
+    if r.get("writer") == "cloud":
+        up = (r.get("proof") or {}).get("uploaded_at")
+        if not up:
+            bad.append(f"{where}: a cloud row without its proof of time")
+        elif datetime.fromisoformat(up) < datetime.fromisoformat(r["written_at"]):
+            bad.append(f"{where}: uploaded {up}, before it was written")
     return bad
 
 
