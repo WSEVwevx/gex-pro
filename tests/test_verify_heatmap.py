@@ -55,6 +55,20 @@ class Columns(unittest.TestCase):
         problems, n = V.check({"columns": [old, col(t=T + 60, src=V.HOSTED, f=1.1)]}, self.snaps)
         self.assertEqual((problems, n["hosted"], n["mapping"]), ([], 1, False))
 
+    def test_held_follows_the_options_live_key_whenever_it_is_present(self):
+        s = dict(snap(), forward={"options_live": None, "reference_source": "quoted price (the market is closed)"})
+        self.assertFalse(V.expected(s)["held"])                  # gexsys/heatmap.held: the key wins, even when null
+        self.assertTrue(V.expected(dict(snap(), forward={"reference_source": "quoted price (the market is closed)"}))["held"])
+
+    def test_an_error_answer_is_a_failure_not_a_skip(self):
+        import urllib.error
+        from unittest import mock
+        err = urllib.error.HTTPError("http://x/api/heatmap", 500, "boom", {}, None)
+        with mock.patch.object(V, "fetch", side_effect=err):
+            self.assertEqual(V.main(["--market", "NQ", "--root", self.tmp.name]), 1)
+        with mock.patch.object(V, "fetch", side_effect=ConnectionRefusedError("refused")):
+            self.assertEqual(V.main(["--market", "NQ", "--root", self.tmp.name]), 0)
+
     def test_a_column_with_no_snapshot_or_out_of_order_is_reported(self):
         problems, _ = V.check({"columns": [col(t=T + 5), col()]}, self.snaps)
         self.assertEqual(len(problems), 2)

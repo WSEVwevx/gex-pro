@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,8 +69,7 @@ def expected(s: dict) -> dict:
     if type(fm.get("factor")) in (int, float) and fm["factor"] > 0:
         col.update(f=fm["factor"], o=fm.get("offset") or 0.0)
     fwd = s.get("forward") or {}
-    live = fwd.get("options_live")
-    col["held"] = (live is False) if live is not None else \
+    col["held"] = (fwd["options_live"] is False) if "options_live" in fwd else \
         str(fwd.get("reference_source", "")).startswith("quoted price (the market is closed")
     col["cloud"] = s.get("capture") == "cloud"
     return col
@@ -134,6 +134,9 @@ def main(argv=None) -> int:
     for m in (("NQ", "ES") if a.market == "both" else (a.market,)):
         try:
             page = fetch(a.url, m, a.tf)
+        except urllib.error.HTTPError as e:            # the app answers, with an error: a failure, never a skip
+            print(f"FAIL: /api/heatmap answered HTTP {e.code} for {m}")
+            return 1
         except OSError as e:
             print(f"SKIP: the app does not answer at {a.url} ({e})")
             return 0
