@@ -44,6 +44,7 @@ import tarfile
 import tempfile
 import threading
 import time
+from datetime import time as time_of_day
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -79,6 +80,12 @@ CATCH_UP = timedelta(minutes=30)       # after the app starts, the Tradier recor
 RELEASES = 200                         # releases listed per pull: about 8 months of cloud days plus the archive's
 PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
+# Overnight ES every 30 minutes (owner, STOP 1, 14 Dec 2026: "Add ES Tradier every 30 min", 6 PM-9 AM ET, in this
+# private repo), switched on only once the 1-minute captures are proven on real runs: until then no night slot exists.
+OVERNIGHT_ES = False
+NIGHT_CONFIGS = ("configs/free_es.json",)
+NIGHT_FROM, NIGHT_UNTIL = time_of_day(18, 0), time_of_day(9, 0)   # the owner's window, ET; marketcal says if ES trades
+NIGHT_EVERY = timedelta(minutes=30)
 
 
 # ------------------------------------------------------------------------------------------------- when
@@ -93,6 +100,29 @@ def slots(d: date) -> list[datetime]:
         t += EVERY
     out += [c + AFTER_CLOSE, c + GRADE_AFTER]
     return [x.astimezone(timezone.utc) for x in out]
+
+
+def night_slots(d: date) -> list[datetime]:
+    """ES's overnight captures before trading day d (UTC-aware): every 30 minutes from 6 PM ET the evening before to
+    9 AM ET, where marketcal says the futures trade (ETH). None while OVERNIGHT_ES is off."""
+    if not OVERNIGHT_ES or not marketcal.is_trading_day(d):
+        return []
+    t = datetime.combine(d - timedelta(days=1), NIGHT_FROM, marketcal.NY).astimezone(timezone.utc)
+    end = datetime.combine(d, NIGHT_UNTIL, marketcal.NY).astimezone(timezone.utc)
+    out = []
+    while t <= end:
+        if marketcal.session_state(t) == "ETH":
+            out.append(t)
+        t += NIGHT_EVERY
+    return out
+
+
+def at_night(now: datetime) -> bool:
+    """now is one of ES's overnight captures (to 15 minutes after its slot): that capture asks ES only. A night's
+    slots belong to the trading day after it, so this ET day's (its morning) and the next one's (its evening)."""
+    x = now.astimezone(marketcal.NY).date()
+    return any(t - timedelta(minutes=1) <= now < t + timedelta(minutes=15)
+               for day in (x, x + timedelta(days=1)) for t in night_slots(day))
 
 
 def at_grade(now: datetime) -> bool:
@@ -139,7 +169,7 @@ def next_slot(now: datetime) -> datetime:
     """The first capture time more than 30 seconds after now (within the next two weeks)."""
     d0 = now.astimezone(marketcal.NY).date()
     for i in range(15):
-        for t in slots(d0 + timedelta(days=i)):
+        for t in sorted(night_slots(d0 + timedelta(days=i)) + slots(d0 + timedelta(days=i))):
             if t > now + timedelta(seconds=30):
                 return t
     raise RuntimeError("no capture time in the next two weeks")
@@ -173,6 +203,8 @@ def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> 
     out = Path(out)
     now = now or datetime.now(timezone.utc)
     raw, store = RawStore(out / "tradier_raw"), CloudStore(str(out / "snapshots"))
+    if tuple(configs) == FREE_CONFIGS and at_night(now):
+        configs = NIGHT_CONFIGS                    # overnight: ES only (the owner's choice)
     pace = SEAL_PER_MIN if at_seal(now) else CLOUD_PER_MIN
     limiter = RateLimiter(pace, burst=5)       # both markets on one limiter: each calculates while the other fetches
     report = {"started": now.isoformat(), "markets": {}, "pace_per_min": pace}
@@ -246,7 +278,8 @@ def write_ledger_rows(out: Path, now: datetime, markets: list, gh: Optional[Gh] 
         assets = gh.asset_info(tag) or {}
     except RuntimeError as e:
         return {"rows": 0, "why": f"the day's earlier captures could not be read ({str(e)[:160]})"}
-    caps = sorted((t, n) for n in assets if n + ".sha256" in assets and (t := capture_time(n)) and t < upto)
+    caps = sorted((t, n) for n in assets if n + ".sha256" in assets and (t := capture_time(n)) and t < upto
+                  and not at_grade(t))                  # a grade's tar holds no snapshot
     if not caps:
         return {"rows": 0, "why": "no earlier capture today: the rows start with the next capture"}
     prev = caps[-1][0]
@@ -774,7 +807,10 @@ class CloudCapture:
                      f"(the newest {st['graded_in'][-1].replace('_', ' ')})" if st.get("graded_in") else "")
                   + f". Captures 10 minutes before the open (every trading day: the seal), every 15 minutes in the "
                     f"session and 20 minutes after the close, and grades the Tradier record an hour after the close, "
-                    f"in the private repo {REPO}; the PC's own captures and grades always win.")
+                    f"in the private repo {REPO}; the PC's own captures and grades always win. "
+                  + ("ES also every 30 minutes overnight (6 PM to 9 AM ET)." if OVERNIGHT_ES else
+                     "Overnight ES every 30 minutes is built and not switched on yet: it starts once the cloud's "
+                     "1-minute captures are proven on real runs."))
         streak = runs.get("failed_in_a_row") or 0
         failing = streak and (f"the last {streak} cloud capture{'' if streak == 1 else 's'} failed"
                               + (f", since {when_et(runs['failing_since'])}" if runs.get("failing_since") else "")
