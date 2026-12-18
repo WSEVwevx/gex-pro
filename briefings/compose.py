@@ -35,6 +35,8 @@ def _events(events: list, start: datetime, end: datetime, currencies: Optional[s
     return sorted(out, key=lambda x: x["time"])
 
 
-def compose(kind: str, ctx: dict, slot: datetime, session: date, record: Optional[list] = None, past: Optional[list] = None) -> dict:
-    """kind: "nyam" or "asia". `record`: the Track record's sessions; `past`: earlier briefs (both for the history lines)."""
-    return morning.compose_brief(kind, ctx, slot, session, record, past, events_fn=_events)
+def compose(kind: str, ctx: dict, slot: datetime, session: date, record: Optional[list] = None, past: Optional[list] = None,
+            record_name: Optional[str] = None) -> dict:
+    """kind: "nyam" or "asia". `record`: the lead record's sessions, `record_name` what it is called; `past`: earlier
+    briefs (both for the history lines)."""
+    return morning.compose_brief(kind, ctx, slot, session, record, past, events_fn=_events, record_name=record_name)
