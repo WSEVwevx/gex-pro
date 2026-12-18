@@ -189,6 +189,12 @@ class TestBiasPage(unittest.TestCase):
         self.assertEqual(labels[levels.index((99, 90, 100))], ["Above Flip 100", "P1 90 – Flip 100", "Below P1 90"])
         self.assertEqual(labels[levels.index((110, 90, 100))], ["Above C1 110", "Flip 100 – C1 110", "P1 90 – Flip 100",
                                                                 "Below P1 90"])
+        # no 0DTE flip: the edge is zero gamma, named ZG, and the gamma is not called 0DTE
+        run0 = (src + "\nconst p0 = x => String(x);\nconst P = {C1: 110, P1: 101, flip: null, ZG: 100}, F = P.flip ?? P.ZG;\n"
+                + ck + "\nconsole.log(JSON.stringify(zones.map(z => [z[2], z[3]])))")
+        self.assertEqual(json.loads(subprocess.run(["node", "-e", run0], capture_output=True, encoding="utf-8", check=True).stdout),
+                         [["Above C1 110", "positive-gamma extension: rallies tend to slow"],
+                          ["ZG 100 – C1 110", "positive gamma: two-way trade"], ["Below ZG 100", "hedging adds to selling"]])
 
     def test_the_reference_price_says_when_it_is_from(self):
         """The reference price shows its own time (ref_time), so the 16:00 print never reads as a live quote."""
