@@ -809,7 +809,7 @@ b.good,.drv-chg .good{color:var(--good)}b.bad,.drv-chg .bad{color:var(--bad)}
 .ex-body p{margin:0 0 var(--sp-3)}
 .ex-body b{color:var(--ink)}
 .ex-body .tldr{font-size:var(--fs-lg);color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-left:2px solid var(--prompt);border-radius:var(--r-2);padding:11px 13px;margin-bottom:14px}
-.ex-body .ex-not{color:var(--ink2);font-size:var(--fs-sm);border-left:2px solid var(--line3);padding:2px 0 2px 11px;margin:-6px 0 14px}
+.ex-body .ex-not{color:var(--ink2);font-size:var(--fs-sm);border-left:2px solid var(--line3);padding:0 0 0 var(--sp-3);margin:calc(-1 * var(--sp-2)) 0 var(--sp-3)}
 .ex-body .ex-fold{margin:var(--sp-1) 0 var(--sp-3)}
 .ex-body .ex-fold>summary{cursor:pointer;color:var(--ink3);font-size:var(--fs-sm);margin-bottom:var(--sp-2);width:max-content}
 .ex-body .ex-fold>summary:hover{color:var(--ink)}
