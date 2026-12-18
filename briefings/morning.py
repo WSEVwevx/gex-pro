@@ -290,13 +290,14 @@ def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: O
 
 
 def rebuilt_note(markets: list, now: datetime) -> dict:
-    """The label of a NY AM brief written after the open (this PC was off at 9:00 AM ET): it is built from the
-    calculations saved before the open, named here with their times and where they were made, and it is not graded."""
+    """The label of a NY AM brief written after the open (the app was off at its time, or waited past the open for
+    levels): it is built from the calculations saved before the open, named here with their times and where they
+    were made, and it is not graded. It states what happened, not why (the cause is not known here)."""
     src = ", ".join(f"{m['market']} {_clock(_t(m['asof']))} ET" + (" (the cloud capture)" if m.get("capture") == "cloud" else "")
                     for m in markets if m.get("asof"))
     return {"built_at": now.isoformat(),
-            "text": f"Rebuilt at {_clock(now.astimezone(NY))} ET, after the open: this PC was off at 9:00 AM ET, so this "
-                    f"brief is built from the calculations saved before the open ({src or 'none'}), never from live data, "
+            "text": f"Rebuilt at {_clock(now.astimezone(NY))} ET, after the open: this brief was not written before the "
+                    f"open, so it is built from the calculations saved before it ({src or 'none'}), never from live data, "
                     f"and it is not graded."}
 
 

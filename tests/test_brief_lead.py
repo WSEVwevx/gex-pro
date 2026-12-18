@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from briefings import morning
-from gexpro.components import brief_record
+from gexpro.components import brief_record, brief_sessions
 
 
 def row(session, market="NQ", regime="POSITIVE", rebuilt=None, close=100.0):
@@ -39,6 +39,14 @@ class Lead(unittest.TestCase):
 
 
 class Rebuilt(unittest.TestCase):
+    def test_the_tradier_records_own_rule_marks_a_late_freeze_without_a_seal(self):
+        # tradier_series.rebuilt: frozen late (here the evening after) with no timely cloud seal, and no label
+        late = dict(row("2026-12-15"), plan={"regime": "POSITIVE", "frozen_at": "2026-12-15T23:00:00+00:00"})
+        trad = [SimpleNamespace(sessions=lambda: [late, row("2026-12-14")])]
+        rows = brief_sessions(trad[0], trad)
+        self.assertEqual([bool(r.get("rebuilt")) for r in rows], [True, False])
+        self.assertEqual([r["session"] for r in morning._graded(rows, "2026-12-18")], ["2026-12-14"])
+
     def test_left_out_of_the_history_and_labelled_when_it_is_the_last_session(self):
         rec = [row("2026-12-14"), row("2026-12-15", rebuilt={"late": True})]
         self.assertEqual([r["session"] for r in morning._graded(rec, "2026-12-18")], ["2026-12-14"])

@@ -44,7 +44,7 @@ class BriefingsComponent:
                  store_dir: Optional[Path] = None, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  week_data: Optional[Callable] = None, record: Optional[Callable[[], list]] = None,
                  session_close: Optional[Callable] = None, record_name: Optional[Callable[[], str]] = None,
-                 before_open: Optional[Callable] = None):
+                 before_open: Optional[Callable] = None, corrections: Optional[Callable[[], list]] = None):
         self.context, self.is_trading_day, self.notify, self.clock = context, is_trading_day, notify, clock
         self.session_close = session_close     # date -> the session's close (ET, early closes included)
         self.record = record                   # the lead record's sessions: the brief's history and its grades
@@ -52,8 +52,10 @@ class BriefingsComponent:
         # session -> the context from calculations saved before its open, or None before the open (gexpro/context.py
         # snapshot_before_open): a NY AM brief written after the open never reads live, post-open data
         self.before_open = before_open
+        self.corrections = corrections         # another record's sessions whose corrected closes regrade older briefs
         self.week_data = week_data
         self._week_try: Optional[datetime] = None
+        self._why: dict = {}                   # slot id -> why its brief is not written (the Data health row says it)
         self.dir = Path(store_dir) if store_dir else _default_dir()
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -149,6 +151,11 @@ class BriefingsComponent:
                     rebuilt = ctx is not None
                     ctx = ctx or self.context()
                     if not any(m.get("price") and any(m.get(k) is not None for k in ("zero_gamma", "call_wall", "put_wall")) for m in ctx.get("markets", [])):
+                        if rebuilt:                        # after the open, never live data: nothing saved before it
+                            if sid not in self._why:
+                                log.warning("briefing %s not written: no calculation was saved before the open", sid)
+                            self._why[sid] = "no calculation was saved before the open, and this brief never uses live data"
+                            continue
                         # no zero gamma is a result (no crossing near price, as on the backup), not a wait
                         log.info("briefing %s waiting for GEX levels", sid)
                         continue
@@ -203,7 +210,14 @@ class BriefingsComponent:
         """The stored grade rows, except where the Track record later corrected a session's close: those markets'
         rows are graded again on the corrected outcome (the file keeps what was written)."""
         grades = self._grades()
-        fixed = {(r["session"], r["market"]): r["outcome"] for r in self._record() if r.get("correction") and r.get("outcome")}
+        more = []
+        if self.corrections:
+            try:
+                more = self.corrections()
+            except Exception:
+                log.exception("corrections unavailable to the briefings")
+        # the lead record's own correction wins where both records hold the session
+        fixed = {(r["session"], r["market"]): r["outcome"] for r in [*more, *self._record()] if r.get("correction") and r.get("outcome")}
         done = {(g["id"], g.get("market")) for g in grades}
         redo = {}
         for b in self.history() if fixed else []:
@@ -268,7 +282,9 @@ class BriefingsComponent:
         for kind in schedule.KINDS:
             d = schedule.due(kind, now, self.is_trading_day, self.session_close)
             if d and now - d[0] > timedelta(minutes=30) and not self._path(schedule.slot_id(kind, d[0])).exists():
-                missing.append(f"{schedule.TITLES[kind]} for {d[0].astimezone(schedule.NY):%a} {d[0].astimezone(schedule.NY).strftime('%I:%M %p').lstrip('0')} ET")
+                why = self._why.get(schedule.slot_id(kind, d[0]))
+                missing.append(f"{schedule.TITLES[kind]} for {d[0].astimezone(schedule.NY):%a} {d[0].astimezone(schedule.NY).strftime('%I:%M %p').lstrip('0')} ET"
+                               + (f" ({why})" if why else ""))
         hist = self.history()
         last = (hist[0].get("generated_at") or hist[0].get("slot")) if hist else None
         return [{"name": "Briefings", "provider": "GEX PRO (from the sources above)", "pages": ["Briefings"],

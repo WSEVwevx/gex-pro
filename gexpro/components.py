@@ -26,7 +26,7 @@ from gexsys.component import GexComponent
 from trackrecord.component import TrackRecordComponent
 from trackrecord.occ_series import OccMirror, OccPublicRecord
 from trackrecord.smile_series import SmileTrackRecord
-from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord
+from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord, rebuilt as tradier_rebuilt
 
 from .about import AboutComponent
 from .archive import ArchiveComponent
@@ -66,8 +66,10 @@ def default_components(gex_configs) -> list:
                                    session_close=close,
                                    notify=publish.notify_desktop, week_data=lambda end: week_data(feeds, end),
                                    # the lead record's graded sessions: the brief's history and its grades (brief_record)
-                                   record=lambda: brief_record(trad, occ, track)[0].sessions(),
+                                   record=lambda: brief_sessions(brief_record(trad, occ, track)[0], trad),
                                    record_name=lambda: brief_record(trad, occ, track)[1],
+                                   # a close the main record corrected still regrades the older briefs graded on it
+                                   corrections=lambda: track.sessions(),
                                    # after the open, a late NY AM brief reads only what was saved before it
                                    before_open=lambda d: snapshot_before_open(gex, feeds, d))
     track = TrackRecordComponent(pre_open=lambda d: pre_open(gex, d), is_trading_day=marketcal.is_trading_day,
@@ -163,6 +165,15 @@ def brief_record(trad: list, occ: list, track):
     if occ:
         return occ[0], "the OCC estimate's record"
     return track, "the main record"
+
+
+def brief_sessions(rec, trad: list) -> list:
+    """The lead record's sessions for the briefs, each plan the Tradier record grades apart marked "rebuilt" by that
+    record's own rule (tradier_series.rebuilt: labelled, or frozen late without a timely cloud seal)."""
+    rows = rec.sessions()
+    if trad and rec is trad[0]:
+        rows = [dict(s, rebuilt=True) if s.get("plan") and tradier_rebuilt(s) else s for s in rows]
+    return rows
 
 
 def tradier_defer(cloud: CloudCapture, d: date, now: datetime | None = None) -> bool:
