@@ -34,6 +34,7 @@ None runs while the PC captures, except the seal.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -103,12 +104,14 @@ def next_seal(now: datetime) -> Optional[datetime]:
 
 
 def at_seal(now: datetime) -> bool:
-    """now is between day's seal and its open: the seal's capture, when the PC may pass too."""
+    """now is from a minute before the day's seal to 5 minutes after its open: the seal's capture (also when GitHub
+    starts it late), when the PC may pass too (overnight at :00 and :30, then at the open)."""
     d = now.astimezone(marketcal.NY).date()
     s = seal(d)
-    return s is not None and s - timedelta(minutes=1) <= now < marketcal.rth_open_dt(d)
+    return s is not None and s - timedelta(minutes=1) <= now < marketcal.rth_open_dt(d) + timedelta(minutes=5)
 
 
+@functools.lru_cache(maxsize=None)
 def cover_s(state: str) -> int:
     """How long after its last good Tradier pass the PC still counts as capturing, by that pass's session state: its
     own cadence (the Tradier tier in the session, renewed every BEAT_S; the configs' refresh otherwise) + MARGIN_S."""
@@ -319,7 +322,8 @@ class CloudCapture:
     def heartbeat(self, now: Optional[datetime] = None) -> bool:
         """While this PC's Tradier pass works, keep PC_ACTIVE_UNTIL (unix seconds) at cover_until: the private repo
         skips its captures until then. Set when the value changes, at most every BEAT_S; nothing once the cover has
-        run out (the PC is behind: the cloud takes over at its next capture time). True when it was set now."""
+        run out (the PC is behind: the cloud takes over at its next capture time). This app is the variable's only
+        writer, so an unchanged value is not sent again. True when it was set now."""
         now = now or self._now()
         ok = self._live_ok()
         if ok and (not self.state.get("tradier_ok_at") or datetime.fromisoformat(self.state["tradier_ok_at"]) < ok):
