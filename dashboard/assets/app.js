@@ -4162,10 +4162,13 @@ function renderCockpit(){
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
   const fr = ph.plan === "frozen" && k.S.open, P = fr ? k.S.open : k.lv, F = P.flip ?? P.ZG ?? k.lv.ZG, here = planHere(k.price, P.C1, P.P1, F);
   const p0 = x => x == null ? "-" : num(x, 0);
-  const zones = [[P.C1 != null, "above", `Above C1 ${p0(P.C1)}`, "positive-gamma extension: rallies tend to slow"],
-    [P.C1 != null && F != null && P.C1 > F, "upper", `Flip ${p0(F)} – C1 ${p0(P.C1)}`, "positive 0DTE gamma: two-way trade"],
-    [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – flip ${p0(F)}`, "negative gamma: moves can extend"],
-    [P.P1 != null, "below", `Below P1 ${p0(P.P1)}`, "hedging adds to selling"]].filter(z => z[0]);
+  // the outer zones' edges are C1 and P1, or the flip when C1 sits below it (P1 above it), as the Levels plan has them:
+  // "Below P1" with P1 above the flip overlapped the flip-C1 zone (sweep, 14 Dec 2026); zero gamma is named as itself
+  const [hiE, loE] = planEdges(P.C1, P.P1, F), fl = P.flip != null ? "Flip" : "ZG", g0 = P.flip != null ? "0DTE " : "";
+  const zones = [[P.C1 != null, "above", `Above ${hiE === P.C1 ? "C1" : fl} ${p0(hiE)}`, "positive-gamma extension: rallies tend to slow"],
+    [P.C1 != null && F != null && P.C1 > F, "upper", `${fl} ${p0(F)} – C1 ${p0(P.C1)}`, `positive ${g0}gamma: two-way trade`],
+    [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: moves can extend`],
+    [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, "hedging adds to selling"]].filter(z => z[0]);
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
       <span class="sub">${esc(market)} · ${fr ? "the levels the track record grades" : "the latest reading, until the open"}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;
