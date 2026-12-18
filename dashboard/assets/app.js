@@ -1879,7 +1879,7 @@ let trkTradier;             // undefined while loading, null when it did not ans
 // shown while it loads (its reserved height, DEFAULT_H by its written place), and the market filter heads the page.
 (function leadRecord(){
   const lead = $(STATIC ? "trkOcc" : "trkTradier"), hero = document.querySelector("#trackView .trk-hero");
-  if(!lead || !hero) return;
+  if(!lead || !hero || (!STATIC && store.get("gex.tradierOff", "") === "1")) return;    // remembered: no jump each load
   hero.before(lead);
   lead.classList.remove("mt-3"); hero.classList.add("mt-3");
   lead.hidden = false;
@@ -1887,14 +1887,24 @@ let trkTradier;             // undefined while loading, null when it did not ans
   lead.querySelector(".head").append(sp, $("trkMarket"));
   $(STATIC ? "trkOccKpis" : "trkTradierKpis").innerHTML = `<div class="skeleton">Loading</div>`;
 })();
+function unlead(){
+  const lead = $("trkTradier"), hero = document.querySelector("#trackView .trk-hero");
+  lead.hidden = true;
+  if(lead.nextElementSibling === hero) hero.after(lead); else return;      // already in its written place
+  hero.classList.remove("mt-3"); lead.classList.add("mt-3");
+  hero.querySelector(".head").append($("trkMarket"));
+}
 async function loadTrackTradier(){
   if(STATIC) return;
-  try { const r = await fetchFresh("/api/trackrecord-tradier"); trkTradier = r.ok ? await r.json() : null; } catch(e){ trkTradier = null; }
+  try { const r = await fetchFresh("/api/trackrecord-tradier"); trkTradier = r.ok ? await r.json() : r.status === 404 ? {off: true} : null; } catch(e){ trkTradier = null; }
   renderTrackTradier();
 }
 function renderTrackTradier(){
   const T = trkTradier;
   if(STATIC || T === undefined) return;               // the public site has none; while loading, its skeleton stays
+  if(T && T.off){ store.set("gex.tradierOff", "1"); unlead(); return; }    // no Tradier series here: the main record leads
+  store.set("gex.tradierOff", "");
+  $("trkTradier").hidden = false;                     // also where it was remembered off and is on again
   if(!T || !T.stats){ $("trkTradierKpis").innerHTML = `<div class="expl">Unavailable: this PC's Tradier record did not answer${T && T.error ? ` (${esc(T.error)})` : ""}.</div>`; return; }
   const S = T.stats[trkM] || T.stats.ALL || {sessions: 0}, n = S.sessions || 0;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {}, c = T.counts || {};

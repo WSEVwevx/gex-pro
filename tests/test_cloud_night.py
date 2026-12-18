@@ -24,7 +24,11 @@ class Night(unittest.TestCase):
         self.assertEqual(cc.next_slot(et(2026, 12, 14, 17, 10)), et(2026, 12, 15, 9, 20))
 
     def test_data_health_says_it_is_not_on_yet(self):
-        cap = cc.CloudCapture(base=__import__("pathlib").Path("."), workers=lambda: {}, gh=None)
+        import tempfile
+        from pathlib import Path
+        from tests.test_cloud_capture import FakeGh
+        with tempfile.TemporaryDirectory() as tmp:
+            cap = cc.CloudCapture(base=Path(tmp), workers=lambda: {}, gh=FakeGh({}))
         cap.started, cap.state = True, {}
         self.assertIn("Overnight ES every 30 minutes is built and not switched on yet", cap.sources()[0]["detail"])
 
@@ -36,6 +40,11 @@ class Night(unittest.TestCase):
             m = cc.night_slots(date(2026, 12, 14))                        # Monday: from Sunday's reopen
             self.assertEqual(m[0], et(2026, 12, 13, 18, 0))
             self.assertEqual(cc.night_slots(date(2026, 12, 19)), [])     # Saturday: no session after Friday night
+            t = cc.night_slots(date(2027, 1, 19))                         # Tuesday after Martin Luther King Day
+            self.assertEqual(t[0], et(2027, 1, 17, 18, 0))                # from Sunday's reopen, both evenings
+            self.assertIn(et(2027, 1, 18, 18, 0), t)
+            self.assertTrue(all(not (9 < x.astimezone(marketcal.NY).hour < 18) for x in t))
+            self.assertTrue(cc.at_night(et(2027, 1, 17, 21, 0)))          # Sunday evening: the Tuesday session's
             self.assertEqual(cc.next_slot(et(2026, 12, 14, 17, 10)), et(2026, 12, 14, 18, 0))
             self.assertEqual(cc.next_slot(et(2026, 12, 15, 9, 1)), et(2026, 12, 15, 9, 20))     # then the seal
 

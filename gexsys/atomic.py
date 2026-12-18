@@ -56,6 +56,29 @@ def write_text(path: Path, text: str) -> None:
     write_bytes(path, text.encode("utf-8"))
 
 
+def write_new(path: Path, text: str) -> bool:
+    """Whole or not at all, and only if path does not exist yet, even when another writer makes it at the same moment
+    (a hard link fails on an existing name; the Tradier record's freeze and the cloud pull's graded file, 18 Dec 2026).
+    False when it already existed. Where links are not supported, an exists() check and a replace."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _tmp(path)
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        os.link(tmp, path)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        if path.exists():
+            return False
+        _replace(tmp, path)
+        return True
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+
+
 def write_gzip_text(path: Path, text: str) -> None:
     """A .gz file that is either whole or absent: a reader never meets a cut-off archive."""
     write_bytes(path, gzip.compress(text.encode("utf-8")))

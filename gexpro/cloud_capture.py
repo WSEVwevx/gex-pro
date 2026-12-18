@@ -103,26 +103,33 @@ def slots(d: date) -> list[datetime]:
 
 
 def night_slots(d: date) -> list[datetime]:
-    """ES's overnight captures before trading day d (UTC-aware): every 30 minutes from 6 PM ET the evening before to
-    9 AM ET, where marketcal says the futures trade (ETH). None while OVERNIGHT_ES is off."""
+    """ES's overnight captures before trading day d (UTC-aware): every 30 minutes from 6 PM ET to 9 AM ET on every
+    night since the previous trading day's close (a weekend's or a holiday's evenings included), where marketcal says
+    the futures trade (ETH). None while OVERNIGHT_ES is off."""
     if not OVERNIGHT_ES or not marketcal.is_trading_day(d):
         return []
-    t = datetime.combine(d - timedelta(days=1), NIGHT_FROM, marketcal.NY).astimezone(timezone.utc)
+    t = datetime.combine(marketcal.previous_trading_day(d), NIGHT_FROM, marketcal.NY).astimezone(timezone.utc)
     end = datetime.combine(d, NIGHT_UNTIL, marketcal.NY).astimezone(timezone.utc)
     out = []
     while t <= end:
-        if marketcal.session_state(t) == "ETH":
+        h = t.astimezone(marketcal.NY).time()
+        if (h >= NIGHT_FROM or h <= NIGHT_UNTIL) and marketcal.session_state(t) == "ETH":
             out.append(t)
         t += NIGHT_EVERY
     return out
 
 
+def _next_session(x: date) -> date:
+    """The first trading day after ET day x (within two weeks)."""
+    return next((x + timedelta(days=i) for i in range(1, 15) if marketcal.is_trading_day(x + timedelta(days=i))), x)
+
+
 def at_night(now: datetime) -> bool:
     """now is one of ES's overnight captures (to 15 minutes after its slot): that capture asks ES only. A night's
-    slots belong to the trading day after it, so this ET day's (its morning) and the next one's (its evening)."""
+    slots belong to the next trading day: this ET day's (its morning) or the next session's (any evening)."""
     x = now.astimezone(marketcal.NY).date()
     return any(t - timedelta(minutes=1) <= now < t + timedelta(minutes=15)
-               for day in (x, x + timedelta(days=1)) for t in night_slots(day))
+               for day in {x, _next_session(x)} for t in night_slots(day))
 
 
 def at_grade(now: datetime) -> bool:
@@ -169,7 +176,7 @@ def next_slot(now: datetime) -> datetime:
     """The first capture time more than 30 seconds after now (within the next two weeks)."""
     d0 = now.astimezone(marketcal.NY).date()
     for i in range(15):
-        for t in sorted(night_slots(d0 + timedelta(days=i)) + slots(d0 + timedelta(days=i))):
+        for t in sorted(set(night_slots(d0 + timedelta(days=i)) + slots(d0 + timedelta(days=i)))):
             if t > now + timedelta(seconds=30):
                 return t
     raise RuntimeError("no capture time in the next two weeks")
@@ -654,21 +661,26 @@ class CloudCapture:
         """A session graded in the private repo, into this PC's Tradier record where it has no file for it (written
         whole, never over one). Where it has its own graded file the two are compared, and a difference is kept in the
         state for Data health (they grade the same sealed plan on the same daily bar, so they should agree)."""
-        got = json.loads(data.decode("utf-8"))
-        if got.get("session") != session or got.get("market") != market or got.get("status") != "graded":
-            raise RuntimeError(f"graded {session}_{market}: not a graded file of that session")
-        dest = self.base / "trackrecord-tradier" / "sessions" / f"{session}_{market}.json"
-        if not dest.exists():
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            atomic.write_text(dest, json.dumps(got, indent=1))
-            self.state.setdefault("graded_in", []).append(f"{session}_{market}")
+        key = f"{session}_{market}"
+        try:
+            got = json.loads(data.decode("utf-8"))
+            ok = got.get("session") == session and got.get("market") == market and got.get("status") == "graded"
+        except (ValueError, AttributeError):
+            ok = False
+        if not ok:                      # skipped and named, never a stop: the pull goes on with every later capture
+            self.state.setdefault("grade_differs", {})[key] = "the cloud's graded file was not a grade of that session"
+            return
+        dest = self.base / "trackrecord-tradier" / "sessions" / f"{key}.json"
+        if atomic.write_new(dest, json.dumps(got, indent=1)):       # never over a file the record wrote meanwhile
+            self.state["graded_in"] = int(self.state.get("graded_in") or 0) + 1
+            self.state["graded_newest"] = max(key, self.state.get("graded_newest") or "")
             return
         try:
             mine = json.loads(dest.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return
         if mine.get("status") == "graded" and mine.get("outcome") != got.get("outcome"):
-            self.state.setdefault("grade_differs", {})[f"{session}_{market}"] = "this PC's grade and the cloud's differ"
+            self.state.setdefault("grade_differs", {})[key] = "this PC's grade and the cloud's differ (this PC's file is kept)"
 
     def _ledger_rows(self, key: str, day: str, data: bytes, proof: dict) -> int:
         """A capture's ledger rows into this PC's ledger day file, for the slots it has no row for: one row per slot,
@@ -787,7 +799,7 @@ class CloudCapture:
             return []
         st, now = self.state, self._now()
         runs = st.get("runs") or {}
-        n = len(st.get("imported") or {})
+        n = sum(1 for k in (st.get("imported") or {}) if not ((t := capture_time(k)) and at_grade(t)))   # grades apart
         until = st.get("beat_until")
         cover = (f"this PC is capturing (the cloud waits until "
                  f"{marketcal.clock(datetime.fromtimestamp(until, timezone.utc))} ET; the seal 10 minutes before the "
@@ -803,8 +815,8 @@ class CloudCapture:
                      + ")" if runs else "")
                   + (f". {st['ledger_rows']} levels-ledger row{'' if st['ledger_rows'] == 1 else 's'} added from the cloud"
                      if st.get("ledger_rows") else "")
-                  + (f". {len(st['graded_in'])} session{'' if len(st['graded_in']) == 1 else 's'} graded in the cloud "
-                     f"(the newest {st['graded_in'][-1].replace('_', ' ')})" if st.get("graded_in") else "")
+                  + (f". {st['graded_in']} session{'' if st['graded_in'] == 1 else 's'} graded in the cloud "
+                     f"(the newest {(st.get('graded_newest') or '').replace('_', ' ')})" if st.get("graded_in") else "")
                   + f". Captures 10 minutes before the open (every trading day: the seal), every 15 minutes in the "
                     f"session and 20 minutes after the close, and grades the Tradier record an hour after the close, "
                     f"in the private repo {REPO}; the PC's own captures and grades always win. "
@@ -816,8 +828,7 @@ class CloudCapture:
                               + (f", since {when_et(runs['failing_since'])}" if runs.get("failing_since") else "")
                               + f" ({self.why_failing(now)})")
         differs = st.get("grade_differs") or {}
-        differs = differs and ("this PC's grade and the cloud's differ for " + ", ".join(k.replace("_", " ") for k in sorted(differs))
-                               + " (this PC's file is kept)")
+        differs = differs and "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in sorted(differs.items()))
         err = "; ".join(x for x in (st.get("error"), st.get("beat_error") and f"heartbeat: {st['beat_error']}",
                                     failing, self.trigger_late(now), differs) if x) or None
         if runs and runs.get("minutes", 0) > 0.8 * MINUTES_FREE:

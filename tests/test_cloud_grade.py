@@ -114,25 +114,37 @@ class PullGraded(unittest.TestCase):
     def test_kept_where_this_pc_has_none_and_never_over_its_own(self):
         self.cap._graded(D.isoformat(), "NQ", self.body())
         self.assertEqual(json.loads(self.file().read_text(encoding="utf-8"))["graded_in"], "cloud")
-        self.assertEqual(self.cap.state["graded_in"], [f"{D.isoformat()}_NQ"])
+        self.assertEqual((self.cap.state["graded_in"], self.cap.state["graded_newest"]), (1, f"{D.isoformat()}_NQ"))
         self.file().write_text(json.dumps({"session": D.isoformat(), "market": "NQ", "status": "graded",
                                            "outcome": {"close": 25700.0}}), encoding="utf-8")
         before = self.file().read_bytes()
         self.cap._graded(D.isoformat(), "NQ", self.body(close=25690.0))
         self.assertEqual(self.file().read_bytes(), before)                     # never rewritten
-        self.assertEqual(self.cap.state["grade_differs"], {f"{D.isoformat()}_NQ": "this PC's grade and the cloud's differ"})
+        self.assertEqual(self.cap.state["grade_differs"],
+                         {f"{D.isoformat()}_NQ": "this PC's grade and the cloud's differ (this PC's file is kept)"})
 
     def test_data_health_names_the_cloud_grades_and_a_difference(self):
         self.cap.started = True
-        self.cap.state.update(graded_in=[f"{D.isoformat()}_NQ"], grade_differs={f"{D.isoformat()}_ES": "x"})
+        self.cap.state.update(graded_in=1, graded_newest=f"{D.isoformat()}_NQ",
+                              grade_differs={f"{D.isoformat()}_ES": "this PC's grade and the cloud's differ (this PC's file is kept)"})
         (row,) = self.cap.sources()
         self.assertIn("1 session graded in the cloud (the newest 2026-12-15 NQ)", row["detail"])
-        self.assertIn("this PC's grade and the cloud's differ for 2026-12-15 ES (this PC's file is kept)", row["error"])
+        self.assertIn("2026-12-15 ES: this PC's grade and the cloud's differ (this PC's file is kept)", row["error"])
 
-    def test_refuses_a_file_that_is_not_that_sessions_grade(self):
-        with self.assertRaises(RuntimeError):
-            self.cap._graded("2026-12-16", "NQ", self.body())
+    def test_skips_and_names_a_file_that_is_not_that_sessions_grade_never_stopping_the_pull(self):
+        self.cap._graded("2026-12-16", "NQ", self.body())
+        self.cap._graded(D.isoformat(), "NQ", b"not json")
         self.assertFalse(self.file().exists())
+        self.assertEqual(set(self.cap.state["grade_differs"]), {"2026-12-16_NQ", f"{D.isoformat()}_NQ"})
+
+    def test_never_over_a_file_the_record_froze_meanwhile(self):
+        # the record froze the session from the pulled seal a moment before: its pending file stays, and it grades it
+        from trackrecord.component import TrackRecordComponent
+        self.assertTrue(TrackRecordComponent._put_new(self.file(), json.dumps({"session": D.isoformat(), "status": "pending"})))
+        self.cap._graded(D.isoformat(), "NQ", self.body())
+        self.assertEqual(json.loads(self.file().read_text(encoding="utf-8"))["status"], "pending")
+        self.assertFalse(TrackRecordComponent._put_new(self.file(), "{}"))         # and never the other way round
+        self.assertNotIn("graded_in", self.cap.state)
 
 
 if __name__ == "__main__":

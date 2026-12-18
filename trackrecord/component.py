@@ -148,6 +148,30 @@ class TrackRecordComponent:
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(path)
 
+    @staticmethod
+    def _put_new(path: Path, text: str) -> bool:
+        """_put, only if path does not exist yet, even when another writer makes it at the same moment (a hard link
+        fails on an existing name): the cloud pull's graded file (gexpro/cloud_capture.py, gexsys/atomic.py write_new,
+        the same rule) is never replaced by a freeze. False when it already existed."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = _tmp(path)
+        tmp.write_text(text, encoding="utf-8")
+        try:
+            os.link(tmp, path)
+            return True
+        except FileExistsError:
+            return False
+        except OSError:                              # no links on this file system: check, then replace
+            if path.exists():
+                return False
+            tmp.replace(path)
+            return True
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
     def _read(self, path: Path) -> Optional[dict]:
         try:
             return json.loads(path.read_text(encoding="utf-8"))
@@ -333,14 +357,16 @@ class TrackRecordComponent:
                     if p.exists():
                         continue
                     plan = make_plan(inp, d.isoformat(), now.isoformat()) if inp else None
+                    # a new file only: the cloud pull may have put a graded one there a moment ago (never over it)
                     if plan:
-                        self._write(p, {"session": d.isoformat(), "market": m, "status": "pending", "plan": plan, "outcome": None})
-                        changed.append(f"{d}_{m} frozen")
+                        if self._put_new(p, json.dumps({"session": d.isoformat(), "market": m, "status": "pending",
+                                                           "plan": plan, "outcome": None}, indent=1)):
+                            changed.append(f"{d}_{m} frozen")
                     elif started and d.isoformat() > started:
                         why = (self.missed_why(d, m) if self.missed_why else None) or self._missed_why(d)
-                        self._write(p, {"session": d.isoformat(), "market": m, "status": "missed", "plan": None, "outcome": None,
-                                        "why": why})
-                        changed.append(f"{d}_{m} missed")
+                        if self._put_new(p, json.dumps({"session": d.isoformat(), "market": m, "status": "missed",
+                                                           "plan": None, "outcome": None, "why": why}, indent=1)):
+                            changed.append(f"{d}_{m} missed")
                 if ins and all(self._path(d, m).exists() and (not (inp or {}).get("paste") or self._paste_path(d, m).exists())
                                for m, inp in ins.items()):
                     self._frozen.add(d)
