@@ -165,6 +165,11 @@ class TestBiasPage(unittest.TestCase):
         src = ("function planHere(" + JS.split("function planHere(", 1)[1].split("\n}", 1)[0] + "\n}\n"
                + "const planEdges" + JS.split("const planEdges", 1)[1].split("\n", 1)[0])
         self.assertIn("const [hi, lo] = planEdges(C1, P1, F)", JS)
+        # the Cockpit's plan uses the same edges (sweep, 14 Dec 2026: its "Below P1" overlapped when P1 sat above the flip)
+        self.assertIn("const [hiE, loE] = planEdges(P.C1, P.P1, F)", JS)
+        self.assertIn('`Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`', JS)
+        self.assertIn('`Above ${hiE === P.C1 ? "C1" : fl} ${p0(hiE)}`', JS)
+        self.assertNotIn("`Below P1 ${p0(P.P1)}`", JS)
         levels = [(27460, 27731, 27035), (7329, 7319, 7545), (110, 90, 100), (95, 105, 100), (110, 101, 100), (99, 90, 100)]
         refs = list(range(80, 125)) + [7000, 7325, 7340, 7600, 26900, 27100, 27500, 27647, 27800]
         cases = [(r, c, q, f) for c, q, f in levels for r in refs]
@@ -175,6 +180,15 @@ class TestBiasPage(unittest.TestCase):
                      "lower": p1 < f and p1 <= ref < f, "below": ref < lo}
             self.assertEqual([k for k, v in zones.items() if v], [here], (ref, c1, p1, f))
         self.assertEqual(got[cases.index((27647, 27460, 27731, 27035))], ["above", [27460, 27035]])
+        # run the Cockpit's own zone lines: with P1 above the flip, the outer zone starts at the flip, not at P1
+        ck = "const [hiE, loE] = planEdges(P.C1" + JS.split("const [hiE, loE] = planEdges(P.C1", 1)[1].split(".filter(z => z[0]);", 1)[0] + ".filter(z => z[0]);"
+        run = (src + "\nconst p0 = x => String(x);\nconsole.log(JSON.stringify(" + json.dumps(levels) + ".map(([C1, P1, F]) => {"
+               "const P = {C1, P1, flip: F}; " + ck + " return zones.map(z => z[2]); })))")
+        labels = json.loads(subprocess.run(["node", "-e", run], capture_output=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual(labels[levels.index((110, 101, 100))], ["Above C1 110", "Flip 100 – C1 110", "Below Flip 100"])
+        self.assertEqual(labels[levels.index((99, 90, 100))], ["Above Flip 100", "P1 90 – Flip 100", "Below P1 90"])
+        self.assertEqual(labels[levels.index((110, 90, 100))], ["Above C1 110", "Flip 100 – C1 110", "P1 90 – Flip 100",
+                                                                "Below P1 90"])
 
     def test_the_reference_price_says_when_it_is_from(self):
         """The reference price shows its own time (ref_time), so the 16:00 print never reads as a live quote."""
