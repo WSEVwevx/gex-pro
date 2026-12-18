@@ -28,27 +28,31 @@ def et(y, mo, d, h, mi):
 class Slots(unittest.TestCase):
     def test_a_full_day(self):
         s = cc.slots(date(2026, 12, 8))
-        self.assertEqual(len(s), 28)                                   # 9:20, 9:30 ... 3:45 (26), 4:20
+        self.assertEqual(len(s), 29)                                   # 9:20, 9:30 ... 3:45 (26), 4:20, the 5:05 grade
         self.assertEqual(s[0], et(2026, 12, 8, 9, 20))
         self.assertEqual(s[1], et(2026, 12, 8, 9, 30))
-        self.assertEqual(s[-2], et(2026, 12, 8, 15, 45))
-        self.assertEqual(s[-1], et(2026, 12, 8, 16, 20))
-        self.assertTrue(all(b - a <= timedelta(minutes=35) for a, b in zip(s, s[1:])))
+        self.assertEqual(s[-3], et(2026, 12, 8, 15, 45))
+        self.assertEqual(s[-2], et(2026, 12, 8, 16, 20))
+        self.assertEqual(s[-1], et(2026, 12, 8, 17, 5))
+        self.assertTrue(cc.at_grade(et(2026, 12, 8, 17, 5)) and not cc.at_grade(et(2026, 12, 8, 16, 20)))
+        self.assertTrue(all(b - a <= timedelta(minutes=35) for a, b in zip(s[:-1], s[1:-1])))
 
     def test_an_early_close_and_a_day_off(self):
         s = cc.slots(date(2026, 11, 27))                                # closes 1:00 PM ET (marketcal)
-        self.assertEqual(s[-2], et(2026, 11, 27, 12, 45))
-        self.assertEqual(s[-1], et(2026, 11, 27, 13, 20))
-        self.assertEqual(len(s), 16)
+        self.assertEqual(s[-3], et(2026, 11, 27, 12, 45))
+        self.assertEqual(s[-2], et(2026, 11, 27, 13, 20))
+        self.assertEqual(s[-1], et(2026, 11, 27, 14, 5))                 # the grade, an hour after the early close
+        self.assertEqual(len(s), 17)
         self.assertEqual(cc.slots(date(2026, 12, 12)), [])              # Saturday
         self.assertEqual(cc.slots(date(2026, 12, 25)), [])              # Christmas
 
     def test_the_next_slot_and_the_chain_plan(self):
         self.assertEqual(cc.next_slot(et(2026, 12, 8, 9, 30)), et(2026, 12, 8, 9, 45))     # never the one now
         self.assertEqual(cc.next_slot(et(2026, 12, 8, 9, 29, )), et(2026, 12, 8, 9, 30))
-        self.assertEqual(cc.next_slot(et(2026, 12, 11, 17, 0)), et(2026, 12, 14, 9, 20))   # Friday -> Monday
+        self.assertEqual(cc.next_slot(et(2026, 12, 11, 17, 0)), et(2026, 12, 11, 17, 5))   # Friday's grade
+        self.assertEqual(cc.next_slot(et(2026, 12, 11, 17, 10)), et(2026, 12, 14, 9, 20))  # Friday -> Monday
         self.assertEqual(cc.trigger_plan(et(2026, 12, 8, 9, 40)), (300, int(et(2026, 12, 8, 9, 45).timestamp())))
-        self.assertEqual(cc.trigger_plan(et(2026, 12, 11, 17, 0)), (3300, None))           # far away: wait, next link
+        self.assertEqual(cc.trigger_plan(et(2026, 12, 11, 17, 10)), (3300, None))          # far away: wait, next link
 
 
 class GitHubFence(unittest.TestCase):
