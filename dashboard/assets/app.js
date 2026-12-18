@@ -1534,8 +1534,8 @@ const HELP = {
   health: {title: "Data health", tldr: "Every outside source, when it last worked and whether its last try failed.",
     body: `<p>${STATIC ? "This site uses only free sources: OCC open interest for the options chains" : "On this PC the options chains are your Tradier account's full quoted chains (read-only), checked against OCC open interest and LSE's implied vols, with the free OCC estimate as the backup"}, Yahoo Finance for prices, candles and the VIX family, ForexFactory for the calendar, Truth Social for posts, slickcharts for index weights and the CFTC for positioning. When one fails, its page keeps the <b>last good copy</b> instead of going blank, so a failure is easy to miss. This page shows each one.</p><p><b>Green</b> = working. <b>Amber</b> = late (no new data for longer than usual) or working only partly, e.g. on a backup source. <b>Red</b> = the last try failed. A red dot on <b>Data health</b> in the menu means something failed.</p>`,
     watch: ["Red options chain = levels and the TradingView paste are not updating", "The weekly CFTC report is normally up to 10 days old: that is still green"]},
-  track: {title: "Live track record", tldr: "What GEX PRO said before each open, graded against what the market did.", isnt: "Not trades: each morning's plan, frozen before the open and graded once after the close.",
-    body: `<p>At every session, the levels from the <b>last calculation timestamped before 9:30 AM ET</b> are frozen as that day's plan: expected move, regime, walls, zero gamma, bias. Nothing can be changed afterwards. After the close, the plan is graded against the index's open, high, low and close.</p><p>Everything is in index points (NDX for NQ, SPX for ES), so the futures basis can't flatter or hurt the result. Missed sessions are listed, not hidden.</p><p>Small samples lie. Until about 20 sessions are graded, read the numbers as a diary, not as proof. The 95% range shows how uncertain each rate still is.</p>`,
+  track: {title: "Main record", tldr: "What GEX PRO said before each open, graded against what the market did, from full option chains from public sources.", isnt: "Not trades: each morning's plan, frozen before the open and graded once after the close.",
+    body: `<p>At every session, the levels from the <b>last calculation timestamped before 9:30 AM ET</b> are frozen as that day's plan: expected move, regime, walls, zero gamma, bias. Nothing can be changed afterwards. After the close, the plan is graded against the index's open, high, low and close.</p><p>Everything is in index points (NDX for NQ, SPX for ES), so the futures basis can't flatter or hurt the result. Missed sessions are listed, not hidden.</p><p>Small samples lie. Until about 20 sessions are graded, read the numbers as a diary, not as proof. The 95% range shows how uncertain each rate still is.</p><p>It grades only full quoted chains from public sources, and those stopped on 19 Nov 2026, so it ends there. The page leads with the record that still grows: ${STATIC ? "the OCC estimate's" : "this PC's Tradier record (the real chain)"}.</p>`,
     watch: ["The 95% range narrows as sessions add up", "\"rebuilt\" = frozen later from saved snapshots, using only data from before the open"]},
   track_scorecard: {title: "Scorecard", tldr: "Each claim the model makes, and how often it came true.",
     body: `<p><b>Expected move:</b> a fair one-sigma band should contain the close about 68% of the time. Much more means the band is too wide; much less, too narrow.</p><p><b>Regime:</b> the model says negative-gamma sessions should range wider than positive-gamma ones, measured in expected moves.</p><p><b>Walls:</b> a wall is <i>touched</i> when price trades within 5% of an expected move of it, and <i>held</i> when the close stays on the near side.</p><p><b>Plain levels:</b> the same test on price levels with no options meaning, run on every session in the backtest history (SPX from 1990, NDX from 2009) at the same distances from price as the walls actually touched. A real wall should beat this. History uses the previous close and the 30-day vol index, so it is a close match, not an exact one.</p><p><b>Bias:</b> only Bullish and Bearish calls are graded, against the close vs the plan's price. Compare it with the baseline, which always picks the more common direction.</p>`},
@@ -1873,7 +1873,20 @@ async function loadTrack(){
 }
 // the smile estimate's separate record (trackrecord/smile_series.py): this PC only, so the hosted copy never asks
 // the Tradier record (trackrecord/tradier_series.py): this PC only, the levels the local site shows, graded
-let trkTradier = null;
+let trkTradier;             // undefined while loading, null when it did not answer
+// the lead record first (owner, STOP 1, 14 Dec 2026): on this PC the Tradier record (the real chain), on the public
+// site the OCC estimate's (the only one it can show); the main record follows, with why it stopped. The lead card is
+// shown while it loads (its reserved height, DEFAULT_H by its written place), and the market filter heads the page.
+(function leadRecord(){
+  const lead = $(STATIC ? "trkOcc" : "trkTradier"), hero = document.querySelector("#trackView .trk-hero");
+  if(!lead || !hero) return;
+  hero.before(lead);
+  lead.classList.remove("mt-3"); hero.classList.add("mt-3");
+  lead.hidden = false;
+  const sp = document.createElement("span"); sp.className = "spacer";
+  lead.querySelector(".head").append(sp, $("trkMarket"));
+  $(STATIC ? "trkOccKpis" : "trkTradierKpis").innerHTML = `<div class="skeleton">Loading</div>`;
+})();
 async function loadTrackTradier(){
   if(STATIC) return;
   try { const r = await fetchFresh("/api/trackrecord-tradier"); trkTradier = r.ok ? await r.json() : null; } catch(e){ trkTradier = null; }
@@ -1881,8 +1894,8 @@ async function loadTrackTradier(){
 }
 function renderTrackTradier(){
   const T = trkTradier;
-  $("trkTradier").hidden = !T;
-  if(!T || !T.stats) return;
+  if(STATIC || T === undefined) return;               // the public site has none; while loading, its skeleton stays
+  if(!T || !T.stats){ $("trkTradierKpis").innerHTML = `<div class="expl">Unavailable: this PC's Tradier record did not answer${T && T.error ? ` (${esc(T.error)})` : ""}.</div>`; return; }
   const S = T.stats[trkM] || T.stats.ALL || {sessions: 0}, n = S.sessions || 0;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {}, c = T.counts || {};
   $("trkTradierSub").textContent = `this PC only · since ${sday(T.started)} · as of ${qtWhen(T.now)}`;
@@ -1929,14 +1942,15 @@ function renderTrackSmile(){
     })()).trim();
 }
 // the OCC estimate's separate record (trackrecord/occ_series.py): written on GitHub, this PC reads a copy from git
-let trkOcc = null;
+let trkOcc;                 // undefined while loading, null when it did not answer
 async function loadTrackOcc(){
   try { const r = await fetchFresh(API.trackOcc); trkOcc = r.ok ? await r.json() : null; } catch(e){ trkOcc = null; }
   renderTrackOcc();
 }
 function renderTrackOcc(){
-  $("trkOcc").hidden = !trkOcc;
-  if(!trkOcc || !trkOcc.stats) return;
+  if(trkOcc === undefined) return;
+  $("trkOcc").hidden = !trkOcc && !STATIC;          // the public site's lead stays, saying it is unavailable
+  if(!trkOcc || !trkOcc.stats){ if(STATIC) $("trkOccKpis").innerHTML = `<div class="expl">Unavailable: the OCC estimate's record could not be read.</div>`; return; }
   const S = trkOcc.stats[trkM] || trkOcc.stats.ALL || {sessions: 0}, n = S.sessions || 0;
   const emc = S.em_close || {}, wh = S.walls_held || {}, bi = S.bias || {};
   const R = (trkOcc.stats_rebuilt || {})[trkM] || (trkOcc.stats_rebuilt || {}).ALL || {}, r = R.sessions || 0, emr = R.em_close || {};
@@ -2425,7 +2439,8 @@ function renderTrack(){
     + kpi("Walls held when touched", pct(wh.rate), wh.n ? `${wh.k} of ${wh.n} touches${wh.baseline ? ` · plain levels ${pct(wh.baseline.rate)}` : ""}` : "no wall touched yet")
     + kpi("Bias direction right", pct(bi.rate), bi.n ? `${bi.k} of ${bi.n} calls · baseline ${pct(bi.baseline)}` : "no directional calls graded yet");
   const proof = trk.proof_url ? ` Every plan and grade is committed to a public git branch as it happens: <a href="${esc(trk.proof_url)}" target="_blank" rel="noopener">the history</a>.` : "";
-  $("trkNote").innerHTML = ((S.early ? `Early days: ${n} graded session${n === 1 ? "" : "s"}; the numbers need about ${trk.rules.min_sample} sessions before they mean much, and 100+ to be convincing.` : "") + proof).trim();
+  const stop = trk.stopped ? `<b>Stopped:</b> ${esc(trk.stopped.why)}; ${trk.stopped.through ? `its newest graded session is ${esc(sday(trk.stopped.through))}` : "nothing was graded"}. ` : "";
+  $("trkNote").innerHTML = (stop + (S.early ? `Early days: ${n} graded session${n === 1 ? "" : "s"}; the numbers need about ${trk.rules.min_sample} sessions before they mean much, and 100+ to be convincing.` : "") + proof).trim();
   // scorecard
   // a test with no sessions yet says so, not "-" (site sweep, 14 Dec 2026)
   const row = (name, st, meaning) => !st ? "" : !st.n ? `<tr><td>${name}</td><td class="m dim">no sessions yet</td><td class="m">0</td><td class="m"></td><td class="trk-mean">${meaning}</td></tr>`

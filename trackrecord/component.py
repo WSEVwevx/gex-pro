@@ -91,7 +91,9 @@ class TrackRecordComponent:
                  session_close: Callable[[date], datetime], store_dir: Optional[Path] = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), source=prices,
                  proof_url: Optional[str] = None, missed_why: Optional[Callable[[date, str], Optional[str]]] = None,
-                 defer: Optional[Callable[[date], bool]] = None):
+                 defer: Optional[Callable[[date], bool]] = None, stopped: Optional[dict] = None):
+        # {"after": session, "why": text}: why this record stopped growing, shown while nothing after it is graded
+        self.stopped = stopped
         self.missed_why = missed_why                   # (session, market) -> a known reason a day has no plan, or None
         self.defer = defer                             # session -> True while its inputs may still arrive: wait
         self.pre_open, self.is_trading_day, self.session_close, self.clock = pre_open, is_trading_day, session_close, clock
@@ -456,7 +458,15 @@ class TrackRecordComponent:
             st["walls_held"]["baseline"] = backtest.wall_baseline([s for s in graded if m == "ALL" or s["market"] == m], bt.get("markets") or {})
         return {"now": self.clock().isoformat(), "started": self._started(), "proof_url": self.proof_url,
                 "rules": {"touch_em": 0.05, "min_sample": 20, "freeze": "levels from the last calculation timestamped before 9:30 AM ET"},
-                "stats": stats, "sessions": ss, "backtest": bt, "reactions": self.reaction_stats()}
+                "stats": stats, "sessions": ss, "backtest": bt, "reactions": self.reaction_stats(),
+                "stopped": self._stopped(graded)}
+
+    def _stopped(self, graded: list) -> Optional[dict]:
+        """Why the record stopped, with its newest graded session, while no session after `after` is graded."""
+        st = self.stopped
+        if not st or any(s["session"] > st["after"] for s in graded):
+            return None
+        return {"why": st["why"], "through": max((s["session"] for s in graded), default=None)}
 
     def sources(self) -> list:
         """The Data health page's row: sessions still waiting for a final price 3 hours after the close, or

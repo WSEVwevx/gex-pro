@@ -355,6 +355,24 @@ class TestSchedule(unittest.TestCase):
             self.assertEqual(c.mirror("x", fetch=lambda u: (_ for _ in ()).throw(OSError("offline"))), [])   # offline: no harm
 
 
+class TestStopped(unittest.TestCase):
+    """The main record's end is named with its cause (owner, STOP 1, 14 Dec 2026), only while nothing later is graded."""
+    STOP = {"after": "2026-11-20", "why": "Cboe blocked the free chain on 19 Nov 2026 (docs/JOURNAL.md)"}
+
+    def comp(self, tmp, stopped=STOP):
+        return TrackRecordComponent(pre_open=lambda d: {}, is_trading_day=lambda d: d.weekday() < 5,
+                                    session_close=lambda d: datetime.combine(d, datetime.min.time().replace(hour=16), NY),
+                                    store_dir=Path(tmp), source=FakeSource(), stopped=stopped)
+
+    def test_named_with_its_newest_graded_session_until_a_later_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = self.comp(tmp)
+            g = [{"session": "2026-11-19"}, {"session": "2026-11-20"}]
+            self.assertEqual(c._stopped(g), {"why": self.STOP["why"], "through": "2026-11-20"})
+            self.assertEqual(c._stopped([]), {"why": self.STOP["why"], "through": None})
+            self.assertIsNone(c._stopped(g + [{"session": "2026-11-23"}]))      # it grows again: no label
+            self.assertIsNone(self.comp(tmp, stopped=None)._stopped(g))         # the other records have none
+
 class TestPreOpen(unittest.TestCase):
     def test_last_snapshot_before_the_open(self):
         from gexpro.context import pre_open
