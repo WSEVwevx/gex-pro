@@ -211,6 +211,7 @@ All append-only: never rewrite them.
 | `tools/verify_smile.py` | independent re-derivation of the smile path (occ+lse): synthetic, captured or saved bundles |
 | `tools/verify_track.py` | independent track-record re-check |
 | `tools/verify_quant.py` | independent recount of the Quant tab from this PC's saved Quant files (`tools/check.py` step quant) |
+| `tools/verify_heatmap.py` | every Heatmap column this PC made against the snapshot it comes from, exact (`tools/check.py` step heatmap) |
 | `tools/parity.py` | engine replay at frozen clocks, network blocked |
 | `tools/pricing_stress.py` | pricing vs finite differences |
 | `tools/probe_sources.py` | does each source answer from here |
