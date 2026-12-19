@@ -118,7 +118,7 @@ class NothingAfterTheSlider(unittest.TestCase):
         """ckRpWant against a stand-in fetch: what the replay keeps, and whether a second render asks again."""
         js = ("let STATIC = false, market = \"NQ\", ckReplay = 1200, ckDrag = false, page = \"x\", calls = 0;\n"
               "const offline = () => \"Can't reach the INTRAQ service\";\n"
-              f"const fetch = async () => {{ calls++; {answer} }};\n" + piece("let ckRpLv = null, ckRpTimer = 0;", "\n}") + "\n"
+              f"const fetch = async () => {{ calls++; {answer} }};\n" + piece("let ckRpLv = null, ckRpTimer = 0;", "\n}") + "\n" + piece("function ckRpWant(") + "\n"
               "(async () => { ckRpWant(1200); await new Promise(r => setTimeout(r, 30)); const first = {...ckRpLv};"
               " ckRpWant(1200); await new Promise(r => setTimeout(r, 30));"
               " console.log(JSON.stringify({first, calls})); })();")

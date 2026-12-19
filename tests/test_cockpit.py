@@ -228,6 +228,47 @@ class RibbonDrag(unittest.TestCase):
         self.assertIn('lv.classList.toggle("ck-off", ckReplay == null);', js)   # no resize at the live end
         self.assertIn("rp.onblur = () => renderCockpit();", js)    # the ribbon catches up once the slider is left
 
+    def test_slider_stays_under_the_pointer(self):
+        """Owner, 18 Dec 2026: the slider moved while dragging (cards above and below changed height)."""
+        rc = piece("function renderCockpit(")
+        self.assertIn("ckFreeze(ckReplay != null);", rc)                      # page and gauges keep their live heights
+        self.assertIn("sc.scrollTop += d", rc)                                # the scroll follows the slider's move
+        self.assertIn("ckReplay != null || document.activeElement === rp", rc)
+        fz = piece("function ckFreeze(")
+        self.assertIn('sc.classList.add("ck-noanchor")', fz)                  # no browser anchoring on top of it
+        self.assertIn('v.style.minHeight = ""', fz)                           # released back at live
+
+
+def run_held(expr):
+    js = piece("function ckRpHeld(") + "\nconst CK_RP_KEEP_MS = 600000;\nconsole.log(JSON.stringify(" + expr + "));"
+    return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class HeldLevels(unittest.TestCase):
+    """While a minute's levels load, an answer already had is shown: never a snapshot saved after that minute."""
+    T = 1797609600                                               # 18 Dec 2026 16:00 UTC
+
+    def seen(self, *rows):
+        return "new Map(" + json.dumps([[f"{m}|{t}", {"t": t, "market": m, "levels": {"ZG": 1}, "space": sp, "asof": a, "got": g}]
+                                       for m, t, sp, a, g in rows]) + ")"
+
+    def test_newest_saved_by_the_minute(self):
+        s = self.seen(("NQ", self.T - 600, "futures", "2026-12-18T15:50:00Z", 0), ("NQ", self.T - 60, "futures", "2026-12-18T15:58:00Z", 0))
+        self.assertEqual(run_held(f"ckRpHeld({s}, {self.T}, 'NQ', 1000).asof"), "2026-12-18T15:58:00Z")
+
+    def test_never_a_later_snapshot(self):
+        s = self.seen(("NQ", self.T + 600, "futures", "2026-12-18T16:05:00Z", 0))
+        self.assertIsNone(run_held(f"ckRpHeld({s}, {self.T}, 'NQ', 1000)"))
+        s = self.seen(("NQ", self.T + 600, "futures", "2026-12-18T15:59:00Z", 0))    # a later minute, its snapshot earlier: fine
+        self.assertEqual(run_held(f"ckRpHeld({s}, {self.T}, 'NQ', 1000).asof"), "2026-12-18T15:59:00Z")
+
+    def test_other_market_index_space_and_old_answers_are_not_used(self):
+        s = self.seen(("ES", self.T, "futures", "2026-12-18T15:58:00Z", 0), ("NQ", self.T - 60, "index", "2026-12-18T15:58:00Z", 0),
+                      ("NQ", self.T - 120, "futures", "2026-12-18T15:57:00Z", 0))
+        self.assertIsNone(run_held(f"ckRpHeld({s}, {self.T}, 'NQ', 600001)"))     # the one NQ futures answer is too old
+        self.assertEqual(run_held(f"ckRpHeld({s}, {self.T}, 'NQ', 1000).asof"), "2026-12-18T15:57:00Z")
+
 
 if __name__ == "__main__":
     unittest.main()
