@@ -157,6 +157,7 @@ Local vs hosted: app.js `STATIC` picks `data/*.json` (hosted) or `/api/*` (local
 | Live table | `ladderView` | `// ---------- GEX live table:` | `/api/all` |
 | Heatmap | `heatmapView` | `// ---------- GEX heatmap:` | `/api/heatmap` (gexsys/heatmap.py) |
 | Cockpit | `cockpitView` | `// ---------- Cockpit:` | `/api/all`, `/api/heatmap?tf=1m` (shares `heatChart()` with Heatmap), `/api/news`, `/api/levels-at` (replay, local only) |
+| Sandbox | `sandboxView` | `// ---------- Sandbox: the page` | none of its own: each tile is this page in embed mode (`?embed=<page>.<card>&m=NQ`, `// ---------- Sandbox: inside a tile`); the tiles' requests go through the page, one per address per 10 s (`sbxFetch`). Layouts in this browser (`intraq.sandbox.v1`); the rules in `// ---------- Sandbox: the layout rules`; every card's name is its `data-card` in index.html |
 | Settings | `settingsView` | `function setUi(` | none: the look (`gex.ui`) and theme are saved in this browser |
 | Screener | `screenerView` | `// ---------- screener: the stocks` | `/api/screener` (feeds) |
 | Bias | `biasView` | `// ---------- Bias replay:` | `/api/bias-history` (gexsys/timeline.py) |

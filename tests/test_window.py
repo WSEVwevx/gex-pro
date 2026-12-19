@@ -281,7 +281,7 @@ class Launcher(unittest.TestCase):
     def test_the_page_beats_only_when_served_locally(self):
         js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
         line = next(x for x in js.splitlines() if "/api/heartbeat" in x)
-        self.assertTrue(line.startswith("if(!STATIC)"))
+        self.assertTrue(line.startswith("if(!STATIC && !EMBED)"))      # nor from a Sandbox tile
         self.assertIn("15000", line)
 
 
