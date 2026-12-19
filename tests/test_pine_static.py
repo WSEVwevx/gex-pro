@@ -62,7 +62,7 @@ class TestPineStatic(unittest.TestCase):
 
     def test_inputs_stay_out_of_the_status_line(self):
         # TradingView prints every input's value next to the indicator's name unless it opts out;
-        # a fresh chart should show just "GEX PRO", not a row of line-style glyphs
+        # a fresh chart should show just "INTRAQ", not a row of line-style glyphs
         calls = re.findall(r"(?<![\w.])input\.\w+\(", PINE)
         self.assertEqual(len(calls), PINE.count("display = display.none"), "an input is missing display = display.none")
 

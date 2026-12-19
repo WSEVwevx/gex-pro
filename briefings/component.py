@@ -1,6 +1,6 @@
 """The briefings component.
 
-Same shape as every GEX PRO component (see gexpro/components.py):
+Same shape as every INTRAQ component (see gexpro/components.py):
   routes()                    /api/briefings: the latest NY AM, Asia and weekly write-ups, recent history, next times
   start() / stop()            a background check every minute that writes a briefing when one is due
   build_static(data, state)   briefings.json for the hosted site (history kept in state/briefings)
@@ -95,7 +95,7 @@ class BriefingsComponent:
         if not url or url == "off":
             return []
         def get(u):
-            req = urllib.request.Request(u, headers={"User-Agent": "GEX PRO briefings"})
+            req = urllib.request.Request(u, headers={"User-Agent": "INTRAQ briefings"})
             with urllib.request.urlopen(req, timeout=25) as r:
                 return r.read()
         try:
@@ -172,7 +172,7 @@ class BriefingsComponent:
                 log.info("briefing %s written", sid)
                 if self.notify:
                     try:
-                        self.notify(f"GEX PRO {b['title']}", b["headline"][:200])
+                        self.notify(f"INTRAQ {b['title']}", b["headline"][:200])
                     except Exception:                     # a notification problem never blocks the briefing
                         log.exception("briefing notification failed")
             try:
@@ -290,7 +290,7 @@ class BriefingsComponent:
                                + (f" ({why})" if why else ""))
         hist = self.history()
         last = (hist[0].get("generated_at") or hist[0].get("slot")) if hist else None
-        return [{"name": "Briefings", "provider": "GEX PRO (from the sources above)", "pages": ["Briefings"],
+        return [{"name": "Briefings", "provider": "INTRAQ (from the sources above)", "pages": ["Briefings"],
                  "last_ok": last, "error": "not written yet: " + ", ".join(missing) if missing else None}]
 
     # ---------------------------------------------------------------- component contract

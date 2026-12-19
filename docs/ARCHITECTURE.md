@@ -1,6 +1,6 @@
 # Architecture
 
-GEX PRO is independent feature packages, one app shell that joins them, and one web page.
+INTRAQ is independent feature packages, one app shell that joins them, and one web page.
 
 | Package | Owns | May import |
 |---|---|---|

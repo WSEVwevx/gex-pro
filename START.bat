@@ -1,8 +1,8 @@
 @echo off
-rem Starts GEX PRO for NQ + ES and opens the website.
+rem Starts INTRAQ for NQ + ES and opens the website.
 rem Data: OCC open interest + VIX-family vols (Yahoo) - SPX+SPY options for ES, NDX+QQQ for NQ.
 cd /d "%~dp0"
-title GEX PRO - keep this window open
+title INTRAQ - keep this window open
 set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 if not exist "%PY%" set "PY=py"
 rem Hosts this computer never asks (the hosted site still does): feeds/hostswitch.py
@@ -11,7 +11,7 @@ rem The OCC chain's per-strike smile from London Strategic Edge (your key in %US
 set "GEX_LSE=1"
 rem Your Tradier full option chain (token in %USERPROFILE%\.tradier_key), read-only, this PC only; OCC if it fails
 set "GEX_TRADIER=1"
-rem The one dependency (time zone data) is installed once; after that GEX PRO starts without the internet.
+rem The one dependency (time zone data) is installed once; after that INTRAQ starts without the internet.
 "%PY%" -c "import tzdata" >nul 2>&1
 if errorlevel 1 (
   echo Installing dependencies...

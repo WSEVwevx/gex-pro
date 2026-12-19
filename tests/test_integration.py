@@ -298,9 +298,9 @@ class TestIndicatorSource(unittest.TestCase):
         from gexsys.indicator import info
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "x.pine"
-            f.write_text('//@version=6\nindicator("GEX PRO - NQ / ES")\nx = input.int(1, "a")\n', encoding="utf-8")
+            f.write_text('//@version=6\nindicator("INTRAQ - NQ / ES")\nx = input.int(1, "a")\n', encoding="utf-8")
             a = info(f, with_changes=False)
-            self.assertEqual((a["name"], a["pine_version"], a["lines"], a["inputs"]), ("GEX PRO - NQ / ES", 6, 4, 1))
+            self.assertEqual((a["name"], a["pine_version"], a["lines"], a["inputs"]), ("INTRAQ - NQ / ES", 6, 4, 1))
             f.write_text(f.read_text(encoding="utf-8") + "// edit\n", encoding="utf-8")
             b = info(f, with_changes=False)
             self.assertNotEqual(a["version"], b["version"])            # any edit changes the version
@@ -309,7 +309,7 @@ class TestIndicatorSource(unittest.TestCase):
     def test_service_and_site_serve_the_real_script(self):
         from gexsys.indicator import PINE
         code = PINE.read_text(encoding="utf-8")
-        self.assertIn('indicator("GEX PRO', code)
+        self.assertIn('indicator("INTRAQ', code)
         with tempfile.TemporaryDirectory() as tmp:
             w = MarketWorker(synth_cfg(tmp))
             httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app({"NQ": w})))

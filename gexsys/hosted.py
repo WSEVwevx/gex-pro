@@ -49,7 +49,7 @@ def _get(url: str) -> bytes:
     why = host_off(url)
     if why:
         raise OSError(why)
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
     with urllib.request.urlopen(req, timeout=8) as r:          # a page request waits on this
         return r.read()
 
@@ -88,7 +88,7 @@ class HostedCopy:
 
     def health_row(self) -> dict:
         s = self.status
-        return {"name": "Hosted copy (archive, Bias history)", "provider": "GEX PRO hosted site", "pages": ["Backtesting", "Bias"],
+        return {"name": "Hosted copy (archive, Bias history)", "provider": "INTRAQ hosted site", "pages": ["Backtesting", "Bias"],
                 "last_ok": s["ok"], "error": s["error"], "fresh_h": 24,
                 "note": None if s["files"] else "checked the first time a page needs it"}
 

@@ -20,7 +20,7 @@ from typing import Callable, Optional
 
 log = logging.getLogger("feeds.positioning")
 URL = "https://publicreporting.cftc.gov/resource/gpe5-46if.json"
-UA = {"User-Agent": "Mozilla/5.0 (GEX PRO)", "Accept": "application/json"}
+UA = {"User-Agent": "Mozilla/5.0 (INTRAQ)", "Accept": "application/json"}
 CONTRACTS = {"ES": ("13874A", "E-mini S&P 500"), "NQ": ("209742", "E-mini Nasdaq-100")}
 GROUPS = (("lev_money", "Leveraged funds"), ("asset_mgr", "Asset managers"))
 WEEKS = 156             # 3 years of weekly reports to rank against

@@ -1,4 +1,4 @@
-"""GEX PRO 1.0 R1 to R3 (gexpro/about.py): one version, the About payload, the logs, and backup and restore on a scratch
+"""INTRAQ 1.0 R1 to R3 (gexpro/about.py): one version, the About payload, the logs, and backup and restore on a scratch
 folder. No network: git is stubbed."""
 import json
 import logging
@@ -29,7 +29,7 @@ class Version(unittest.TestCase):
 
     def test_the_window_title_carries_version_and_market(self):
         js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
-        self.assertIn('document.title = `GEX PRO${about && about.label ? " " + about.label : ""} · ${market}`;', js)
+        self.assertIn('document.title = `INTRAQ${about && about.label ? " " + about.label : ""} · ${market}`;', js)
 
 
 class Payload(unittest.TestCase):

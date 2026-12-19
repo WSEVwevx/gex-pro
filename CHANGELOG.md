@@ -6,6 +6,8 @@ pull request on GitHub (WSEVwevx/gex-pro).
 ## [Unreleased]
 
 ### Changed
+- The product is now called INTRAQ (it was GEX PRO): the window, the website, the indicator, the Library, the
+  docs and the messages. Old records keep the old name; the internal package and folder names are unchanged. (#291)
 - Track record: the OCC estimate's own record is now graded on GitHub and shown on the public site too. It starts on 25 Nov 2026, from the archive's
   pre-open snapshots (labelled rebuilt, counted apart from plans frozen live), keeps each session's 09:30 paste and flags early closes. Your PC keeps a copy. (#165)
 - Indicator panel: "Day vs ±1σ" (how much of today's expected move the day's high and low have used, up and

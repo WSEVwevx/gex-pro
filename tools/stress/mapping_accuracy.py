@@ -40,7 +40,7 @@ def minutes(sym: str) -> dict:
         p1 = p2 - 7 * 86400
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym.replace('^', '%5E').replace('=', '%3D')}?interval=1m&period1={p1}&period2={p2}"
         try:
-            d = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO stress)"}), timeout=30).read())["chart"]["result"][0]
+            d = json.loads(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (INTRAQ stress)"}), timeout=30).read())["chart"]["result"][0]
             q = d["indicators"]["quote"][0]
             for i, ts in enumerate(d.get("timestamp") or []):
                 if q["close"][i] is not None:

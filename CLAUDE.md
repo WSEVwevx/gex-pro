@@ -1,4 +1,4 @@
-# GEX PRO — rules for Claude
+# INTRAQ — rules for Claude
 
 NQ/ES options gamma-exposure system: Python engine (`gexsys`, `feeds`, `trackrecord`, `briefings`, `gexpro`), a website
 (`dashboard/`, local at http://127.0.0.1:8765 via START.bat, hosted at https://wsevwevx.github.io/gex-pro/ by

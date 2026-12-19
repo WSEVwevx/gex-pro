@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 BRANCH = "track-record-tradier"
 EVERY_S = 10 * 60
 KINDS = ("sessions/", "pastes/", "minutes/")
-README = ("# The Tradier track record (private)\n\nWritten by this PC's GEX PRO app (gexpro/record_backup.py): plans "
+README = ("# The Tradier track record (private)\n\nWritten by this PC's INTRAQ app (gexpro/record_backup.py): plans "
           "frozen before 9:30 AM ET from Tradier chains, graded after the close. Never rewrite a graded file.\n")
 
 

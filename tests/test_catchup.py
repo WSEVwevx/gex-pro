@@ -1,4 +1,4 @@
-"""The catch-up (gexpro/catchup.py) and the weekend test (GEX PRO 1.0, claim 4).
+"""The catch-up (gexpro/catchup.py) and the weekend test (INTRAQ 1.0, claim 4).
 
 The weekend test: the PC is off from Friday 27 Nov 17:00 ET to Tuesday 1 Dec 14:00 ET (09:00 ET). GitHub saved both
 mornings to the `raw` branch (here: a local git repository, no network). LSE (a fake server) now serves Monday's

@@ -1,8 +1,12 @@
-# GEX PRO: NQ / ES options gamma-exposure levels for TradingView
+# INTRAQ: NQ / ES options gamma-exposure levels for TradingView
 
 An analytical system that turns options chains (SPX/SPY, NDX/QQQ, or CME ES/NQ futures options)
 into **modeled** gamma-exposure (GEX) levels for NQ/MNQ and ES/MES traders. It does not trade and
 does not predict.
+
+INTRAQ was called GEX PRO until 18 Dec 2026. Records from before then (the journal, the decisions, the study
+definitions, saved track-record files) keep the old name, and so do the internal names: the code packages
+(`gexpro`, `gexsys`), the data folder `%LOCALAPPDATA%\gexsys`, the `GEXPRO_*` settings and the GitHub repositories.
 
 ```
 provider ─► normalize ─► GEX engine ─► levels ─► futures mapping ─► { local dashboard, Pine payload, alerts }
@@ -18,7 +22,7 @@ TradingView can't call external APIs, and Pine Seeds is closed to new repositori
 ## User guide (one screen)
 
 **Open it.** It starts by itself when you sign in to Windows (a shortcut in the Startup folder), or double-click
-the **GEX PRO** desktop shortcut (make it once with `python tools/make_shortcut.py`), or `START.bat`. It opens in its
+the **INTRAQ** desktop shortcut (make it once with `python tools/make_shortcut.py`), or `START.bat`. It opens in its
 own window. On trading days from 05:00 ET to 30 minutes after the close it keeps running with no window open; at
 other times, closing the last window stops it about 3 minutes later. The hosted copy is at
 https://wsevwevx.github.io/gex-pro/.
@@ -111,7 +115,7 @@ Other commands: `replay --market NQ` (level-stability statistics over stored sna
 
 ## TradingView
 
-1. Add the **GEX PRO** indicator: the website's **Indicator** page always has the current code (Copy
+1. Add the **INTRAQ** indicator: the website's **Indicator** page always has the current code (Copy
    code, or Download .pine), with install steps. It reads `pine/nq_es_gex_levels.pine` directly, so every
    edit to the script shows up there.
 2. Click **Copy for TradingView** on the website and paste into the indicator's **Levels payload**: one paste
@@ -191,7 +195,7 @@ your browser, and the first visit follows your system setting.
   whole page (day-clustered t tests), so at most 5% of pages show any false verdict (`tools/stress/reaction_null.py`).
   Each graded session's 1-minute bars are kept with the track record (`trackrecord/reactions.py`).
 * **Library:** a course in 26 short lessons in six chapters (options basics, dealers and the Greeks, GEX,
-  volatility, the GEX PRO levels, using GEX PRO), each with key points, a worked example, diagrams, a
+  volatility, the INTRAQ levels, using INTRAQ), each with key points, a worked example, diagrams, a
   link into the terminal and a quick check; search; progress saved in your browser. Every Explain panel
   links to its lesson.
 * **Glossary:** 72 terms (every word on the site and the indicator), by topic or A to Z, each with where
@@ -221,7 +225,7 @@ your browser, and the first visit follows your system setting.
   slickcharts, the CFTC, plus the briefings, the track record's closing prices, on this PC LSE's option data and its
   live stream, and, on the hosted copy, the site build itself): when it last worked, and whether its last try failed or it is running late or on a backup. A red
   dot on the menu item means something failed.
-* **Indicator:** the GEX PRO TradingView script, always the current version, with Copy / Download
+* **Indicator:** the INTRAQ TradingView script, always the current version, with Copy / Download
   buttons, install steps, version and last-updated time, and the script's recent changes.
 * **Backtesting** (under Insight, `BT` or the `PASTES` command): the 9:30 paste exactly as it stood at each
   past session's open (NQ, ES or both), saved permanently with the track record. Pasted in, the indicator
@@ -246,7 +250,7 @@ can open it on any device without your PC. On a phone, "Add to Home Screen" inst
 notifies you) if it stays stale. Setup: [docs/HOSTING.md](docs/HOSTING.md).
 
 Only one copy of the service can run at a time. If START.bat is already open, a second copy
-prints "GEX PRO is ALREADY RUNNING" and exits. To pick up updates, close the old window first.
+prints "INTRAQ is ALREADY RUNNING" and exits. To pick up updates, close the old window first.
 
 ## Scheduled updates (every 30 minutes)
 
@@ -294,7 +298,7 @@ briefings/         NY AM and Asia session briefings: schedule, compose (the text
 trackrecord/       track record and backtest: score (plan + grading rules), prices (free history), backtest, reactions,
                    occ_series and smile_series (the estimates' own records), component
 dashboard/         the website (one page; reads each component's endpoints)
-pine/              TradingView Pine v6 indicator (GEX PRO)
+pine/              TradingView Pine v6 indicator (INTRAQ)
 configs/           NQ / ES configurations
 tests/             unit + integration tests, tests/data synthetic fixtures
 tools/             check.py (all checks), verify_math.py, verify_smile.py, verify_livevol.py (independent

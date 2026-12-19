@@ -162,7 +162,7 @@ def make_handler(components, beats: "Beats | None" = None):
             if fn is None:
                 return self._send(404, b'{"error": "not found"}', "application/json")
             if self.headers.get(ACTION_HEADER) != "1":
-                return self._send(403, b'{"error": "only the GEX PRO page can start this"}', "application/json")
+                return self._send(403, b'{"error": "only the INTRAQ page can start this"}', "application/json")
             try:
                 code, body = fn(parse_qs(u.query))
             except Exception as e:
@@ -220,7 +220,7 @@ def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = 
     try:
         httpd = ExclusiveHTTPServer((host, port), make_handler(components, beats))   # bind first: fail fast if port busy
     except OSError:
-        print(f"\nGEX PRO is ALREADY RUNNING in another window, so this copy will not start.\n"
+        print(f"\nINTRAQ is ALREADY RUNNING in another window, so this copy will not start.\n"
               f"Use that window, or close it and run START.bat again to pick up updates.\n"
               f"Website: http://{host}:{port}", flush=True)
         raise SystemExit(3)
@@ -231,7 +231,7 @@ def serve(components, host: str = "127.0.0.1", port: int = 8765, window: bool = 
     from . import awake
     awake.start()                                   # no idle sleep from 05:00 ET to close+30 (gexpro/awake.py)
     log.info("serving on http://%s:%d (components: %s)", host, port, ", ".join(c.name for c in components))
-    print(f"GEX PRO running - open http://{host}:{port}  (Ctrl+C to stop)", flush=True)
+    print(f"INTRAQ running - open http://{host}:{port}  (Ctrl+C to stop)", flush=True)
     if window:
         watch_idle(httpd, components, beats)
     try:

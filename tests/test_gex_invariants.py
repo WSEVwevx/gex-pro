@@ -1,4 +1,4 @@
-"""Properties the engine must keep on any chain (GEX PRO 1.0, decision 005 claim 1). Random small chains with a fixed
+"""Properties the engine must keep on any chain (INTRAQ 1.0, decision 005 claim 1). Random small chains with a fixed
 seed, at least 500 draws per property; every tolerance is written next to its check, fixed before the first run
 (one exception, the zero-gamma cell bound, says why at its check). No network."""
 import decimal

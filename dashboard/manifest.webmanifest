@@ -1,6 +1,6 @@
 {
-  "name": "GEX PRO",
-  "short_name": "GEX PRO",
+  "name": "INTRAQ",
+  "short_name": "INTRAQ",
   "description": "Options gamma-exposure terminal for NQ and ES futures",
   "start_url": "./",
   "scope": "./",

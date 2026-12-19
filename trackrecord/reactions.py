@@ -1,4 +1,4 @@
-"""How price reacted the first time it reached each GEX PRO level, against random strikes at the same distance.
+"""How price reacted the first time it reached each INTRAQ level, against random strikes at the same distance.
 
 The question: when price first trades to a level after the 09:30 open, does it bounce, break or stall more
 often than it does at an ordinary strike the same distance away? Every rule below was fixed before any
@@ -116,7 +116,7 @@ def fetch_minutes(market: str, d: date, end: int = 390, get=None) -> list[list]:
     url = YAHOO.format(sym=FUTURES[market].replace("=", "%3D"), p1=o, p2=o + 8 * 3600)
     if get is None:
         def get(u):
-            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (GEX PRO track record)"})
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (INTRAQ track record)"})
             with urllib.request.urlopen(req, timeout=25) as r:
                 return r.read()
     return parse_minutes(get(url), d, end)

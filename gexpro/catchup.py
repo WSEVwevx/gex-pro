@@ -1,4 +1,4 @@
-"""The catch-up (GEX PRO 1.0, claim 4): a morning this PC slept through is rebuilt from GitHub's morning save.
+"""The catch-up (INTRAQ 1.0, claim 4): a morning this PC slept through is rebuilt from GitHub's morning save.
 
 GitHub saves the OCC estimate's raw inputs before every open (gexpro/rawsave.py, the `raw` branch). When the app starts,
 and every 10 minutes while it runs, this component:

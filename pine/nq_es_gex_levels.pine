@@ -1,10 +1,10 @@
 // This Pine Script(R) source is part of the gexsys project. Analytical indicator only - it places no orders.
 //@version=6
-indicator("GEX PRO - NQ / ES", shorttitle = "GEX PRO", overlay = true,
+indicator("INTRAQ - NQ / ES", shorttitle = "INTRAQ", overlay = true,
      max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500)
 
 // =====================================================================================================
-// GEX PRO draws options levels computed by GEX PRO (the website, or START.bat at http://127.0.0.1:8765)
+// INTRAQ draws options levels computed by INTRAQ (the website, or START.bat at http://127.0.0.1:8765)
 // and pasted into "Levels payload". Pine cannot download data, so the levels change when you paste a
 // new update (every 30 minutes, plus 9:45 ET, while the futures trade). Levels come from index + ETF options
 // (SPX + SPY for ES, NDX + QQQ for NQ), are expressed in index prices and are mapped live to this futures
@@ -33,7 +33,7 @@ indicator("GEX PRO - NQ / ES", shorttitle = "GEX PRO", overlay = true,
 // ---------- 1 - Data
 G1 = "1 - Data"
 payload = input.text_area("", "Levels payload", group = G1,
-     tooltip = "On the GEX website click 'Copy for TradingView', then click here, Ctrl+A, Ctrl+V, OK. The same paste works on NQ and ES charts.", display = display.none)
+     tooltip = "On the INTRAQ website click 'Copy for TradingView', then click here, Ctrl+A, Ctrl+V, OK. The same paste works on NQ and ES charts.", display = display.none)
 mapMode = input.string("Live reference", "Price mapping", options = ["Live reference", "Snapshot factor", "None"], group = G1,
      tooltip = "Live reference (recommended): converts index prices with this chart vs. the live index (NASDAQ:NDX / SP:SPX); held from the last bar when the index is closed.\nSnapshot factor: the service's conversion factor.\nNone: draw the index prices unconverted.", display = display.none)
 
@@ -970,7 +970,7 @@ renderTags() =>
         float a = ageOf(s)
         string ageS = na(a) ? "?" : a < 60 ? str.tostring(math.round(a)) + "m" : str.tostring(math.floor(a / 60)) + "h " + str.tostring(math.round(a % 60)) + "m"
         foot := (s.bt != "" ? "🗓 Backtest: the levels at the 9:30 open on " + btDay(s) + ". Alerts are off; paste a current update to trade live."
-             : "⏳ Updated " + ageS + " ago " + (staleOf(s) ? "⚠ STALE: copy a fresh paste from the GEX PRO website." : "✓"))
+             : "⏳ Updated " + ageS + " ago " + (staleOf(s) ? "⚠ STALE: copy a fresh paste from the INTRAQ website." : "✓"))
              + "\nRegime: " + (s.reg == "POS" ? "positive" : s.reg == "NEG" ? "negative" : "mixed") + " gamma" + (na(s.net) ? "." : ", net " + (s.net >= 0 ? "+$" : "-$") + str.tostring(math.abs(s.net), "0.00") + "B per 1% move.")
              + "\n" + s.prov + " " + s.src + (s.etf != "" ? "+" + s.etf : "") + (s.prov == "TRADIER" ? " options, your Tradier quotes." : " options, 15-min delayed.") + " The website publishes a new paste every 30 minutes, plus 9:45 ET; paste it again for fresher levels."
     string rule = "\n━━━━━━━━━━━━━━━━━━━━\n"
@@ -1379,10 +1379,10 @@ valOf(string k, Snap s, float f, float o, bool ok, string mst) =>
 if showTab and barstate.islast
     table.clear(tab, 0, 0, 2, 18)
     if not hasA
-        cell(0, 0, "GEX PRO", cDim, cHead)
+        cell(0, 0, "INTRAQ", cDim, cHead)
         bool typed = str.length(str.trim(payload)) > 0
         cell(1, 0, nParsed == 0 ? (typed ? "paste not recognised" : "no payload") : "no " + chartFam + " levels", cWarn, cHead)
-        cell(0, 1, nParsed == 0 ? (typed ? "Copy it again from the GEX PRO website" : "Copy from the GEX PRO website")
+        cell(0, 1, nParsed == 0 ? (typed ? "Copy it again from the INTRAQ website" : "Copy from the INTRAQ website")
              : otherMkts != "" ? "Pasted: " + otherMkts + " (this chart is " + chartFam + ")" : "Check the provider filter", cDim)
     else
         cell(0, 0, syminfo.ticker, cDim, cHead)

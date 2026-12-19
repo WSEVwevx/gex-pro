@@ -1,4 +1,4 @@
-// GEX PRO service worker: makes the site installable as an app. Network first for everything, so prices and
+// INTRAQ service worker: makes the site installable as an app. Network first for everything, so prices and
 // levels are always fresh; the last copy of the page and its files is kept only for when there is no
 // connection at all.
 const CACHE = "gexpro-v2";      // v1 kept one copy of each file per deploy: renaming clears it once

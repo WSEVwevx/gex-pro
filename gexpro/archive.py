@@ -1,4 +1,4 @@
-"""The history archive: free options-chain history does not exist, so GEX PRO keeps its own, from 2026-11-18 on.
+"""The history archive: free options-chain history does not exist, so INTRAQ keeps its own, from 2026-11-18 on.
 
 Written once a day by the hosted build (python -m gexpro archive, .github/workflows/website.yml) to the repository's
 `archive` branch: public, timestamped by git, append-only. One folder per trading day, days/YYYY-MM-DD/:
@@ -60,7 +60,7 @@ LATE_AFTER = time(18, 0)                       # Data health: a trading day stil
 KEPT = "; the OCC estimate is kept as "             # a gap an estimate fills: it never holds a day back
 MARKETS = {"NQ": {"futures": "NQ=F", "index": "^NDX"}, "ES": {"futures": "ES=F", "index": "^GSPC"}}
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&period1={p1}&period2={p2}&includePrePost=true"
-UA = {"User-Agent": "Mozilla/5.0 (GEX PRO archive)"}
+UA = {"User-Agent": "Mozilla/5.0 (INTRAQ archive)"}
 
 
 def file_name(sym: str) -> str:

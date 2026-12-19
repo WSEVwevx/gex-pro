@@ -84,7 +84,7 @@ class BacktestCard(unittest.TestCase):
     def test_findings_on_the_card_why_behind_the_help(self):
         note = re.search(r'\$\("btNote"\)\.innerHTML = `(.*?)`;\n', JS, re.S).group(1)
         self.assertNotIn("Option sellers are paid", note)
-        self.assertIn("Proxy: the 30-day ${B.vol_index}, not GEX PRO's own same-day IV.", note)
+        self.assertIn("Proxy: the 30-day ${B.vol_index}, not INTRAQ's own same-day IV.", note)
         self.assertLess(len(note), 420)
         self.assertIn("option sellers are paid for taking risk", JS)          # the why, in the ? help
         self.assertIn("free history of that IV does not exist", JS)

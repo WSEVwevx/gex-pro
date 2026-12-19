@@ -1,6 +1,6 @@
 """The plan and its grade.
 
-A PLAN is what GEX PRO said before a session: the levels from the last calculation whose data is
+A PLAN is what INTRAQ said before a session: the levels from the last calculation whose data is
 timestamped before the 09:30 ET open (index points, so no futures basis gets in the way). After the
 close it is graded against that session's open, high, low and close. The rules are fixed here, in
 code, before any outcome is known; nothing is fitted to past results.

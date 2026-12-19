@@ -55,7 +55,7 @@ VOL_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1mo&int
 VOL_SYM = {"VIX1D": "^VIX1D", "VIX9D": "^VIX9D", "VIX": "^VIX", "VIX3M": "^VIX3M", "VXN": "^VXN"}
 PRICE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1d&interval=1d"
 YAHOO_SYM = {"NDX": "^NDX", "SPX": "^GSPC", "QQQ": "QQQ", "SPY": "SPY"}
-UA = {"User-Agent": "Mozilla/5.0 (GEX PRO)"}
+UA = {"User-Agent": "Mozilla/5.0 (INTRAQ)"}
 CURVE = (("VIX1D", 1), ("VIX9D", 9), ("VIX", 30), ("VIX3M", 93))
 SMILE_ROOTS = {"NDX": ("NDX", "NDXP"), "SPX": ("SPX", "SPXW"), "QQQ": ("QQQ",), "SPY": ("SPY",)}
 STRIKE_BAND = 0.25          # LSE rows asked for: strikes within 25% of the price (the 45-day chain lives inside it)

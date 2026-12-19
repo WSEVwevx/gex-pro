@@ -108,7 +108,7 @@ class TestPaused(unittest.TestCase):
 
     def test_the_reason_is_the_newest_note_without_other_records(self):
         h = history(("2026-11-20", "NQ", "graded", ""), ("2026-11-19", "NQ", "graded", ""),
-                    ("2026-11-23", "NQ", "missed", "no GEX PRO calculation from before this session's open was saved"),
+                    ("2026-11-23", "NQ", "missed", "no INTRAQ calculation from before this session's open was saved"),
                     ("2026-12-04", "NQ", "missed", NOTE), ("2026-12-03", "NQ", "missed", "older"),
                     ("2026-11-20", "ES", "graded", ""), ("2026-11-24", "ES", "missed", "es note"))
         st = ST.series_state(h)

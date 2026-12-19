@@ -1,6 +1,6 @@
 """The feeds component: what the website's News page, ticker and Screener need.
 
-Same shape as every GEX PRO component (see gexpro/components.py):
+Same shape as every INTRAQ component (see gexpro/components.py):
   routes()                    /api/news (economic calendar), /api/posts (Truth Social), /api/quotes (ticker), /api/screener (NQ / ES drivers),
                               /api/screener/chart?symbol=NVDA (one driver's chart bars)
   start() / stop()            one warm-up of the Screener's slow data; otherwise each feed fetches on request, cached

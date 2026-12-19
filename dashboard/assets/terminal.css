@@ -1,4 +1,4 @@
-/* GEX PRO, design language "Meridian" (docs/style.md). Surfaces and ink are OKLCH tones of one night-glass (dark) or
+/* INTRAQ, design language "Meridian" (docs/style.md). Surfaces and ink are OKLCH tones of one night-glass (dark) or
    porcelain (light) material; depth is lightness, not borders. Data colours: blue = positive gamma / calls, orange =
    negative gamma / puts, grey = zero gamma, green = volume, gold = max pain, violet = open interest. They stay hex
    because the TradingView indicator uses the same eight values (tests/test_pine_static.py). */

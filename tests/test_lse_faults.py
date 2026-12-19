@@ -1,4 +1,4 @@
-"""The LSE fault matrix (GEX PRO 1.0, decision 005 claim 3; the v1 plan's D1). The real LseClient and OccProvider,
+"""The LSE fault matrix (INTRAQ 1.0, decision 005 claim 3; the v1 plan's D1). The real LseClient and OccProvider,
 with a fake LSE server and saved-style OCC/Yahoo bytes (tests/test_verify_smile.py's synthetic market), one fault per
 row. Each row's expected outcome is written in the table, before the run:
 

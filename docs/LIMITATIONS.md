@@ -66,7 +66,7 @@ level as a *modeled concentration of option gamma*.
   expected-move fix, so their bands are 10-20% narrower than a close-to-close band. They stay as they were shown.
 - **Index, not futures.** Plans are graded on SPX and NDX, so futures-only moves outside cash hours are not counted.
 - **Price sources.** SPX and NDX daily bars, and the VIX / VXN closes, come from Yahoo (unofficial).
-- **The backtest is a proxy.** It uses the 30-day VIX / VXN, not GEX PRO's own same-day IV, and only tests
+- **The backtest is a proxy.** It uses the 30-day VIX / VXN, not INTRAQ's own same-day IV, and only tests
   the expected-move band. Hypothetical results: no orders, costs or slippage.
 - **Level reactions need months.** The study measures only the first touch of each level per session, so a level
   type gathers about one touch every few sessions; most types need 30+ sessions for 15 touches. The free 1-minute

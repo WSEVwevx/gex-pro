@@ -78,10 +78,10 @@ class TestText(unittest.TestCase):
     def test_a_week_old_grade_is_not_yesterdays(self):
         # sessions after Fri Nov 13 missed (no plan): the brief of Thu Nov 19 names the gap and why
         miss = [{"session": d, "market": "NQ", "status": "missed", "plan": None, "outcome": None,
-                 "why": "no GEX PRO calculation from before this session's open was saved"} for d in ("2026-11-16", "2026-11-17", "2026-11-18")]
+                 "why": "no INTRAQ calculation from before this session's open was saved"} for d in ("2026-11-16", "2026-11-17", "2026-11-18")]
         y = morning.yesterday_block("NQ", history(3) + miss, "2026-11-19")
         self.assertTrue(y["gap"])
-        self.assertTrue(y["text"].startswith("No plan for the sessions after Fri Nov 13 (no GEX PRO calculation from before this "
+        self.assertTrue(y["text"].startswith("No plan for the sessions after Fri Nov 13 (no INTRAQ calculation from before this "
                                              "session's open was saved); the last planned one, Fri Nov 13: closed inside"), y["text"])
         self.assertFalse(morning.yesterday_block("NQ", history(3), "2026-11-16")["gap"])            # Monday after Friday: no gap
         self.assertIn('yGap(m.yesterday, session) ? "Last session, graded"', JS)           # yGap reads .gap first

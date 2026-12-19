@@ -1,4 +1,4 @@
-"""Mutation test (GEX PRO 1.0, the v1 plan's D3): do the tests notice when the math is wrong?
+"""Mutation test (INTRAQ 1.0, the v1 plan's D3): do the tests notice when the math is wrong?
 
   python tools/stress/mutants.py [--per-file N] [--seed S] [--only engine|smile|pricing]
 

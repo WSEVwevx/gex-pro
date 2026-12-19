@@ -1,7 +1,7 @@
 """The GEX live table: exposure by strike and expiration, for the website's strike ladder.
 
 For every strike near price (grouped into evenly spaced rows) and every expiration in the basket:
-  gex   net gamma exposure, same units and dealer signs as the rest of GEX PRO ($ per 1% move)
+  gex   net gamma exposure, same units and dealer signs as the rest of INTRAQ ($ per 1% move)
   dex   net dealer delta exposure in $: sign x OI x delta x multiplier x price, with the same
         positioning signs as GEX (dealers long calls, short puts under the conventional model)
   oi    call and put open interest (index-equivalent contracts; ETF options are already converted)

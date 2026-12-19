@@ -24,7 +24,7 @@ from trackrecord import prices  # noqa: E402
 
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?interval=1m&range=1d"
 VOLS = "https://query1.finance.yahoo.com/v8/finance/chart/%5E{n}?range=1mo&interval=1d"     # the OCC chain's vol curve
-PLAIN = {"User-Agent": "Mozilla/5.0 (GEX PRO)"}
+PLAIN = {"User-Agent": "Mozilla/5.0 (INTRAQ)"}
 DAY = date.today().isoformat()
 
 

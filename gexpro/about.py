@@ -1,4 +1,4 @@
-"""About GEX PRO (1.0 R1 to R3): the version, where its data lives on this PC, the logs, and the backup.
+"""About INTRAQ (1.0 R1 to R3): the version, where its data lives on this PC, the logs, and the backup.
 
   python -m gexpro backup [--out DIR]     zips the snapshots, both track records and the studies to a dated file
   python -m gexpro restore FILE.zip       puts them back; a file that already exists is never overwritten (graded
@@ -85,7 +85,7 @@ def restore(zip_path: Path, dest: Optional[Path] = None) -> dict:
             name = info.filename
             target = (dest / name).resolve()
             if name.split("/")[0] not in BACKED_UP or dest not in target.parents:
-                raise ValueError(f"not a GEX PRO backup entry: {name}")
+                raise ValueError(f"not a INTRAQ backup entry: {name}")
             if target.exists():
                 done["kept"] += 1
                 continue

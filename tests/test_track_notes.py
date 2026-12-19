@@ -14,7 +14,7 @@ JS = (Path(__file__).resolve().parents[1] / "dashboard" / "assets" / "app.js").r
 class Lean(unittest.TestCase):
     def test_method_text_is_gone_from_the_notes(self):
         for gone in ("Plans frozen at about 10:00 AM ET from the last", "graded the same way as the record above",
-                     "Each plan uses the last GEX PRO calculation timestamped", "Rebuilt sessions come from the archive",
+                     "Each plan uses the last INTRAQ calculation timestamped", "Rebuilt sessions come from the archive",
                      "A bounce or break means price moved at least a quarter"):
             self.assertNotIn(gone, JS)
 
