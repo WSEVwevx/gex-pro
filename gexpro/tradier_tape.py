@@ -6,7 +6,8 @@ responses are saved byte for byte with the rest (tradier_raw/, so the nightly ar
 Raw sample, 6 Dec 2026 (NDXP261207P23600000, Friday 4 Dec): series.data = [{"time": "2026-12-04T14:30:17" (UTC),
 "timestamp": 1796394617022 (ms), "price": 1.03, "volume": 3}, ...]; the 5 ticks' volumes sum to 21, the chain's
 `volume` for that day, and the last tick's timestamp is the chain's `trade_date`: a tick's volume is its own size.
-Check (part of V13): per contract, the ticks' summed volume equals the chain's volume.
+Check (part of V13): per contract, the ticks' summed volume equals the chain's volume ("failed": contracts whose call
+failed; "gone": expired contracts Tradier no longer served, counted apart).
 SPX/SPXW also trade in Cboe's overnight session, which opens at 20:15 ET the evening before and counts in the next
 day's volume: the window starts there (marketcal.option_trade_window). With a midnight start, 4 Dec 2026 matched for
 only 92.8% of contracts, all the misses SPX/SPXW and short; the wider window matched SPXW261207P07350000 exactly
@@ -16,6 +17,12 @@ session's open, when its chain window is complete: contracts first seen later ar
 the check compares with grow to their final value. Read only at the close, 7 Dec 2026 missed 455 traded contracts and
 compared 416 with a volume taken before the curb's last trades (343 of its 434 "mismatches"); 11 Dec was marked
 "no chain" for good because the app restarted at 5:14 pm ET a few seconds before its first chain was saved.
+Tradier stops serving an expired contract: on Monday 14 Dec 2026 every 11 Dec expiry answered HTTP 400 "symbol not
+found" (on 7 Dec, the same evening, they were served). Such a contract is recorded "gone" at once, never as a network
+failure: before, every one of them took three tries and five in a row ended each run, so the 11 Dec tape moved 5
+contracts every 6 minutes and the 14 Dec tape never started. After GONE_AFTER of those answers for one expiry date with
+none served, its other expired contracts are recorded gone without a call. Within a day the soonest expiries go first,
+so a day's own expiries are fetched the same evening, while Tradier still has them.
 Runs in the app's own thread on the shared rate limiter, never from 08:30 ET to 15 minutes after the close on a
 trading day; resumes where it stopped (state file). Local only, when Tradier is on. Nothing here deletes anything.
 """
@@ -23,6 +30,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -33,7 +41,7 @@ from gexsys import atomic, marketcal
 from gexpro.cloud_capture import CLOUD_RAW
 from gexpro.tradier_archive import quiet_hours
 from gexsys.providers import tradier, tradier_raw
-from gexsys.providers.base import AuthError, ProviderError, RateLimiter, RateLimitError
+from gexsys.providers.base import AuthError, ProviderError, ProviderUnavailable, RateLimiter, RateLimitError
 
 log = logging.getLogger("gexpro.tradier_tape")
 
@@ -45,6 +53,37 @@ IN_A_ROW = 5                      # this many failures in a row end the run (the
 TAPE_RATE = 60                    # a minute, on top of the shared 90: at least 30 a minute stay for the live map
 ROOTS = {"NDX", "NDXP", "SPX", "SPXW", "QQQ", "SPY"}
 WINDOW = 2                        # 1 (no key): from midnight ET; 2: from Cboe's overnight open the evening before
+GONE_AFTER = 3                    # "symbol not found" answers for one expired expiry date before the rest are not asked
+_OCC = re.compile(r"^[A-Z]+(\d{2})(\d{2})(\d{2})[CP]")
+
+
+class SymbolNotFound(ProviderUnavailable):
+    """Tradier's HTTP 400 "Invalid parameter, <symbol>: symbol not found": it does not know the contract (any more)."""
+
+
+class _LastAnswer:
+    """The provider's raw store, noting the last answer's status and first bytes, so the tape can tell "symbol not
+    found" from another HTTP 400 without changing the provider (gexsys/providers/tradier.py is one of
+    tools/verify_tradier.py RULE_FILES: the code behind the levels)."""
+
+    def __init__(self, store):
+        self.store, self.last = store, None
+
+    def save(self, underlying, path, params, status, headers, body, now=None):
+        self.last = (status, bytes(body[:300]))
+        return self.store.save(underlying, path, params, status, headers, body, now=now)
+
+    def __getattr__(self, name):
+        return getattr(self.store, name)
+
+
+def expiry(sym: str) -> Optional[date]:
+    """The expiry date in an OCC option symbol (NDXP261211C26575000 -> 2026-12-11), or None."""
+    m = _OCC.match(sym)
+    try:
+        return date(2000 + int(m[1]), int(m[2]), int(m[3])) if m else None
+    except ValueError:
+        return None
 
 
 def ticks(body: dict) -> list:
@@ -185,13 +224,16 @@ class TradierTape:
         """Fetch what is missing for every day in the window, oldest first, until done, quiet hours or max_calls."""
         now = now or datetime.fromtimestamp(self.clock(), timezone.utc)
         calls, in_a_row = 0, 0
+        not_found, served = {}, set()                  # by expiry date, this run: "symbol not found" answers, any served
         with self._lock:
             try:
                 in_window = {d.isoformat() for d in self.window(now)}
                 for key, st in self.state["days"].items():            # out of Tradier's window and not finished
                     if key not in in_window and st.get("status") == "partial":
                         st.update(status="missed", why=f"older than Tradier's {TAPE_DAYS}-day tick window")
-                for d in self.window(now):
+                # first every day's contracts that expire today or earlier (Tradier may soon stop serving them), then
+                # the rest: 11 Dec's 16,700 live-expiry contracts would otherwise hold 14 Dec's own expiries for hours
+                for urgent, d in [(u, x) for u in (True, False) for x in self.window(now)]:
                     key = d.isoformat()
                     st = self.state["days"].setdefault(key, {"status": "partial", "done": {}, "window": WINDOW})
                     if st.get("window") != WINDOW and st["status"] in ("done", "partial"):
@@ -208,8 +250,17 @@ class TradierTape:
                     if not st["want"]:
                         st.update(status="no chain", why=self._why_none(d))
                         continue
-                    for sym, (under, vol) in sorted(st["want"].items()):
+                    for sym, (under, vol) in sorted(st["want"].items(), key=lambda kv: (expiry(kv[0]) or date.max, kv[0])):
                         if sym in st["done"]:
+                            continue
+                        exp = expiry(sym)
+                        today = datetime.fromtimestamp(self.clock(), timezone.utc).astimezone(marketcal.NY).date()
+                        if urgent and (exp is None or exp > today):
+                            continue
+                        expired = exp is not None and exp < today
+                        if expired and exp not in served and not_found.get(exp, 0) >= GONE_AFTER:
+                            st["done"][sym] = [None, None, vol]                  # gone: Tradier no longer has it
+                            st["gone"] = st.get("gone", 0) + 1
                             continue
                         if self._stop.is_set() or self.quiet(datetime.fromtimestamp(self.clock(), timezone.utc)) \
                                 or (max_calls is not None and calls >= max_calls):
@@ -219,16 +270,19 @@ class TradierTape:
                         try:
                             st["done"][sym] = self._fetch(sym, under, d, vol)
                             in_a_row = 0
+                            served.add(exp)
                         except (AuthError, RateLimitError):
                             raise
+                        except SymbolNotFound as e:
+                            if not expired:                                 # a live contract: an ordinary failure
+                                in_a_row = self._failed(st, sym, vol, in_a_row, e)
+                            else:                                           # expired and no longer served: not retried
+                                st["done"][sym] = [None, None, vol]
+                                st["gone"] = st.get("gone", 0) + 1
+                                not_found[exp] = not_found.get(exp, 0) + 1
+                                in_a_row = 0
                         except ProviderError as e:
-                            fails = st.setdefault("fail", {})
-                            fails[sym] = fails.get(sym, 0) + 1
-                            if fails[sym] >= TRIES:
-                                st["done"][sym] = [None, None, vol]          # recorded as failed, not retried
-                            in_a_row += 1
-                            if in_a_row >= IN_A_ROW:
-                                raise ProviderError(f"{IN_A_ROW} tick calls failed in a row; last: {e}") from e
+                            in_a_row = self._failed(st, sym, vol, in_a_row, e)
                         if calls % SAVE_EVERY == 0:
                             self._save()
                     if all(sym in st["done"] for sym in st["want"]):
@@ -241,6 +295,18 @@ class TradierTape:
                 self.state["error"] = f"{type(e).__name__}: {e}"[:300]
             self._save()
             return dict(self.state)
+
+    @staticmethod
+    def _failed(st: dict, sym: str, vol: float, in_a_row: int, e: Exception) -> int:
+        """One failed try: TRIES of them record the contract as failed; IN_A_ROW in a row end the run."""
+        fails = st.setdefault("fail", {})
+        fails[sym] = fails.get(sym, 0) + 1
+        if fails[sym] >= TRIES:
+            st["done"][sym] = [None, None, vol]          # recorded as failed, not retried
+        in_a_row += 1
+        if in_a_row >= IN_A_ROW:
+            raise ProviderError(f"{IN_A_ROW} tick calls failed in a row; last: {e}") from e
+        return in_a_row
 
     def _traded(self, d: date) -> dict:
         """traded() over this PC's own chains and the cloud captures' (the larger volume of a contract counts): a day
@@ -282,6 +348,7 @@ class TradierTape:
             del st["done"][s]
         st.pop("fail", None)
         st.pop("check", None)
+        st.pop("gone", None)
         st.update(status="partial", window=WINDOW, redone=len(redo))
 
     def _fetch(self, sym: str, under: str, d: date, chain_vol: float) -> list:
@@ -290,9 +357,17 @@ class TradierTape:
         self.provider = p
         p.retry_wait_s = ()                   # the tape counts its own tries (TRIES, IN_A_ROW): one call per try
         p._under = under                      # the raw folder: the contract's underlying
+        if p.raw is not None and not isinstance(p.raw, _LastAnswer):
+            p.raw = _LastAnswer(p.raw)
         start, end = marketcal.option_trade_window(d)
-        body = p._get("/markets/timesales", symbol=sym, interval="tick", start=start.strftime("%Y-%m-%d %H:%M"),
-                      end=end.strftime("%Y-%m-%d %H:%M"), session_filter="all")
+        try:
+            body = p._get("/markets/timesales", symbol=sym, interval="tick", start=start.strftime("%Y-%m-%d %H:%M"),
+                          end=end.strftime("%Y-%m-%d %H:%M"), session_filter="all")
+        except ProviderUnavailable as e:
+            last = p.raw.last if p.raw is not None else None
+            if last and last[0] == 400 and b"symbol not found" in last[1].lower():
+                raise SymbolNotFound(f"HTTP 400 from Tradier: {last[1].decode('utf-8', 'replace').strip()[:120]}") from e
+            raise
         t = ticks(body)
         return [len(t), sum(x.get("volume") or 0 for x in t), chain_vol]
 
@@ -301,7 +376,7 @@ class TradierTape:
         got = [x for x in st["done"].values() if x[0] is not None]
         n = len(got)
         equal = sum(1 for _, v, c in got if v == c)
-        return {"n": n, "failed": len(st["done"]) - n, "equal": equal, "share": round(equal / n, 4) if n else None,
+        return {"n": n, "failed": len(st["done"]) - n - st.get("gone", 0), "gone": st.get("gone", 0), "equal": equal, "share": round(equal / n, 4) if n else None,
                 "ticks": sum(t for t, _, _ in got)}
 
     # ------------------------------------------------------------------------------------------- app component
@@ -347,10 +422,15 @@ class TradierTape:
                                                   f"tick sizes sum to the chain's volume for {last['share']:.1%}"
                                                   if last and last["share"] is not None else "")
                   + "".join(f"; {k}: {len(v['done'])} of {len(v.get('want', {}))} fetched" for k, v in sorted(part.items()))
+                  + "".join(f"; {k}: {v['gone']:,} contracts had expired and Tradier no longer serves their trades"
+                            for k, v in sorted(days.items()) if v.get("gone"))
                   + (f"; no chain saved: {', '.join(k + (' (Tradier refused the key)' if 'refused' in days[k].get('why', '') else '') for k in no_chain[-5:])}" if no_chain else "")
                   + ". Every trade of every contract the app fetches, from Tradier's timesales, each night; kept for good")
         note = None
-        if missed:
+        gone = {k: v["gone"] for k, v in sorted(days.items()) if v.get("gone")}
+        if gone:
+            note = "trades lost: " + ", ".join(f"{k} {n:,} contracts (expired before the tape reached them)" for k, n in gone.items())
+        elif missed:
             note = f"missed (older than Tradier's {TAPE_DAYS}-day window): {', '.join(missed[-5:])}"
         elif last and last["share"] is not None and last["share"] < 0.99:
             note = f"tick sizes match the chain's volume for only {last['share']:.1%} of contracts"
