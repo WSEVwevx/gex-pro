@@ -116,6 +116,10 @@ class NumbersFromTheirSource(unittest.TestCase):
         self.assertIn("09:45", times)
         self.assertIn("plus 9:45 AM ET", TEXT)
 
+    def test_the_regime_strips_days(self):
+        from gexpro import ledger
+        self.assertEqual(int(one(r"the last (\d+) trading days")), ledger.VIEW_DAYS)
+
     def test_the_indicators_stale_mark(self):
         self.assertEqual(one(r"marks levels stale after (\d+) minutes"), re.search(r"^staleMin = (\d+)", PINE, re.M)[1])
 

@@ -1043,3 +1043,19 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .qt-covs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2);margin-top:var(--sp-3)}
 .qt-cov{border:1px solid var(--line2);border-radius:var(--r-1);padding:var(--sp-2)}
 .qt-mid{font:600 var(--fs-lg) var(--mono);color:var(--ink)}
+
+/* Regime by half-hour (Bias): one cell per paste slot of the last five ledger days, from the levels ledger */
+.lg{display:grid;gap:3px;margin-top:6px}
+.lg-row{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:8px}
+.lg-day{font-size:12px;color:var(--ink3);white-space:nowrap}
+.lg-cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;min-width:0}
+.lg-c{display:block;height:18px;border-radius:2px;background:var(--line2)}
+.lg-c.pos{background:var(--pos)}
+.lg-c.neg{background:var(--neg)}
+.lg-c.ind{background:var(--ink3)}
+.lg-c.none{background:repeating-linear-gradient(135deg,var(--line3) 0 2px,transparent 2px 5px)}
+.lg-c.cash{box-shadow:inset 0 -2px 0 var(--ink2)}
+.lg-axis .lg-cells{height:14px;position:relative}
+.lg-axis .lg-cells span{position:absolute;top:0;font-size:11px;color:var(--ink3);white-space:nowrap;transform:translateX(-50%)}
+.lg-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px;color:var(--ink3)}
+.lg-legend i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
