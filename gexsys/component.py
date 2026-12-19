@@ -60,7 +60,8 @@ def _calendar(now: datetime) -> dict:
             # holidays when the futures still trade until 13:00, and evenings with no session (before New Year's Day...)
             "globex_mornings": sorted(d.isoformat() for d in hol if marketcal.globex_morning(d)),
             "no_evening": sorted((d - timedelta(days=1)).isoformat() for d in hol if not marketcal.globex_morning(d)),
-            # the cash sessions around now and every change of the futures session over the next 9 days, in UTC:
+            # the cash sessions around now and every change of the futures session from 4 days back (a replay over a weekend
+            # judges a snapshot's age by the state at its minute: the Cockpit) to 9 days ahead, in UTC:
             # the page reads open, close and state from here and never assumes a time
             "sessions": [{"date": d.isoformat(), "open": _utc(marketcal.rth_open_dt(d)), "close": _utc(marketcal.rth_close_dt(d)),
                           "early": d in marketcal.early_closes(d.year), "roll_week": marketcal.roll_week(d)}
@@ -69,7 +70,7 @@ def _calendar(now: datetime) -> dict:
             # opened at or before it) and flags a reading from before the current or most recent session
             "past_sessions": [{"date": d.isoformat(), "open": _utc(marketcal.rth_open_dt(d)), "close": _utc(marketcal.rth_close_dt(d))}
                               for d in _sessions_before(now.astimezone(marketcal.NY).date(), 10)],
-            "states": [[_utc(t), s] for t, s in marketcal.state_changes(now - timedelta(days=1), now + timedelta(days=9))]}
+            "states": [[_utc(t), s] for t, s in marketcal.state_changes(now - timedelta(days=4), now + timedelta(days=9))]}
 
 
 def _sessions_before(d, n: int) -> list:
