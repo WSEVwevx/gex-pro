@@ -3924,14 +3924,19 @@ function ckState(){
   // in a replay: every level of the newest snapshot this PC saved by then (/api/levels-at, with that snapshot's own
   // mapping and σ); the public site keeps only zero gamma and the walls for past times (the heatmap's columns)
   // (futures prices only: a snapshot saved without a futures mapping has index levels, which the chart can't show)
-  const rpOk = ckReplay != null && ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.levels && ckRpLv.space === "futures";
+  // while a new minute's answer loads, an answer already had stays (no ladder collapsing to three levels at every step
+  // of a drag: owner, 18 Dec 2026): the newest snapshot among them saved by the new minute, never a later one (ckRpHeld)
+  const exact = ckReplay != null && ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market;
+  const held = ckReplay != null && !exact ? ckRpHeld(ckRpSeen, ckReplay, market, Date.now()) : null;
+  if(held) ckRpLv = held;
+  const rpHeld = !!held, rpOk = rpHeld || (exact && ckRpLv.levels && ckRpLv.space === "futures");
   const lv = rpOk ? {regime: ckRpLv.regime, ...ckRpLv.levels} : ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   // the newest price there is: the 1-minute candle's close, or the quote tape's futures last when that is newer
   const q = quotes && (quotes.quotes || []).find(x => x.symbol === market + "=F" && !x.stale && x.price != null), qT = q ? Date.parse(q.time) : 0;
   const useQ = q && ckReplay == null && (!c || qT > (c[0] + 60) * 1000);
-  return {w, s, M, S, lv, sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
+  return {w, s, M, S, lv, sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
     ph: ckPhase(Date.now(), data && data.calendar, s && s.asof)};
 }
 function ckLevels(lv){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], ["0DTE flip", lv.flip], ["Ab1", lv.Ab1], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW]]; }
@@ -3942,19 +3947,36 @@ function ckLens(price){
 }
 // the replay's levels: fetched for the slider's minute (at most one request in flight per pause while dragging)
 let ckRpLv = null, ckRpTimer = 0;
+// the answers had, by market and minute, for CK_RP_KEEP_MS (a cloud capture pulled later can add a snapshot to a past
+// minute); a minute seen again is shown at once, without a request
+const ckRpSeen = new Map(), CK_RP_KEEP_MS = 10 * 60 * 1000, CK_RP_MAX = 600;
+// the answer to show while minute t (unix s) loads: of those had for market mk, with futures levels, the newest snapshot
+// saved by t (never a snapshot saved after t: no look-ahead); null when there is none
+function ckRpHeld(seen, t, mk, now){
+  let best = null;
+  for(const a of seen.values()){
+    if(a.market !== mk || !a.levels || a.space !== "futures" || !a.asof || now - a.got > CK_RP_KEEP_MS) continue;
+    const at = Date.parse(a.asof);
+    if(at <= t * 1000 && (!best || at > Date.parse(best.asof))) best = a;
+  }
+  return best;
+}
 function ckRpWant(t){
   if(STATIC || t == null || (ckRpLv && ckRpLv.t === t && ckRpLv.market === market && !(ckRpLv.retry && Date.now() > ckRpLv.retry))) return;
-  const mk = market;
+  const mk = market, had = ckRpSeen.get(mk + "|" + t);
+  if(had && Date.now() - had.got <= CK_RP_KEEP_MS){ ckRpLv = had; return; }
   clearTimeout(ckRpTimer);
   ckRpTimer = setTimeout(async () => {
     let got, failed = false;
     try { got = await (await fetch(`/api/levels-at?market=${encodeURIComponent(mk)}&t=${t}`)).json(); }
     catch(e){ got = {unavailable: offline()}; failed = true; }
-    if(ckReplay !== t || market !== mk) return;
     if(!got.levels && !got.unavailable){ got = {unavailable: got.error || "no answer from this PC"}; failed = true; }
     else if(got.levels && got.space !== "futures") got = {unavailable: "the snapshot saved by then has no futures mapping"};
     // a failure is shown, and asked again at a render 15 s later (an answer, even "unavailable", is kept for the minute)
-    ckRpLv = {...got, t, market: mk, retry: failed ? Date.now() + 15000 : 0};
+    const a = {...got, t, market: mk, got: Date.now(), retry: failed ? Date.now() + 15000 : 0};
+    if(!failed){ ckRpSeen.set(mk + "|" + t, a); if(ckRpSeen.size > CK_RP_MAX) ckRpSeen.delete(ckRpSeen.keys().next().value); }
+    if(ckReplay !== t || market !== mk) return;
+    ckRpLv = a;
     if(page === "cockpit") renderCockpit();
   }, ckDrag ? 150 : 0);
 }
@@ -4194,7 +4216,30 @@ function ckCurtainAt(t){
   if(ckCurtain.requestUpdate) ckCurtain.requestUpdate();
 }
 
+// the replay slider stays under the pointer (owner, 18 Dec 2026: it moved while dragging). Cards above it changed height
+// (the replay badge, the gauges' note) and cards below it too, which moved the page's scroll near its end. So: during a
+// replay the page and the gauges keep at least their live heights, and after each render the scroll is moved by however
+// far the slider moved, while the slider is in use or a replay is on
+let ckFrozen = false;
+function ckFreeze(on){
+  // the browser's own scroll anchoring is off meanwhile: it moved the page after this correction (11 px at a time)
+  const v = $("cockpitView"), g = $("ckGau"), sc = v.closest("main");
+  if(on && !ckFrozen){ ckFrozen = true; v.style.minHeight = v.offsetHeight + "px"; if(g) g.style.minHeight = g.offsetHeight + "px"; if(sc) sc.style.overflowAnchor = "none"; }
+  else if(!on && ckFrozen){ ckFrozen = false; v.style.minHeight = ""; if(g) g.style.minHeight = ""; if(sc) sc.style.overflowAnchor = ""; }
+}
 function renderCockpit(){
+  const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
+  ckFreeze(ckReplay != null);
+  ckRender();
+  const rp2 = $("ckRp"), sc = rp2 && rp2.closest("main");
+  if(keep && rp2 && sc){
+    const d = rp2.getBoundingClientRect().top - y0; if(Math.abs(d) >= 0.5) sc.scrollTop += d;
+    // at the page's end there may be no room left to scroll: the frozen page grows by what is missing, then scrolls
+    const left = rp2.getBoundingClientRect().top - y0, v = $("cockpitView");
+    if(left >= 0.5 && ckFrozen){ v.style.minHeight = (parseFloat(v.style.minHeight) || v.offsetHeight) + Math.ceil(left) + "px"; sc.scrollTop += left; }
+  }
+}
+function ckRender(){
   ckView = ckHm && ckReplay != null ? ckAt(ckHm, ckReplay) : ckHm;
   ckRpWant(ckReplay);
   const k = ckState(), ph = k.ph;
@@ -4249,7 +4294,7 @@ function renderCockpit(){
     return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${esc(r.name)}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
       <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET · ` : ""}${ckSg(r.pts, 0)} pts · ${ckSg(r.sig, 2)}σ</span>${ckBandLine(bands, r, k.sigma)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
-  $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `levels of the snapshot saved ${asof} ET, ${Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000)} min before`
+  $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000)} min before`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
       : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
