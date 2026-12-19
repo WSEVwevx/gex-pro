@@ -235,7 +235,7 @@ class RibbonDrag(unittest.TestCase):
         self.assertIn("sc.scrollTop += d", rc)                                # the scroll follows the slider's move
         self.assertIn("ckReplay != null || document.activeElement === rp", rc)
         fz = piece("function ckFreeze(")
-        self.assertIn('sc.style.overflowAnchor = "none"', fz)                 # no browser anchoring on top of it
+        self.assertIn('sc.classList.add("ck-noanchor")', fz)                  # no browser anchoring on top of it
         self.assertIn('v.style.minHeight = ""', fz)                           # released back at live
 
 

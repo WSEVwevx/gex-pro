@@ -4224,8 +4224,8 @@ let ckFrozen = false;
 function ckFreeze(on){
   // the browser's own scroll anchoring is off meanwhile: it moved the page after this correction (11 px at a time)
   const v = $("cockpitView"), g = $("ckGau"), sc = v.closest("main");
-  if(on && !ckFrozen){ ckFrozen = true; v.style.minHeight = v.offsetHeight + "px"; if(g) g.style.minHeight = g.offsetHeight + "px"; if(sc) sc.style.overflowAnchor = "none"; }
-  else if(!on && ckFrozen){ ckFrozen = false; v.style.minHeight = ""; if(g) g.style.minHeight = ""; if(sc) sc.style.overflowAnchor = ""; }
+  if(on && !ckFrozen){ ckFrozen = true; v.style.minHeight = v.offsetHeight + "px"; if(g) g.style.minHeight = g.offsetHeight + "px"; if(sc) sc.classList.add("ck-noanchor"); }
+  else if(!on && ckFrozen){ ckFrozen = false; v.style.minHeight = ""; if(g) g.style.minHeight = ""; if(sc) sc.classList.remove("ck-noanchor"); }
 }
 function renderCockpit(){
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
