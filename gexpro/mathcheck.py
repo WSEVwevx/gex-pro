@@ -20,6 +20,8 @@ the raw inputs with the engine (CLAUDE.md, Proof):
 When (due): outside the cash session and the hour before it, once after each cash close (AFTER_CLOSE later), and again RETRY later when a
 step did not finish (no network, a timeout). The last run and a short history are kept in mathcheck.json beside the
 snapshots, so a restart shows the last result with its time instead of "not run yet". Never Cboe or Nasdaq: --local.
+The steps run with GEX_TRADIER off, so the audit never asks Tradier beside the app's own passes on the one key; a step
+that passes TIMEOUT is stopped with every process it started.
 
 Starting a run by hand needs the header X-GEX-Action: 1. A page on another site cannot send it without a CORS
 preflight, which this server never answers, so only INTRAQ's own page can start one."""
@@ -74,6 +76,19 @@ def verdict(step: str, code: int, out: str) -> tuple[str, str]:
     if word == "FAIL":
         return "differences", summary
     return "did not finish", summary or f"exit {code}"
+
+
+def kill_tree(pid: int) -> None:
+    """Stop a step and every process it started (on Windows a killed parent leaves its children running)."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    else:
+        import signal
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def due(now: datetime, last: Optional[dict]) -> bool:
@@ -139,13 +154,20 @@ class MathCheckComponent:
     # ---------------------------------------------------------------- running
     @staticmethod
     def _subprocess(args: list[str]) -> tuple[int, str]:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        # GEX_TRADIER off for the steps: the audit then fetches the OCC chains only, never Tradier beside the app's own
+        # passes on the one key (the Tradier path is the tradier step's recount, from the saved responses)
+        env = dict(os.environ, GEX_TRADIER="0")
+        new_group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        p = subprocess.Popen([sys.executable, *args], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | new_group,
+                             start_new_session=not new_group)
         try:
-            r = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, timeout=TIMEOUT,
-                               creationflags=flags)
+            out, _ = p.communicate(timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
-            return -1, f"stopped after {TIMEOUT:.0f} s"
-        return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
+            kill_tree(p.pid)                          # check.py and the tool it started: nothing left running
+            out, _ = p.communicate()
+            return -1, f"stopped after {TIMEOUT:.0f} s\n" + out.decode("utf-8", "replace")
+        return p.returncode, out.decode("utf-8", "replace")
 
     def run_all(self) -> None:
         t0 = time.monotonic()

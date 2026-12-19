@@ -102,6 +102,30 @@ class Check(unittest.TestCase):
         self.assertEqual(len(c.state["checks"][0]["tail"]), M.TAIL)
 
 
+class Process(unittest.TestCase):
+    """The real subprocess: Tradier off for the steps (the audit asks OCC only), and a step past TIMEOUT stopped with
+    every process it started."""
+    def test_tradier_is_off_for_the_steps(self):
+        code, out = M.MathCheckComponent._subprocess(["-c", "import os; print(os.environ.get('GEX_TRADIER'))"])
+        self.assertEqual((code, out.strip()), (0, "0"))
+
+    def test_a_timeout_stops_the_whole_tree(self):
+        import tempfile
+        mark = Path(tempfile.mkdtemp()) / "child.txt"
+        self.addCleanup(__import__("shutil").rmtree, mark.parent, True)
+        child = f"import time; time.sleep(3); open({str(mark)!r}, 'w').write('alive')"
+        old, M.TIMEOUT = M.TIMEOUT, 1.5
+        try:
+            code, out = M.MathCheckComponent._subprocess(
+                ["-c", f"import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {child!r}]); time.sleep(30)"])
+        finally:
+            M.TIMEOUT = old
+        self.assertEqual(code, -1)
+        self.assertIn("stopped after", out)
+        time.sleep(3)
+        self.assertFalse(mark.exists())                       # the child was stopped too
+
+
 class Due(unittest.TestCase):
     """Once after each cash close (+30 min), outside the session and the hour before it; again 2 h after a step that
     did not finish. Fri 18 Dec 2026 closes 16:00 ET; Thu 24 Dec 2026 is an early close (13:00 ET)."""
