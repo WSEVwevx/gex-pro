@@ -9,8 +9,10 @@ How it runs:
      marketcal) and starts the private repo's capture.yml with that time. It only dispatches: it never sees a key or
      any data. Public runs are free; GitHub's own schedule is unreliable here (cloud.yml notes 1 run of about 70).
   2. capture.yml is skipped, at no cost, while this PC captures: the PC keeps the private repo's variable
-     PC_ACTIVE_UNTIL a few minutes ahead (CloudCapture.heartbeat) whenever its Tradier pass worked in the last
-     3 minutes. Otherwise it runs `python -m gexpro cloud-capture` at the newest tested public commit: the same
+     PC_ACTIVE_UNTIL at its last good Tradier pass + its own cadence in that session state + 3 minutes
+     (CloudCapture.heartbeat, cover_s), never past the next 9:20 seal (10 minutes before the open), which runs every
+     trading day, PC on or off: GitHub's upload time proves the plan's inputs were fixed before the open. Otherwise it
+     runs `python -m gexpro cloud-capture` at the newest tested public commit: the same
      pipeline as the PC (gexsys/pipeline.py run_once), every response kept byte for byte (tradier_raw), each
      snapshot marked "capture": "cloud". It uploads one tar.gz per capture, with its SHA-256, to the private
      release cloud-YYYYMMDD (ET day).
@@ -25,11 +27,14 @@ How it runs:
      Each pull scans back to the day before its last good pull, however long the PC was off.
 
 Capture times: 10 minutes before the open (the plan's inputs), every 15 minutes in the session, and 20 minutes after
-the close (grading and history). About 28 a day. A capture takes about 2 minutes of the private repo's 2,000 free
-minutes a month, and none while the PC captures.
+the close (grading and history). About 28 a day. Each capture asks both markets at once on one limiter: 115 calls a
+minute with the PC off (the key allows 120), the PC's own 90 at the seal, when the PC may be passing too; the job then
+fits in a billed minute (owner, STOP 1, 14 Dec 2026: "Budget" approved, about 1,240 minutes a month at 100% PC off).
+None runs while the PC captures, except the seal.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -53,8 +58,10 @@ log = logging.getLogger(__name__)
 PRE_OPEN = timedelta(minutes=10)       # before the open: the plan's inputs
 EVERY = timedelta(minutes=15)          # in the session
 AFTER_CLOSE = timedelta(minutes=20)    # after the close: grading and history
-COVER_S = 12 * 60                      # the PC's heartbeat covers this far ahead...
-BEAT_S = 3 * 60                        # ...renewed this often while its Tradier pass worked within BEAT_S
+BEAT_S = 3 * 60                        # the PC's heartbeat is renewed at most this often...
+MARGIN_S = 3 * 60                      # ...to its last good pass + its cadence + this (cover_s)
+CLOUD_PER_MIN = 115                    # the cloud's pace with the PC off: the key allows 120 a minute (X-Ratelimit)
+SEAL_PER_MIN = 90                      # at the seal the PC may pass too: its own pace (gexsys/providers/tradier.py)
 PULL_S = 10 * 60
 KEEP_DAYS = 10                         # releases looked at by each pull
 KEY_FILE = Path.home() / ".tradier_key"     # only its date is read here (gexsys/providers/tradier.py reads the key)
@@ -82,6 +89,37 @@ def slots(d: date) -> list[datetime]:
         t += EVERY
     out.append(c + AFTER_CLOSE)
     return [x.astimezone(timezone.utc) for x in out]
+
+
+def seal(d: date) -> Optional[datetime]:
+    """Day d's seal: the capture 10 minutes before the open (UTC-aware), or None on a day without a session."""
+    s = slots(d)
+    return s[0] if s else None
+
+
+def next_seal(now: datetime) -> Optional[datetime]:
+    """The first seal after now, within the next two weeks."""
+    d0 = now.astimezone(marketcal.NY).date()
+    return next((t for i in range(15) if (t := seal(d0 + timedelta(days=i))) and t > now), None)
+
+
+def at_seal(now: datetime) -> bool:
+    """now is from a minute before the day's seal to 5 minutes after its open: the seal's capture (also when GitHub
+    starts it late), when the PC may pass too (overnight at :00 and :30, then at the open)."""
+    d = now.astimezone(marketcal.NY).date()
+    s = seal(d)
+    return s is not None and s - timedelta(minutes=1) <= now < marketcal.rth_open_dt(d) + timedelta(minutes=5)
+
+
+@functools.lru_cache(maxsize=None)
+def cover_s(state: str) -> int:
+    """How long after its last good Tradier pass the PC still counts as capturing, by that pass's session state: its
+    own cadence (the Tradier tier in the session, renewed every BEAT_S; the configs' refresh otherwise) + MARGIN_S."""
+    from gexsys import config as cfgmod
+    from gexsys.providers.tradier import TIER_RTH_S
+    r = cfgmod.load(Path(__file__).resolve().parent.parent / FREE_CONFIGS[0]).refresh
+    every = {"RTH": TIER_RTH_S + BEAT_S, "ETH": r.eth_seconds}.get(state, r.closed_seconds)
+    return int(every + MARGIN_S)
 
 
 def next_slot(now: datetime) -> datetime:
@@ -118,18 +156,31 @@ def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> 
     from gexsys.providers.tradier_raw import RawStore
     if not tradier.cloud_capture_here():
         raise RuntimeError("cloud capture runs only in the private repo's capture job")
+    from gexsys.providers.base import RateLimiter
     out = Path(out)
+    now = now or datetime.now(timezone.utc)
     raw, store = RawStore(out / "tradier_raw"), CloudStore(str(out / "snapshots"))
-    report = {"started": (now or datetime.now(timezone.utc)).isoformat(), "markets": {}}
-    for path in configs:
-        cfg = cfgmod.load(path)
-        p = tradier.TradierProvider(raw=raw, yahoo=tradier.yahoo_price)
+    pace = SEAL_PER_MIN if at_seal(now) else CLOUD_PER_MIN
+    limiter = RateLimiter(pace, burst=5)       # both markets on one limiter: each calculates while the other fetches
+    report = {"started": now.isoformat(), "markets": {}, "pace_per_min": pace}
+    cfgs = [cfgmod.load(path) for path in configs]
+
+    def one(cfg) -> None:
+        p = tradier.TradierProvider(raw=raw, yahoo=tradier.yahoo_price, limiter=limiter)
+        t0 = time.monotonic()
         try:
             s = run_once(cfg, p, store)["summary"]
-            report["markets"][cfg.market] = {"asof": s["asof"], "status": s["status"], "calls": p.calls,
-                                             "warnings": len(s.get("warnings") or [])}
+            got = {"asof": s["asof"], "status": s["status"], "calls": p.calls, "warnings": len(s.get("warnings") or [])}
         except Exception as e:                    # noqa: BLE001 - one market's failure must not lose the other
-            report["markets"][cfg.market] = {"error": f"{type(e).__name__}: {str(e)[:200]}", "calls": p.calls}
+            got = {"error": f"{type(e).__name__}: {str(e)[:200]}", "calls": p.calls}
+        report["markets"][cfg.market] = dict(got, seconds=round(time.monotonic() - t0, 1))
+
+    threads = [threading.Thread(target=one, args=(c,), name=f"capture-{c.market}") for c in cfgs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    report["markets"] = {c.market: report["markets"][c.market] for c in cfgs}    # the configs' order, whoever ended first
     report["raw_saved"], report["raw_failed"] = raw.saved, raw.failed
     atomic.write_text(out / "report.json", json.dumps(report, indent=1, sort_keys=True))
     return report
@@ -259,21 +310,35 @@ class CloudCapture:
         """Why this PC's last Tradier pass failed, when a market's newest pass failed; else None."""
         return next((str(e) for p in self._providers() if (e := getattr(p, "last_error", None))), None)
 
+    def cover_until(self, ok: datetime, now: datetime) -> int:
+        """PC_ACTIVE_UNTIL for a last good pass at ok: ok + cover_s(its session state), never at or past the next seal
+        (it runs PC on or off). Unix seconds."""
+        until = ok + timedelta(seconds=cover_s(marketcal.session_state(ok)))
+        s = next_seal(now)
+        if s is not None and until >= s:
+            until = s - timedelta(seconds=1)
+        return int(until.timestamp())
+
     def heartbeat(self, now: Optional[datetime] = None) -> bool:
-        """While this PC's Tradier pass works, keep PC_ACTIVE_UNTIL (unix seconds) COVER_S ahead, renewed every
-        BEAT_S: the private repo skips its captures until then. True when it was renewed now."""
+        """While this PC's Tradier pass works, keep PC_ACTIVE_UNTIL (unix seconds) at cover_until: the private repo
+        skips its captures until then. Set when the value changes, at most every BEAT_S; nothing once the cover has
+        run out (the PC is behind: the cloud takes over at its next capture time). This app is the variable's only
+        writer, so an unchanged value is not sent again. True when it was set now."""
         now = now or self._now()
         ok = self._live_ok()
         if ok and (not self.state.get("tradier_ok_at") or datetime.fromisoformat(self.state["tradier_ok_at"]) < ok):
             self.state["tradier_ok_at"] = ok.isoformat()           # saved with the state (the loop saves each minute)
-        if ok is None or (now - ok).total_seconds() > BEAT_S:
+        if ok is None:
+            return False
+        until = self.cover_until(ok, now)
+        if until <= now.timestamp() or until == self.state.get("beat_until"):
             return False
         last = self.state.get("beat_at")
         if last and (now - datetime.fromisoformat(last)).total_seconds() < BEAT_S:
             return False
         try:
-            self.gh.run(["variable", "set", "PC_ACTIVE_UNTIL", "-R", REPO, "--body", str(int(now.timestamp()) + COVER_S)])
-            self.state.update(beat_at=now.isoformat(), beat_error=None)
+            self.gh.run(["variable", "set", "PC_ACTIVE_UNTIL", "-R", REPO, "--body", str(until)])
+            self.state.update(beat_at=now.isoformat(), beat_until=until, beat_error=None)
             return True
         except RuntimeError as e:
             self.state["beat_error"] = str(e)[:200]
@@ -482,9 +547,11 @@ class CloudCapture:
         st, now = self.state, self._now()
         runs = st.get("runs") or {}
         n = len(st.get("imported") or {})
-        beat = st.get("beat_at")
-        cover = (f"this PC is capturing (the cloud waits until {marketcal.clock(datetime.fromisoformat(beat) + timedelta(seconds=COVER_S))} ET)"
-                 if beat and (now - datetime.fromisoformat(beat)).total_seconds() < COVER_S else
+        until = st.get("beat_until")
+        cover = (f"this PC is capturing (the cloud waits until "
+                 f"{marketcal.clock(datetime.fromtimestamp(until, timezone.utc))} ET; the seal 10 minutes before the "
+                 f"open runs anyway)"
+                 if isinstance(until, int) and until > now.timestamp() else
                  "this PC is not capturing now: the cloud captures every 15 minutes in the session")
         detail = (f"{cover}. {n} cloud capture{'' if n == 1 else 's'} brought in"
                   + (f"; this month {runs.get('captured', 0)} capture{'' if runs.get('captured') == 1 else 's'}"
@@ -493,8 +560,9 @@ class CloudCapture:
                      f"{MINUTES_FREE:,} free minutes (from run times"
                      + (f", counted {marketcal.clock(datetime.fromisoformat(runs['at']))} ET" if runs.get("at") else "")
                      + ")" if runs else "")
-                  + f". Captures 10 minutes before the open, every 15 minutes in the session and 20 minutes after "
-                    f"the close, in the private repo {REPO}; the PC's own captures always win.")
+                  + f". Captures 10 minutes before the open (every trading day: the seal), every 15 minutes in the "
+                    f"session and 20 minutes after the close, in the private repo {REPO}; the PC's own captures "
+                    f"always win.")
         streak = runs.get("failed_in_a_row") or 0
         failing = streak and (f"the last {streak} cloud capture{'' if streak == 1 else 's'} failed"
                               + (f", since {when_et(runs['failing_since'])}" if runs.get("failing_since") else "")

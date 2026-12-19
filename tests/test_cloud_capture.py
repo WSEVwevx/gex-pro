@@ -228,17 +228,48 @@ class Heartbeat(unittest.TestCase):
         now = et(2026, 12, 8, 10, 0)
         with tempfile.TemporaryDirectory() as tmp:
             gh = FakeGh({})
-            ws = {"NQ": self.worker(now - timedelta(seconds=50)), "ES": self.worker(None)}
+            ok = now - timedelta(seconds=50)
+            ws = {"NQ": self.worker(ok), "ES": self.worker(None)}
             c = cc.CloudCapture(Path(tmp), workers=lambda: ws, gh=gh)
             self.assertTrue(c.heartbeat(now))
+            # in the session: the Tradier tier (60 s) + one renewal (3 min) + 3 minutes after the last good pass
             self.assertEqual(gh.calls[-1], ["variable", "set", "PC_ACTIVE_UNTIL", "-R", "WSEVwevx/gex-pro-data",
-                                            "--body", str(int(now.timestamp()) + 720)])
-            self.assertFalse(c.heartbeat(now + timedelta(minutes=2)))          # renewed every 3 minutes
-            ws["NQ"] = self.worker(now)
+                                            "--body", str(int(ok.timestamp()) + 420)])
+            ws["NQ"] = self.worker(now + timedelta(minutes=1))
+            self.assertFalse(c.heartbeat(now + timedelta(minutes=2)))          # at most every 3 minutes
             self.assertTrue(c.heartbeat(now + timedelta(minutes=3)))
+            self.assertFalse(c.heartbeat(now + timedelta(minutes=6)))          # same pass, same value: not set again
             ws["NQ"] = self.worker(now - timedelta(minutes=10))                 # Tradier failing here: the cloud takes over
             self.assertFalse(c.heartbeat(now + timedelta(minutes=10)))
             self.assertEqual(len(gh.calls), 2)
+
+    def test_overnight_the_cover_is_the_half_hour_pass_and_the_seal_always_runs(self):
+        # 14 Dec 2026: the 9:20 and the 9:30 AM ET captures both ran with the PC on (a 12-minute cover from a pass every
+        # 30 minutes). Now the 9:00:40 pass covers to 9:33:40, but never the 9:20 seal.
+        ok = et(2026, 12, 14, 9, 0) + timedelta(seconds=40)
+        with tempfile.TemporaryDirectory() as tmp:
+            gh = FakeGh({})
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {"NQ": self.worker(ok)}, gh=gh)
+            self.assertTrue(c.heartbeat(ok + timedelta(seconds=20)))
+            seal = cc.seal(date(2026, 12, 14))
+            self.assertEqual(seal, et(2026, 12, 14, 9, 20))
+            self.assertEqual(int(gh.calls[-1][-1]), int(seal.timestamp()) - 1)        # the seal runs, PC on or off
+            self.assertTrue(c.heartbeat(et(2026, 12, 14, 9, 21)))
+            until = int(gh.calls[-1][-1])
+            self.assertEqual(until, int(ok.timestamp()) + 33 * 60)                     # 30-minute cadence + 3 minutes
+            self.assertGreater(until, et(2026, 12, 14, 9, 30).timestamp())             # the 9:30 capture is skipped
+            # the cover never reaches a later seal either: Friday's last pass before a weekend
+            fri = et(2026, 12, 18, 16, 59)
+            self.assertLess(cc.CloudCapture(Path(tmp), workers=lambda: {}, gh=FakeGh({})).cover_until(fri, fri),
+                            cc.seal(date(2026, 12, 21)).timestamp())
+
+    def test_the_cover_follows_the_pcs_cadence(self):
+        self.assertEqual(cc.cover_s("RTH"), 60 + 180 + 180)
+        self.assertEqual(cc.cover_s("ETH"), 1800 + 180)
+        self.assertEqual(cc.cover_s("CLOSED"), 3600 + 180)
+        self.assertEqual(cc.cover_s("HOLIDAY"), 3600 + 180)
+        # in the session the PC that stops is replaced at the next capture: the cover is shorter than the gap
+        self.assertLess(cc.cover_s("RTH"), cc.EVERY.total_seconds())
 
     def test_the_last_good_pass_outlives_a_restart_but_never_renews_the_cover(self):
         now = et(2026, 12, 12, 21, 50)
@@ -258,10 +289,59 @@ class Heartbeat(unittest.TestCase):
             self.assertEqual(c.tradier_error(), "HTTP 401: refused")
             self.assertIsNone(cc.CloudCapture(Path(tmp), workers=lambda: {"NQ": self.worker(None)}, gh=FakeGh({})).tradier_error())
 
-    def test_the_cover_beats_the_gap_between_captures(self):
-        # renewed every 3 minutes for 12: the cloud waits at most one capture after the PC stops
-        self.assertLess(cc.COVER_S, cc.EVERY.total_seconds())
-        self.assertLess(cc.BEAT_S, cc.COVER_S)
+    def test_the_page_says_until_when_the_cloud_waits(self):
+        now = et(2026, 12, 8, 10, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            c = cc.CloudCapture(Path(tmp), workers=lambda: {"NQ": self.worker(now - timedelta(seconds=30))}, gh=FakeGh({}),
+                                clock=lambda: now.timestamp())
+            c.started = True
+            c.heartbeat(now)
+            detail = c.sources()[0]["detail"]
+            self.assertIn("this PC is capturing (the cloud waits until 10:06 AM ET; the seal 10 minutes before the open "
+                          "runs anyway)", detail)
+            c.clock = lambda: (now + timedelta(minutes=8)).timestamp()
+            self.assertIn("this PC is not capturing now", c.sources()[0]["detail"])
+
+
+class Pace(unittest.TestCase):
+    """Both markets at once on one limiter: 115 a minute with the PC off, the PC's 90 at the seal."""
+    def run_capture(self, now):
+        seen = {"limiters": [], "threads": set()}
+
+        class P:
+            def __init__(self, raw=None, yahoo=None, limiter=None):
+                seen["limiters"].append(limiter)
+                self.calls = 3
+
+        def run_once(cfg, p, store):
+            import threading
+            seen["threads"].add(threading.current_thread().name)
+            return {"summary": {"asof": now.isoformat(), "status": "OK", "warnings": []}}
+
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "WSEVwevx/gex-pro-data", "GEX_TRADIER_CLOUD": "1"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env), \
+                mock.patch.object(tradier, "TradierProvider", P), mock.patch("gexsys.pipeline.run_once", run_once):
+            os.environ.pop("GEX_NO_LSE", None)
+            rep = cc.capture(Path(tmp), configs=[str(ROOT / "configs" / "free_nq.json"),
+                                                 str(ROOT / "configs" / "free_es.json")], now=now)
+        return rep, seen
+
+    def test_the_cloud_paces_at_115_and_runs_both_markets_at_once(self):
+        rep, seen = self.run_capture(et(2026, 12, 8, 10, 0))
+        self.assertEqual(rep["pace_per_min"], 115)
+        self.assertEqual(list(rep["markets"]), ["NQ", "ES"])
+        self.assertIs(seen["limiters"][0], seen["limiters"][1])                 # one limiter for both
+        self.assertAlmostEqual(seen["limiters"][0].interval, 60 / 115)
+        self.assertEqual(seen["threads"], {"capture-NQ", "capture-ES"})
+        self.assertTrue(all("seconds" in m for m in rep["markets"].values()))
+
+    def test_the_seal_keeps_the_pcs_pace(self):
+        rep, seen = self.run_capture(et(2026, 12, 8, 9, 20) + timedelta(seconds=40))
+        self.assertEqual(rep["pace_per_min"], 90)
+        self.assertTrue(cc.at_seal(et(2026, 12, 8, 9, 31)))                      # started late by GitHub: still 90
+        self.assertFalse(cc.at_seal(et(2026, 12, 8, 9, 35)))
+        self.assertFalse(cc.at_seal(et(2026, 12, 12, 9, 20)))                   # a Saturday has no seal
+        self.assertLess(cc.CLOUD_PER_MIN, 120)                                    # the key's own limit
 
 
 class Minutes(unittest.TestCase):
