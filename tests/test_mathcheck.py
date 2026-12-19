@@ -1,6 +1,7 @@
 """The math check on the Data health page (gexpro/mathcheck.py) and the server's POST actions. No network: the checks
 are stubbed; the server runs on an ephemeral port on 127.0.0.1."""
 import json
+import os
 import threading
 import time
 import unittest
@@ -162,6 +163,10 @@ class Kept(unittest.TestCase):
         import tempfile
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, self.dir, True)
+        # as on this PC, also when the suite runs on GitHub (there the math check is off: test_local_only)
+        from unittest import mock
+        p = mock.patch.dict(os.environ); p.start(); self.addCleanup(p.stop)
+        os.environ.pop("GITHUB_ACTIONS", None)
 
     def test_a_restart_shows_the_last_run(self):
         c = M.MathCheckComponent(run=lambda args: report(step_of(args)), base=self.dir)
