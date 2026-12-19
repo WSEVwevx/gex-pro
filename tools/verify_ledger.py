@@ -41,6 +41,7 @@ TOL_INDEX, TOL_FUT = 1e-4, 0.01
 TOL_PLAN, TOL_PLAN_NET = 0.006, 0.5
 PLAN_LEVELS = (("zg", "zero_gamma"), ("cw", "call_wall"), ("pw", "put_wall"))
 FROZEN_WINDOW = timedelta(hours=30)
+SCAN_PAST = L.MIN                          # the ledger reads files named up to a minute past the slot
 
 
 def price(v):
@@ -101,15 +102,39 @@ def frozen_file(folder: Path, d: date):
         s = load(f)
         if s and datetime.fromisoformat(s["asof"]) < o and s.get("status") != "UNAVAILABLE" and \
                 isinstance((s.get("futures_map") or {}).get("factor"), (int, float)):
-            return f"{folder.name}/{f.parent.name}/{f.name}"
-    return None
+            return f"{folder.name}/{f.parent.name}/{f.name}", s["futures_map"]
+    return None, None
+
+
+def usable(n, slot: datetime, writer: str) -> bool:
+    """A calculation the slot may hold: not UNAVAILABLE, its own asof at or before the slot, within the age limit."""
+    if not n or n.get("status") == "UNAVAILABLE":
+        return False
+    na = datetime.fromisoformat(n["asof"])
+    return na <= slot and slot - na <= L.age_limit(slot, writer, n.get("capture"))
+
+
+def check_empty(r: dict, snaps: Path, cache: dict) -> list[str]:
+    """An empty row had nothing to hold: no usable calculation on this PC when the row was written (a file that
+    arrived later, such as a cloud capture pulled afterwards, cannot be held: rows are never rewritten)."""
+    slot, writer = datetime.fromisoformat(r["slot"]), r.get("writer") or "pc"
+    written = datetime.fromisoformat(r["written_at"]).timestamp() if r.get("written_at") else None
+    widest = max(L.CLOUD_RTH, max(L.AGE[writer].values()))
+    folder = snaps / f"{r['market']}-{r['source']}"
+    for _, g in snapshots_between(folder, slot - widest - SCAN_PAST, slot + SCAN_PAST):
+        if g not in cache:
+            cache[g] = load(g)
+        if usable(cache[g], slot, writer) and (written is None or g.stat().st_mtime <= written):
+            return [f"{r['market']} {r['source']} {r['slot']}: no calculation, but {g.parent.name}/{g.name} "
+                    f"(asof {cache[g]['asof']}) was usable and already saved"]
+    return []
 
 
 def check_row(r: dict, snaps: Path, cache: dict) -> tuple[list[str], str]:
     """(problems, outcome) for one row: outcome "checked", "empty" (no calculation) or "absent" (file not here)."""
     c = r.get("calc")
     if not c:
-        return [], "empty"
+        return check_empty(r, snaps, cache), "empty"
     where = f"{r['market']} {r['source']} {r['slot']}"
     f = snaps / c["file"]
     s = cache.get(f) or load(f)
@@ -131,29 +156,37 @@ def check_row(r: dict, snaps: Path, cache: dict) -> tuple[list[str], str]:
             bad.append(f"{where}: {k} {v} missing from the row")
         elif abs(have[k]["index"] - v) > TOL_INDEX:
             bad.append(f"{where}: {k} {have[k]['index']} but the snapshot has {v}")
-    m = r.get("map")
-    for k, x in have.items():
-        if m and x.get("fut") is not None and abs(x["fut"] - (x["index"] * m["factor"] + (m.get("offset") or 0.0))) > TOL_FUT:
-            bad.append(f"{where}: {k} futures {x['fut']} but index x factor + offset is "
-                       f"{x['index'] * m['factor'] + (m.get('offset') or 0.0):.2f}")
-    # the newest usable one: none passed over between the chosen calculation and the slot
+    # the newest usable one: none passed over between the chosen calculation and the slot (files are named by their
+    # save time, which can be a little after their asof: the scan reaches SCAN_PAST beyond the slot, as the ledger's)
     folder = snaps / c["file"].split("/")[0]
-    for t, g in snapshots_between(folder, asof + timedelta(microseconds=1), slot):
+    for t, g in snapshots_between(folder, asof + timedelta(microseconds=1), slot + SCAN_PAST):
         n = cache.get(g) or load(g)
         cache[g] = n
-        if not n or n.get("status") == "UNAVAILABLE":
-            continue
-        na = datetime.fromisoformat(n["asof"])
-        if asof < na <= slot and slot - na <= L.age_limit(slot, r.get("writer") or "pc", n.get("capture")):
-            bad.append(f"{where}: a newer usable calculation {na.isoformat()} was passed over")
+        if usable(n, slot, r.get("writer") or "pc") and datetime.fromisoformat(n["asof"]) > asof:
+            bad.append(f"{where}: a newer usable calculation {n['asof']} was passed over")
             break
+    # the futures points from the mapping the row names, read from its own file: the one frozen before the open in
+    # the cash session, else the calculation's own; never the row's copy of it
+    m = r.get("map")
+    fm = None
     if m and str(m.get("kind", "")).startswith("frozen"):
-        d = date.fromisoformat(r["day"])
-        key = (folder, d)
+        key = (folder, date.fromisoformat(r["day"]))
         if key not in cache:
-            cache[key] = frozen_file(folder, d)
-        if m.get("file") != cache[key]:
-            bad.append(f"{where}: mapping frozen from {m.get('file')} but the newest before the open is {cache[key]}")
+            cache[key] = frozen_file(folder, key[1])
+        name, fm = cache[key]
+        if m.get("file") != name:
+            bad.append(f"{where}: mapping frozen from {m.get('file')} but the newest before the open is {name}")
+    elif m:
+        fm = s.get("futures_map")
+    if m and fm:
+        want_f, want_o = fm.get("factor"), fm.get("offset") or 0.0
+        if m.get("factor") != want_f or (m.get("offset") or 0.0) != want_o:
+            bad.append(f"{where}: mapping {m.get('factor')} + {m.get('offset')} but its file has {want_f} + {want_o}")
+        for k, x in have.items():
+            if x.get("fut") is not None and abs(x["fut"] - (x["index"] * want_f + want_o)) > TOL_FUT:
+                bad.append(f"{where}: {k} futures {x['fut']} but index x factor + offset is {x['index'] * want_f + want_o:.2f}")
+    elif m:
+        bad.append(f"{where}: a mapping with no futures map in its file")
     return bad, "checked"
 
 
@@ -172,7 +205,12 @@ def check_plans(root: Path, base: Path) -> tuple[list[str], int, int, list[str]]
         if pa >= o:
             bad.append(f"{where}: its calculation {pa.isoformat()} is not before the open")
         day = base / f"{m}-TRADIER" / f"{d.isoformat()}.jsonl"
-        rows = [json.loads(x) for x in day.read_text(encoding="utf-8").splitlines() if x.strip()] if day.is_file() else []
+        rows = []
+        for x in day.read_text(encoding="utf-8").splitlines() if day.is_file() else []:
+            try:
+                rows.append(json.loads(x))
+            except ValueError:
+                continue                       # a damaged line: the audit (L13) reports it
         r = next((x for x in rows if datetime.fromisoformat(x["slot"]) == o), None)
         if not r or not r.get("calc"):
             continue

@@ -1045,17 +1045,20 @@ body:not(.notes) .hero .expl,body:not(.notes) .stat .s,body:not(.notes) .ladder 
 .qt-mid{font:600 var(--fs-lg) var(--mono);color:var(--ink)}
 
 /* Regime by half-hour (Bias): one cell per paste slot of the last five ledger days, from the levels ledger */
-.lg{display:grid;gap:3px;margin-top:6px}
-.lg-row{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:8px}
-.lg-day{font-size:12px;color:var(--ink3);white-space:nowrap}
-.lg-cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;min-width:0}
-.lg-c{display:block;height:18px;border-radius:2px;background:var(--line2)}
+.lg{display:grid;gap:var(--sp-1);margin-top:var(--sp-2)}
+.lg-row{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:var(--sp-2)}
+.lg-day{font-size:var(--fs-sm);color:var(--ink3);white-space:nowrap}
+.lg-cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);min-width:0}
+.lg-c{display:block;height:18px;background:var(--line2);box-shadow:inset -1px 0 0 var(--panel)}
 .lg-c.pos{background:var(--pos)}
 .lg-c.neg{background:var(--neg)}
+.lg-c.s1{opacity:.4}
+.lg-c.s2{opacity:.7}
 .lg-c.ind{background:var(--ink3)}
 .lg-c.none{background:repeating-linear-gradient(135deg,var(--line3) 0 2px,transparent 2px 5px)}
-.lg-c.cash{box-shadow:inset 0 -2px 0 var(--ink2)}
-.lg-axis .lg-cells{height:14px;position:relative}
-.lg-axis .lg-cells span{position:absolute;top:0;font-size:11px;color:var(--ink3);white-space:nowrap;transform:translateX(-50%)}
-.lg-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px;color:var(--ink3)}
-.lg-legend i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
+.lg-c.pad{background:none}
+.lg-c.cash{box-shadow:inset -1px 0 0 var(--panel),inset 0 -2px 0 var(--ink2)}
+.lg-axis .lg-cells span{justify-self:center;font-size:var(--fs-xs);color:var(--ink3);white-space:nowrap;line-height:1.3}
+.lg-legend{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);margin-top:var(--sp-2);font-size:var(--fs-sm);color:var(--ink3)}
+.lg-legend i{display:inline-block;width:12px;height:12px;border-radius:var(--r-1);vertical-align:-2px;margin-right:var(--sp-1)}
+.lg-legend i.lg-c{box-shadow:none}

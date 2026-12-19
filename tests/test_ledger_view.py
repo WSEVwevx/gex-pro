@@ -148,6 +148,35 @@ class Recount(Base):
         r2 = next(x for x in rows if x["slot"] == et(D, 11, 30).isoformat())
         self.assertEqual(self.check([r2]), [])
 
+    def test_a_wrong_factor_is_caught_even_when_the_points_agree_with_it(self):
+        for r in (next(x for x in self.rows() if (x.get("map") or {}).get("kind", "").startswith("frozen")),
+                  next(x for x in self.rows() if x["calc"] and not (x.get("map") or {}).get("kind", "").startswith("frozen"))):
+            r["map"]["factor"] += 0.0005
+            for x in r["calc"]["levels"]:
+                x["fut"] = round(x["index"] * r["map"]["factor"], 2)          # consistent with the wrong factor
+            got = self.check([r])
+            self.assertTrue(any("but its file has" in p for p in got), r["slot"])
+            self.assertTrue(any("futures" in p for p in got), r["slot"])
+
+    def test_a_file_saved_just_after_the_slot_but_timed_before_it_counts(self):
+        r = next(x for x in self.rows() if x["slot"] == et(D, 12, 0).isoformat())
+        save(self.snaps / "NQ-TRADIER", summ(et(D, 11, 59, 50)), name_time=et(D, 12, 0, 20))   # named 20 s after
+        self.assertTrue(any("passed over" in p for p in self.check([r])))
+
+    def test_an_empty_row_with_a_usable_calculation_already_saved_is_caught(self):
+        slot = et(D + timedelta(days=1), 12, 0)                              # a day with no saved calculation
+        r = {"market": "NQ", "source": "TRADIER", "slot": slot.isoformat(), "writer": "pc", "calc": None,
+             "why": "no usable calculation", "written_at": (slot + timedelta(minutes=3)).isoformat()}
+        self.assertEqual(self.check([r]), [])                                # nothing usable was there
+        f = save(self.snaps / "NQ-TRADIER", summ(datetime.fromisoformat(r["slot"]) - timedelta(minutes=2)))
+        late = datetime.fromisoformat(r["written_at"]).timestamp() + 60
+        import os
+        os.utime(f, (late, late))                                            # saved after the row: never a miss
+        self.assertEqual(self.check([r]), [])
+        early = datetime.fromisoformat(r["written_at"]).timestamp() - 60
+        os.utime(f, (early, early))
+        self.assertTrue(any("was usable and already saved" in p for p in self.check([r])))
+
     def test_a_mapping_not_the_frozen_one_is_caught(self):
         r = next(x for x in self.rows() if (x.get("map") or {}).get("kind", "").startswith("frozen"))
         r["map"]["file"] = "NQ-TRADIER/20261216/000000_000000.json"
