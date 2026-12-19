@@ -12,8 +12,8 @@ LOOKS = ["holo", "classic", "field", "space"]
 
 class Settings(unittest.TestCase):
     def test_page_wired_in(self):
-        self.assertIn('"health", "settings"];', JS)
-        self.assertIn('["settings", "Settings", "SET"]];', JS)
+        self.assertIn('"health", "settings", "sandbox"];', JS)
+        self.assertIn('["settings", "Settings", "SET"], ["sandbox", "Sandbox", "SBX"]];', JS)
         self.assertIn('<button role="tab" data-p="settings"', HTML)
         self.assertIn('<div id="settingsView" hidden>', HTML)
         self.assertIn("settings: {title:", JS)
@@ -27,7 +27,7 @@ class Settings(unittest.TestCase):
 
     def test_each_drawn_look_has_rules(self):
         for u in ("holo", "field", "space"):
-            self.assertIn(f':root[data-ui="{u}"] main .card{{', CSS)
+            self.assertIn(f':root[data-ui="{u}"] main :is(.card,.sbx-tile){{', CSS)   # a Sandbox tile wears the look's frame
         self.assertNotIn('data-ui="classic"]', CSS)                  # Classic is the look before Holo: no rules
 
     def test_radio_state_follows_the_choice(self):

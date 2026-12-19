@@ -147,7 +147,7 @@ class Layout(unittest.TestCase):
         self.assertIn(".grid2.eq,.qt-grid.eq{align-items:stretch}", CSS)
         for row in ('<section class="grid2 plan-row eq" id="planRow">', '<div class="grid2 drv-top eq">', '<div class="qt-grid eq">'):
             self.assertIn(row, HTML)
-        self.assertRegex(HTML, r'<div class="grid2 mt-3 eq">\s*<section class="card" data-help="study_levels">')
+        self.assertRegex(HTML, r'<div class="grid2 mt-3 eq">\s*<section class="card" data-help="study_levels"[ >]')
 
     def test_settings_preview_labels_fit(self):
         # L2: Holo's capitals made "σ to zero gamma" 111 px in an 89 px box at 1366

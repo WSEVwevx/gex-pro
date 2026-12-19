@@ -13,14 +13,14 @@ CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8
 class Dialogs(unittest.TestCase):
     def test_every_overlay_is_a_labelled_modal(self):
         overlays = re.findall(r'<div class="overlay" id="(\w+)" hidden>\s*<div class="keys-card[^"]*"([^>]*)>', HTML)
-        self.assertEqual({o for o, _ in overlays}, {"keys", "scChart", "copyBox"})
+        self.assertEqual({o for o, _ in overlays}, {"keys", "scChart", "copyBox", "sbxPick", "sbxAsk"})
         for oid, attrs in overlays:
             self.assertIn('role="dialog" aria-modal="true"', attrs, oid)
             title = re.search(r'aria-labelledby="(\w+)"', attrs).group(1)
             self.assertIn(f'<h3 id="{title}">', HTML, oid)
 
     def test_overlays_open_and_close_through_the_focus_keeper(self):
-        for oid in ("keys", "scChart", "copyBox"):
+        for oid in ("keys", "scChart", "copyBox", "sbxPick", "sbxAsk"):
             self.assertNotRegex(JS, r'\$\("%s"\)\.hidden\s*=' % oid, oid)   # only dlgShow shows or hides them
         self.assertIn("dlgFrom.focus()", JS)
         self.assertIn('el.querySelector(".ex-close")', JS)

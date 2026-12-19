@@ -32,7 +32,7 @@ class Density(unittest.TestCase):
 
     def test_the_choice_survives_a_reload(self):
         self.assertIn('if(save) store.set("gex.density", d);', JS)
-        self.assertIn('setDensity(store.get("gex.density", "work"), false);', JS)
+        self.assertIn('setDensity(EMBED ? "work" : store.get("gex.density", "work"), false);', JS)   # a Sandbox tile is always Work
 
     def test_the_command_bar_switches_it(self):
         for code in ("GLANCE", "WORK", "STUDY"):

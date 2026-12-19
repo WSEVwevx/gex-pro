@@ -155,7 +155,7 @@ class HostedOnly(unittest.TestCase):
 
     def test_card_is_hidden_unless_hosted(self):
         html = (ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
-        self.assertRegex(html, r'<section class="card mt-3" data-help="vixspx" id="vxCard" hidden>')
+        self.assertRegex(html, r'<section class="card mt-3" data-help="vixspx" id="vxCard" hidden[ >]')
         js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
         self.assertIn('$("vxCard").hidden = !STATIC;', js)
         self.assertIn("...(STATIC ? [loadVix()] : [])", js)

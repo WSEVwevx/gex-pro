@@ -19,6 +19,7 @@ asked for (docs/decisions/006-v1-finish.md, "1.0.0 ships today"); claims 4 and 5
 | Area | Feature | Status |
 |---|---|---|
 | Website | Cockpit tab (start page): regime, σ to zero gamma, regime line, σ strip, field ladder with first touches, chart shared with Heatmap (`heatChart()`), plan | **Live on this PC, 9 Dec**; gauges, ribbon/replay, what-changed feed and Focus / Mission-control modes come in PR 2 |
+| Website | Sandbox tab: your own screen from any card of the other pages, for NQ, ES or both; drag, size, 20 saved layouts, templates NQ, ES and NQ + ES; tiles share one request per address (PR 297) | Tests (layout rules, shared requests, tile guards, 88 card names); checked in the browser on this PC, 19 Dec, market closed: 1920, 1366, 900, dark and light, the four looks, every card offered here in a tile for NQ and ES, and the hosted build with the public site's data. Not checked in a live session |
 | Data | Tradier full chain on this PC (read-only token, owner 5 Dec), OCC estimate as the backup | **Working, 2 sessions** (4 and 7 Dec). Refused on 8 Dec (the owner's API access is paused until 9 Dec); the backup ran all session and said so |
 | Data | Tradier capture in the private repo while the PC is off (`gexpro/cloud_capture.py`, PR 200) | One manual run (7 Dec). The scheduled start failed until PR 213; first scheduled test 9 Dec, 8:20 AM CT |
 | Math | Parity forward per expiry (METHODOLOGY 4a); overnight, NQ's held chain priced at the futures' price (4a-2, PR 208) | Working: tests with independent recounts; live overnight on 7-8 Dec |

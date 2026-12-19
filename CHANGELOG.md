@@ -5,6 +5,13 @@ pull request on GitHub (WSEVwevx/intraq).
 
 ## [Unreleased]
 
+### Added
+- Sandbox: a page where you build your own screen from the cards of the other pages. Pick any card for NQ, ES or
+  both, drag tiles to swap them, drag a corner to size them (or use the keyboard), and keep up to 20 named layouts
+  in this browser. Three templates are always there: NQ, ES and NQ + ES side by side. Each tile is the real card
+  with its live data, help, Explain and links; tiles share one request per address, so a full screen costs no
+  more than one page. Layouts export and import as text. (#297)
+
 ### Changed
 - The product is now called INTRAQ (it was GEX PRO): the window, the website, the indicator, the Library, the
   docs and the messages. Old records keep the old name; the internal package and folder names are unchanged. (#291)

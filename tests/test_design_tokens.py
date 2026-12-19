@@ -58,7 +58,7 @@ class DesignTokens(unittest.TestCase):
         self.assertEqual(sorted(set(re.findall(r"--r-(\d):", CSS))), ["1", "2", "3"])
         for decl in re.findall(r"border-radius:([^;}]+)", RULES):
             for part in decl.split():
-                self.assertRegex(part, r"^(var\(--r-[123]\)|0|50%|999px)$", decl)   # circles and pills are shapes, not radii
+                self.assertRegex(part, r"^(var\(--r-[123]\)|0|50%|999px)(!important)?$", decl)   # circles and pills are shapes, not radii
 
     def test_no_colour_outside_the_tokens(self):
         self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b", RULES), [])
