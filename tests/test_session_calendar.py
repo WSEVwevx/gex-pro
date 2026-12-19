@@ -45,7 +45,7 @@ class Export(unittest.TestCase):
 
     def test_states_are_every_change_of_marketcal(self):
         st = self.c["states"]
-        self.assertEqual(st[0], ["2026-11-20T04:12:00Z", "ETH"])
+        self.assertEqual(st[0], ["2026-11-17T04:12:00Z", "ETH"])     # 4 days back: a replay over a weekend
         for t, s in st:
             self.assertEqual(mc.session_state(datetime.fromisoformat(t.replace("Z", "+00:00"))), s, t)
         self.assertIn(["2026-11-26T18:00:00Z", "HOLIDAY"], st)            # Thanksgiving Globex halts at 13:00 ET
