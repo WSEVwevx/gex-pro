@@ -6,7 +6,7 @@ import math
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -104,6 +104,29 @@ class ForwardPass(unittest.TestCase):
             save(f, "b.gz", datetime(2026, 12, 7, 21, 0, 19, tzinfo=UTC), "/v1/markets/options/chains",
                  {"symbol": "SPX", "expiration": "2026-12-07"}, {"options": {"option": [leg]}})
             self.assertEqual(V.recount(f, "ES", asof)["net"], 0.0)         # answered 4:00:19 PM: left out
+
+    def test_the_basket_is_45_days_by_the_time_left_as_the_engine(self):
+        """An expiry 45 calendar days out is in the basket only while at most 45 x 24 h remain to its settlement
+        (gexsys/engine.py select_basket). 18 Dec 2026, 3:59:30 PM ET: SPXW 1 Feb 2027 was 45 days and 30 s away;
+        counted by date, the recount kept its fit, which moved the short rate and the ES reference 0.03 pt."""
+        from gexsys import config as gconfig, engine as E, marketcal
+        exp = marketcal.option_expiry_time(datetime(2027, 2, 1).date(), "SPXW")          # 4:00 PM ET
+        self.assertEqual(gconfig.load(Path(__file__).resolve().parents[1] / "configs" / "free_es.json").engine.max_dte, V.MAX_DTE)
+        leg = {"root_symbol": "SPXW", "option_type": "call", "strike": 7200.0, "expiration_date": "2027-02-01",
+               "open_interest": 1000, "contract_size": 100, "bid": None, "ask": None, "greeks": {"mid_iv": 0.2}}
+        for secs, kept in ((30, False), (-30, True)):
+            asof = exp - timedelta(days=45) - timedelta(seconds=secs)       # 45 days and 30 s before / 30 s after
+            with tempfile.TemporaryDirectory() as tmp:
+                f = Path(tmp)
+                save(f, "a.gz", asof, "/v1/markets/quotes", {"symbols": "SPX,SPY"},
+                     {"quotes": {"quote": [{"symbol": "SPX", "last": 7200.0}, {"symbol": "SPY", "last": 720.0}]}})
+                save(f, "b.gz", asof, "/v1/markets/options/chains", {"symbol": "SPX", "expiration": "2027-02-01"},
+                     {"options": {"option": [leg]}})
+                for fn in (V.recount, V.recount_forward):
+                    self.assertEqual(fn(f, "ES", asof)["net"] != 0.0, kept, (fn.__name__, secs))
+            dte = (exp - asof).total_seconds() / 86400.0                     # the engine's own test, the same answer
+            self.assertEqual(dte <= V.MAX_DTE + 1e-9, kept)
+            self.assertIn("dte <= cfg.max_dte + 1e-9", Path(E.__file__).read_text(encoding="utf-8"))
 
     def test_a_tiny_forward_pass(self):
         from gexsys import marketcal
