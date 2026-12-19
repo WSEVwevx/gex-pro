@@ -44,6 +44,7 @@ import tarfile
 import tempfile
 import threading
 import time
+from datetime import time as time_of_day
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -57,7 +58,8 @@ log = logging.getLogger(__name__)
 
 PRE_OPEN = timedelta(minutes=10)       # before the open: the plan's inputs
 EVERY = timedelta(minutes=15)          # in the session
-AFTER_CLOSE = timedelta(minutes=20)    # after the close: grading and history
+AFTER_CLOSE = timedelta(minutes=20)    # after the close: history (the 4:00 PM ledger row)
+GRADE_AFTER = timedelta(minutes=65)    # the grade: the record takes the daily bar an hour after the close (component.py)
 BEAT_S = 3 * 60                        # the PC's heartbeat is renewed at most this often...
 MARGIN_S = 3 * 60                      # ...to its last good pass + its cadence + this (cover_s)
 CLOUD_PER_MIN = 115                    # the cloud's pace with the PC off: the key allows 120 a minute (X-Ratelimit)
@@ -68,6 +70,9 @@ KEY_FILE = Path.home() / ".tradier_key"     # only its date is read here (gexsys
 MINUTES_FREE = 2000                    # GitHub Free: private repos' Actions minutes a month
 CLOUD_LABEL = "GitHub: Tradier cloud capture"
 SNAP = re.compile(r"^snapshots/(NQ|ES)-TRADIER/(\d{8})/(\d{6}_\d{6})\.json$")
+GRADED = re.compile(r"^graded/trackrecord-tradier/(\d{4}-\d{2}-\d{2})_(NQ|ES)\.json$")
+LEDGER_ROWS = re.compile(r"^ledger/((NQ|ES)-TRADIER)/(\d{4}-\d{2}-\d{2})\.jsonl$")
+CAPTURE_NAME = re.compile(r"^cloud-(\d{8})-(\d{6})\.tar\.gz$")
 RAW = re.compile(r"^tradier_raw/([A-Z]+)/(\d{8})/([\w.-]+)$")
 CLOUD_RAW = "tradier_raw_cloud"        # this PC's copy of the captures' raw responses (gexpro/tradier_tape.py reads it)
 READY_AFTER = timedelta(minutes=30)    # a pull this long after the open has the 9:20 capture, or it failed
@@ -75,6 +80,12 @@ CATCH_UP = timedelta(minutes=30)       # after the app starts, the Tradier recor
 RELEASES = 200                         # releases listed per pull: about 8 months of cloud days plus the archive's
 PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 FREE_CONFIGS = ("configs/free_nq.json", "configs/free_es.json")
+# Overnight ES every 30 minutes (owner, STOP 1, 14 Dec 2026: "Add ES Tradier every 30 min", 6 PM-9 AM ET, in this
+# private repo), switched on only once the 1-minute captures are proven on real runs: until then no night slot exists.
+OVERNIGHT_ES = False
+NIGHT_CONFIGS = ("configs/free_es.json",)
+NIGHT_FROM, NIGHT_UNTIL = time_of_day(18, 0), time_of_day(9, 0)   # the owner's window, ET; marketcal says if ES trades
+NIGHT_EVERY = timedelta(minutes=30)
 
 
 # ------------------------------------------------------------------------------------------------- when
@@ -87,8 +98,47 @@ def slots(d: date) -> list[datetime]:
     while t < c:
         out.append(t)
         t += EVERY
-    out.append(c + AFTER_CLOSE)
+    out += [c + AFTER_CLOSE, c + GRADE_AFTER]
     return [x.astimezone(timezone.utc) for x in out]
+
+
+def night_slots(d: date) -> list[datetime]:
+    """ES's overnight captures before trading day d (UTC-aware): every 30 minutes from 6 PM ET to 9 AM ET on every
+    night since the previous trading day's close (a weekend's or a holiday's evenings included), where marketcal says
+    the futures trade (ETH). None while OVERNIGHT_ES is off."""
+    if not OVERNIGHT_ES or not marketcal.is_trading_day(d):
+        return []
+    t = datetime.combine(marketcal.previous_trading_day(d), NIGHT_FROM, marketcal.NY).astimezone(timezone.utc)
+    end = datetime.combine(d, NIGHT_UNTIL, marketcal.NY).astimezone(timezone.utc)
+    out = []
+    while t <= end:
+        h = t.astimezone(marketcal.NY).time()
+        if (h >= NIGHT_FROM or h <= NIGHT_UNTIL) and marketcal.session_state(t) == "ETH":
+            out.append(t)
+        t += NIGHT_EVERY
+    return out
+
+
+def _next_session(x: date) -> date:
+    """The first trading day after ET day x (within two weeks)."""
+    return next((x + timedelta(days=i) for i in range(1, 15) if marketcal.is_trading_day(x + timedelta(days=i))), x)
+
+
+def at_night(now: datetime) -> bool:
+    """now is one of ES's overnight captures (to 15 minutes after its slot): that capture asks ES only. A night's
+    slots belong to the next trading day: this ET day's (its morning) or the next session's (any evening)."""
+    x = now.astimezone(marketcal.NY).date()
+    return any(t - timedelta(minutes=1) <= now < t + timedelta(minutes=15)
+               for day in {x, _next_session(x)} for t in night_slots(day))
+
+
+def at_grade(now: datetime) -> bool:
+    """now is the grade's time: from its slot to 30 minutes after (a late start still grades, and captures nothing)."""
+    d = now.astimezone(marketcal.NY).date()
+    if not marketcal.is_trading_day(d):
+        return False
+    g = marketcal.rth_close_dt(d) + GRADE_AFTER
+    return g - timedelta(minutes=1) <= now < g + timedelta(minutes=30)
 
 
 def seal(d: date) -> Optional[datetime]:
@@ -126,7 +176,7 @@ def next_slot(now: datetime) -> datetime:
     """The first capture time more than 30 seconds after now (within the next two weeks)."""
     d0 = now.astimezone(marketcal.NY).date()
     for i in range(15):
-        for t in slots(d0 + timedelta(days=i)):
+        for t in sorted(set(night_slots(d0 + timedelta(days=i)) + slots(d0 + timedelta(days=i)))):
             if t > now + timedelta(seconds=30):
                 return t
     raise RuntimeError("no capture time in the next two weeks")
@@ -160,6 +210,8 @@ def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> 
     out = Path(out)
     now = now or datetime.now(timezone.utc)
     raw, store = RawStore(out / "tradier_raw"), CloudStore(str(out / "snapshots"))
+    if tuple(configs) == FREE_CONFIGS and at_night(now):
+        configs = NIGHT_CONFIGS                    # overnight: ES only (the owner's choice)
     pace = SEAL_PER_MIN if at_seal(now) else CLOUD_PER_MIN
     limiter = RateLimiter(pace, burst=5)       # both markets on one limiter: each calculates while the other fetches
     report = {"started": now.isoformat(), "markets": {}, "pace_per_min": pace}
@@ -184,6 +236,154 @@ def capture(out: Path, configs=FREE_CONFIGS, now: Optional[datetime] = None) -> 
     report["raw_saved"], report["raw_failed"] = raw.saved, raw.failed
     atomic.write_text(out / "report.json", json.dumps(report, indent=1, sort_keys=True))
     return report
+
+
+def capture_time(name: str) -> Optional[datetime]:
+    """When a capture started (UTC), from its asset name cloud-YYYYMMDD-HHMMSS.tar.gz (ET); None for any other name."""
+    m = CAPTURE_NAME.match(name)
+    if not m:
+        return None
+    return datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S").replace(tzinfo=marketcal.NY).astimezone(timezone.utc)
+
+
+def _extract_snapshots(tgz: Path, dest: Path) -> int:
+    n = 0
+    with tarfile.open(tgz) as tf:
+        for m, key, day, stem in snapshot_members(tf):
+            f = dest / key / day / f"{stem}.json"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(tf.extractfile(m).read())
+            n += 1
+    return n
+
+
+def write_ledger(out: Path, now: datetime, markets: list, gh: Optional[Gh] = None,
+                 started: Optional[datetime] = None) -> dict:
+    """write_ledger_rows, never raising: a capture is packed and uploaded whatever happens to its rows."""
+    try:
+        return write_ledger_rows(out, now, markets, gh, started)
+    except Exception as e:                        # noqa: BLE001 - the capture itself must never be lost
+        log.exception("ledger rows")
+        return {"rows": 0, "why": f"the rows could not be written ({type(e).__name__}: {str(e)[:160]})"}
+
+
+def write_ledger_rows(out: Path, now: datetime, markets: list, gh: Optional[Gh] = None,
+                      started: Optional[datetime] = None) -> dict:
+    """The levels-ledger rows (gexpro/ledger.py, writer "cloud") of every paste slot since the previous capture of
+    the same ET day, into out/ledger/{M}-TRADIER/{ledger day}.jsonl, so they leave inside this capture's tar.gz and
+    GitHub's upload time seals them. Each row's calculation is the newest at or before its slot (ledger.choose), from
+    this capture and the day's earlier ones read back from the release: the previous capture and the seal (the
+    mapping frozen with the plan). The slots run to this capture's start (`started`, else now): a slot is written by
+    the first capture that started at or after it, once. Only the markets this capture made. The seal writes none (no earlier
+    capture that day: the overnight rows are the PC's, or the public OCC estimate's while it is off). Returns
+    {"rows": n, "why": None or why none were written}."""
+    from . import ledger
+    gh = gh or Gh()
+    upto = started or now
+    tag = f"cloud-{upto.astimezone(marketcal.NY):%Y%m%d}"
+    try:
+        assets = gh.asset_info(tag) or {}
+    except RuntimeError as e:
+        return {"rows": 0, "why": f"the day's earlier captures could not be read ({str(e)[:160]})"}
+    caps = sorted((t, n) for n in assets if n + ".sha256" in assets and (t := capture_time(n)) and t < upto
+                  and not at_grade(t))                  # a grade's tar holds no snapshot
+    if not caps:
+        return {"rows": 0, "why": "no earlier capture today: the rows start with the next capture"}
+    prev = caps[-1][0]
+    open_t = marketcal.rth_open_dt(upto.astimezone(marketcal.NY).date())
+    want = {caps[-1][1]} | set([n for t, n in caps if t < open_t][-1:])      # the previous capture and the seal
+    with tempfile.TemporaryDirectory() as tmp:
+        snaps = Path(tmp) / "snapshots"
+        try:
+            for name in sorted(want):
+                tgz = gh.download(tag, name, Path(tmp))
+                sha = gh.download(tag, name + ".sha256", Path(tmp)).read_text(encoding="utf-8").split()[0]
+                if _sha(tgz) != sha:
+                    return {"rows": 0, "why": f"{name}: SHA-256 differs from its .sha256"}
+                _extract_snapshots(tgz, snaps)
+        except (RuntimeError, OSError, tarfile.TarError) as e:
+            return {"rows": 0, "why": f"the day's earlier captures could not be read ({type(e).__name__}: {str(e)[:160]})"}
+        for f in (Path(out) / "snapshots").rglob("*.json"):
+            dest = snaps / f.relative_to(Path(out) / "snapshots")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(f.read_bytes())
+        n = 0
+        days = sorted({ledger.ledger_day(prev), ledger.ledger_day(upto)})
+        for market in markets:
+            key = f"{market}-TRADIER"
+            for d in days:
+                rows = [ledger.build_row(snaps / key, market, "TRADIER", slot, "cloud", now)
+                        for slot in ledger.slots(d) if prev < slot <= upto]
+                if rows:
+                    ledger.append_rows(Path(out) / "ledger" / key / f"{d.isoformat()}.jsonl", rows)
+                    n += len(rows)
+    return {"rows": n, "why": None}
+
+
+def grade(out: Path, now: datetime, gh: Optional[Gh] = None, source=None) -> dict:
+    """The Tradier record of today's session, graded in the private repo (owner, STOP 1, 14 Dec 2026: "Grade in the
+    private repo"), with trackrecord/tradier_series.py's own code: the plan frozen from the day's 9:20 seal (read back
+    from the release, with GitHub's upload time as its cloud_seal, so it counts as live), graded on the session's daily
+    bar. Writes out/graded/trackrecord-tradier/{session}_{market}.json; this PC's pull keeps it where it has no file
+    of its own for that session (one graded file per session, never rewritten). No paste: the PC adds its own from the
+    same snapshot. Returns {"graded": [...], "why": None or why none}."""
+    from types import SimpleNamespace
+
+    from gexsys import config as cfgmod
+    from gexsys.storage import SnapshotStore
+    from trackrecord.tradier_series import TradierTrackRecord
+    from .context import pre_open
+    gh = gh or Gh()
+    d = now.astimezone(marketcal.NY).date()
+    tag = f"cloud-{d:%Y%m%d}"
+    try:
+        assets = gh.asset_info(tag) or {}
+        caps = sorted((t, n) for n in assets if n + ".sha256" in assets and (t := capture_time(n))
+                      and t < marketcal.rth_open_dt(d))
+        if not caps:
+            return {"graded": [], "why": "no capture before the open today: nothing sealed to grade"}
+        name = caps[-1][1]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            tgz = gh.download(tag, name, tmp)
+            sha = gh.download(tag, name + ".sha256", tmp).read_text(encoding="utf-8").split()[0]
+            if _sha(tgz) != sha:
+                return {"graded": [], "why": f"{name}: SHA-256 differs from its .sha256"}
+            snaps = tmp / "snapshots"
+            _extract_snapshots(tgz, snaps)
+            seal_ = {"release": tag, "asset": name, "sha256": sha, "uploaded_at": utc_iso(assets[name].get("created_at"))}
+            for f in snaps.rglob("*.json"):            # as the pull seals them on this PC
+                f.write_text(json.dumps(dict(json.loads(f.read_text(encoding="utf-8")), cloud_seal=seal_)), encoding="utf-8")
+            root = Path(__file__).resolve().parent.parent
+            store = SnapshotStore(str(snaps))
+            workers = {}
+            for path in FREE_CONFIGS:
+                cfg = cfgmod.load(root / path)
+                workers[cfg.market] = SimpleNamespace(cfg=cfg, store=store, key=f"{cfg.market}-TRADIER")
+            gex = SimpleNamespace(workers=workers)
+
+            def plan_inputs(day):
+                return {m: (dict(i, paste=None) if i else None) for m, i in pre_open(gex, day, chain="tradier").items()}
+
+            rec = TradierTrackRecord(
+                pre_open=plan_inputs, is_trading_day=lambda x: x == d,
+                session_close=lambda x: datetime.combine(x, marketcal.rth_close(x), marketcal.NY),
+                store_dir=tmp / "record", clock=lambda: now, roll_week=marketcal.roll_week,
+                **({"source": source} if source is not None else {}))
+            rec.save_minutes = lambda: []                 # this PC keeps the minutes; the grade needs the daily bar
+            rec.tick()
+            graded = []
+            for m in workers:
+                got = rec._read(rec._path(d, m))
+                if got and got.get("status") == "graded":
+                    dest = Path(out) / "graded" / "trackrecord-tradier" / f"{d.isoformat()}_{m}.json"
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(json.dumps(dict(got, graded_in="cloud"), indent=1), encoding="utf-8")
+                    graded.append(m)
+            why = None if graded else "no plan was graded (no Tradier calculation in the seal, or no final daily bar yet)"
+            return {"graded": graded, "why": why}
+    except (RuntimeError, OSError, ValueError, tarfile.TarError) as e:
+        return {"graded": [], "why": f"could not grade ({type(e).__name__}: {str(e)[:160]})"}
 
 
 def pack(out: Path, dest: Path, started: datetime) -> tuple[str, Path, Path]:
@@ -411,8 +611,9 @@ class CloudCapture:
         return (now or self._now()) >= self.started_at + CATCH_UP
 
     def _import(self, tag: str, name: str, uploaded_at: Optional[str] = None) -> tuple[int, int]:
-        """Copy one capture's snapshots (each sealed) and raw responses in. Returns (snapshots, raw files) added."""
-        added = raw = 0
+        """Copy one capture's snapshots (each sealed), raw responses and ledger rows in. Returns (snapshots, raw files)
+        added; the rows added are counted in the state (ledger_rows)."""
+        added = raw = rows_in = 0
         with tempfile.TemporaryDirectory() as tmp:
             tgz = self.gh.download(tag, name, Path(tmp))
             want = self.gh.download(tag, name + ".sha256", Path(tmp)).read_text(encoding="utf-8").split()[0]
@@ -433,6 +634,16 @@ class CloudCapture:
                     atomic.write_text(dest, json.dumps(data, separators=(",", ":")))
                     added += 1
                 for m in tf.getmembers():                  # every member was checked by snapshot_members above
+                    g = GRADED.match(m.name)
+                    if g:
+                        self._graded(g.group(1), g.group(2), tf.extractfile(m).read())
+                        continue
+                    g = LEDGER_ROWS.match(m.name)
+                    if g:
+                        rows_in += self._ledger_rows(g.group(1), g.group(3), tf.extractfile(m).read(),
+                                                     {"release": tag, "asset": name, "sha256": want,
+                                                      "uploaded_at": uploaded_at})
+                        continue
                     g = RAW.match(m.name)
                     if not g:
                         continue
@@ -442,7 +653,49 @@ class CloudCapture:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     atomic.write_bytes(dest, tf.extractfile(m).read())
                     raw += 1
+        if rows_in:
+            self.state["ledger_rows"] = self.state.get("ledger_rows", 0) + rows_in
         return added, raw
+
+    def _graded(self, session: str, market: str, data: bytes) -> None:
+        """A session graded in the private repo, into this PC's Tradier record where it has no file for it (written
+        whole, never over one). Where it has its own graded file the two are compared, and a difference is kept in the
+        state for Data health (they grade the same sealed plan on the same daily bar, so they should agree)."""
+        key = f"{session}_{market}"
+        try:
+            got = json.loads(data.decode("utf-8"))
+            ok = got.get("session") == session and got.get("market") == market and got.get("status") == "graded"
+        except (ValueError, AttributeError):
+            ok = False
+        if not ok:                      # skipped and named, never a stop: the pull goes on with every later capture
+            self.state.setdefault("grade_differs", {})[key] = "the cloud's graded file was not a grade of that session"
+            return
+        dest = self.base / "trackrecord-tradier" / "sessions" / f"{key}.json"
+        if atomic.write_new(dest, json.dumps(got, indent=1)):       # never over a file the record wrote meanwhile
+            self.state["graded_in"] = int(self.state.get("graded_in") or 0) + 1
+            self.state["graded_newest"] = max(key, self.state.get("graded_newest") or "")
+            return
+        try:
+            mine = json.loads(dest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if mine.get("status") == "graded" and mine.get("outcome") != got.get("outcome"):
+            self.state.setdefault("grade_differs", {})[key] = "this PC's grade and the cloud's differ (this PC's file is kept)"
+
+    def _ledger_rows(self, key: str, day: str, data: bytes, proof: dict) -> int:
+        """A capture's ledger rows into this PC's ledger day file, for the slots it has no row for: one row per slot,
+        the first written wins (the PC's own while it captured; the cloud's when the pull brings it first, which the
+        PC's ledger waits for: gexpro/components.py ready). Each row is added as the cloud wrote it, with where it
+        came from and GitHub's upload time (`proof`). Never over a row, never twice."""
+        from . import ledger
+        path = ledger.day_file(self.base / "ledger", key, date.fromisoformat(day))
+        rows = [r for r in ledger.read_rows_bytes(data) if r.get("writer") == "cloud" and r.get("slot")]
+        with ledger.locked(path):
+            have = {r.get("slot") for r in ledger.read_rows(path)}
+            new = [dict(r, proof=proof) for r in rows if r["slot"] not in have]
+            if new:
+                ledger.append_rows(path, new)
+        return len(new)
 
     def _secret_at(self) -> Optional[str]:
         """When the private repo's TRADIER_KEY secret was last set (GitHub gives the date, never the value)."""
@@ -546,7 +799,7 @@ class CloudCapture:
             return []
         st, now = self.state, self._now()
         runs = st.get("runs") or {}
-        n = len(st.get("imported") or {})
+        n = sum(1 for k in (st.get("imported") or {}) if not ((t := capture_time(k)) and at_grade(t)))   # grades apart
         until = st.get("beat_until")
         cover = (f"this PC is capturing (the cloud waits until "
                  f"{marketcal.clock(datetime.fromtimestamp(until, timezone.utc))} ET; the seal 10 minutes before the "
@@ -560,15 +813,24 @@ class CloudCapture:
                      f"{MINUTES_FREE:,} free minutes (from run times"
                      + (f", counted {marketcal.clock(datetime.fromisoformat(runs['at']))} ET" if runs.get("at") else "")
                      + ")" if runs else "")
+                  + (f". {st['ledger_rows']} levels-ledger row{'' if st['ledger_rows'] == 1 else 's'} added from the cloud"
+                     if st.get("ledger_rows") else "")
+                  + (f". {st['graded_in']} session{'' if st['graded_in'] == 1 else 's'} graded in the cloud "
+                     f"(the newest {(st.get('graded_newest') or '').replace('_', ' ')})" if st.get("graded_in") else "")
                   + f". Captures 10 minutes before the open (every trading day: the seal), every 15 minutes in the "
-                    f"session and 20 minutes after the close, in the private repo {REPO}; the PC's own captures "
-                    f"always win.")
+                    f"session and 20 minutes after the close, and grades the Tradier record an hour after the close, "
+                    f"in the private repo {REPO}; the PC's own captures and grades always win. "
+                  + ("ES also every 30 minutes overnight (6 PM to 9 AM ET)." if OVERNIGHT_ES else
+                     "Overnight ES every 30 minutes is built and not switched on yet: it starts once the cloud's "
+                     "1-minute captures are proven on real runs."))
         streak = runs.get("failed_in_a_row") or 0
         failing = streak and (f"the last {streak} cloud capture{'' if streak == 1 else 's'} failed"
                               + (f", since {when_et(runs['failing_since'])}" if runs.get("failing_since") else "")
                               + f" ({self.why_failing(now)})")
+        differs = st.get("grade_differs") or {}
+        differs = differs and "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in sorted(differs.items()))
         err = "; ".join(x for x in (st.get("error"), st.get("beat_error") and f"heartbeat: {st['beat_error']}",
-                                    failing, self.trigger_late(now)) if x) or None
+                                    failing, self.trigger_late(now), differs) if x) or None
         if runs and runs.get("minutes", 0) > 0.8 * MINUTES_FREE:
             err = (err + "; " if err else "") + f"{runs['minutes']} of {MINUTES_FREE:,} free minutes used this month"
         return [{"name": "Tradier cloud capture (private GitHub repo)", "provider": f"GitHub Actions, {REPO} (private)",

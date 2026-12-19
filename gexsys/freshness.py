@@ -17,7 +17,10 @@ from datetime import timedelta
 
 STATES = ("RTH", "ETH", "CLOSED", "HOLIDAY")
 LEVELS = {"pc": {"RTH": 6, "ETH": 35, "CLOSED": 65, "HOLIDAY": 65},
-          "hosted": {"RTH": 15, "ETH": 35, "CLOSED": 65, "HOLIDAY": 65}}
+          "hosted": {"RTH": 15, "ETH": 35, "CLOSED": 65, "HOLIDAY": 65},
+          # the private repo's Tradier captures (gexpro/cloud_capture.py): every 15 minutes in the session; the 9:30
+          # row takes the 9:20 seal (the state before 9:30 is the overnight one)
+          "cloud": {"RTH": 16, "ETH": 35, "CLOSED": 65, "HOLIDAY": 65}}
 PAGE_RTH_TRADIER = 3
 CANDLES = {"RTH": 20, "ETH": 30}
 STOCKS = {"RTH": 20}

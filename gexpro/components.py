@@ -75,7 +75,10 @@ def default_components(gex_configs) -> list:
     track = TrackRecordComponent(pre_open=lambda d: pre_open(gex, d), is_trading_day=marketcal.is_trading_day,
                                  session_close=close,
                                  proof_url=PROOF_URL,   # the local copy mirrors the hosted record: same proof
-                                 missed_why=lambda d, m: estimates_only(gex, d, m))
+                                 missed_why=lambda d, m: estimates_only(gex, d, m),
+                                 # it grades full quoted chains from public sources only (owner, STOP 1, 14 Dec 2026)
+                                 stopped={"after": "2026-11-20",          # its newest graded session
+                                          "why": "Cboe blocked the free chain on 19 Nov 2026 (docs/JOURNAL.md)"})
     arc = ArchiveComponent()
     st = StudiesComponent(tradier=tradier_series_on())
     smile = [SmileTrackRecord(pre_open=lambda d: pre_open(gex, d, chain="occ+lse"), is_trading_day=marketcal.is_trading_day,

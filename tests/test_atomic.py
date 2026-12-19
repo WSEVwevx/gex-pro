@@ -80,5 +80,15 @@ class Atomic(unittest.TestCase):
             self.assertNotIn(".write_text(", src.replace("atomic.write_text(", ""), fn.__qualname__)
 
 
+
+class WriteNew(unittest.TestCase):
+    def test_writes_once_never_over_an_existing_file_and_leaves_no_temporary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "a" / "x.json"
+            self.assertTrue(atomic.write_new(p, "first"))
+            self.assertFalse(atomic.write_new(p, "second"))
+            self.assertEqual(p.read_text(encoding="utf-8"), "first")
+            self.assertEqual([f.name for f in p.parent.iterdir()], ["x.json"])
+
 if __name__ == "__main__":
     unittest.main()

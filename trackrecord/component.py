@@ -91,7 +91,9 @@ class TrackRecordComponent:
                  session_close: Callable[[date], datetime], store_dir: Optional[Path] = None,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), source=prices,
                  proof_url: Optional[str] = None, missed_why: Optional[Callable[[date, str], Optional[str]]] = None,
-                 defer: Optional[Callable[[date], bool]] = None):
+                 defer: Optional[Callable[[date], bool]] = None, stopped: Optional[dict] = None):
+        # {"after": session, "why": text}: why this record stopped growing, shown while nothing after it is graded
+        self.stopped = stopped
         self.missed_why = missed_why                   # (session, market) -> a known reason a day has no plan, or None
         self.defer = defer                             # session -> True while its inputs may still arrive: wait
         self.pre_open, self.is_trading_day, self.session_close, self.clock = pre_open, is_trading_day, session_close, clock
@@ -145,6 +147,30 @@ class TrackRecordComponent:
         tmp = _tmp(path)
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(path)
+
+    @staticmethod
+    def _put_new(path: Path, text: str) -> bool:
+        """_put, only if path does not exist yet, even when another writer makes it at the same moment (a hard link
+        fails on an existing name): the cloud pull's graded file (gexpro/cloud_capture.py, gexsys/atomic.py write_new,
+        the same rule) is never replaced by a freeze. False when it already existed."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = _tmp(path)
+        tmp.write_text(text, encoding="utf-8")
+        try:
+            os.link(tmp, path)
+            return True
+        except FileExistsError:
+            return False
+        except OSError:                              # no links on this file system: check, then replace
+            if path.exists():
+                return False
+            tmp.replace(path)
+            return True
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
     def _read(self, path: Path) -> Optional[dict]:
         try:
@@ -331,14 +357,16 @@ class TrackRecordComponent:
                     if p.exists():
                         continue
                     plan = make_plan(inp, d.isoformat(), now.isoformat()) if inp else None
+                    # a new file only: the cloud pull may have put a graded one there a moment ago (never over it)
                     if plan:
-                        self._write(p, {"session": d.isoformat(), "market": m, "status": "pending", "plan": plan, "outcome": None})
-                        changed.append(f"{d}_{m} frozen")
+                        if self._put_new(p, json.dumps({"session": d.isoformat(), "market": m, "status": "pending",
+                                                           "plan": plan, "outcome": None}, indent=1)):
+                            changed.append(f"{d}_{m} frozen")
                     elif started and d.isoformat() > started:
                         why = (self.missed_why(d, m) if self.missed_why else None) or self._missed_why(d)
-                        self._write(p, {"session": d.isoformat(), "market": m, "status": "missed", "plan": None, "outcome": None,
-                                        "why": why})
-                        changed.append(f"{d}_{m} missed")
+                        if self._put_new(p, json.dumps({"session": d.isoformat(), "market": m, "status": "missed",
+                                                           "plan": None, "outcome": None, "why": why}, indent=1)):
+                            changed.append(f"{d}_{m} missed")
                 if ins and all(self._path(d, m).exists() and (not (inp or {}).get("paste") or self._paste_path(d, m).exists())
                                for m, inp in ins.items()):
                     self._frozen.add(d)
@@ -456,7 +484,15 @@ class TrackRecordComponent:
             st["walls_held"]["baseline"] = backtest.wall_baseline([s for s in graded if m == "ALL" or s["market"] == m], bt.get("markets") or {})
         return {"now": self.clock().isoformat(), "started": self._started(), "proof_url": self.proof_url,
                 "rules": {"touch_em": 0.05, "min_sample": 20, "freeze": "levels from the last calculation timestamped before 9:30 AM ET"},
-                "stats": stats, "sessions": ss, "backtest": bt, "reactions": self.reaction_stats()}
+                "stats": stats, "sessions": ss, "backtest": bt, "reactions": self.reaction_stats(),
+                "stopped": self._stopped(graded)}
+
+    def _stopped(self, graded: list) -> Optional[dict]:
+        """Why the record stopped, with its newest graded session, while no session after `after` is graded."""
+        st = self.stopped
+        if not st or any(s["session"] > st["after"] for s in graded):
+            return None
+        return {"why": st["why"], "through": max((s["session"] for s in graded), default=None)}
 
     def sources(self) -> list:
         """The Data health page's row: sessions still waiting for a final price 3 hours after the close, or
