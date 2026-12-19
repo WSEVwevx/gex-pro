@@ -1,7 +1,7 @@
 # Hosting the website for free (GitHub Pages)
 
 This puts the same dashboard (Levels, Bias, News with the Trump feed) on a real web address such as
-`https://yourname.github.io/gex-pro/`. You can open it from any device, and your PC doesn't need to be on.
+`https://yourname.github.io/intraq/`. You can open it from any device, and your PC doesn't need to be on.
 
 **How it works:** GitHub runs a small job on its own computers. While futures trade (Sunday 6 pm ET to Friday
 5 pm ET) each run starts the next one when it finishes: about every 3 minutes in cash hours and every 6 minutes
@@ -17,7 +17,7 @@ It costs nothing and does not rely on Claude or on your terminal. The job is in
 
 1. **Create a free GitHub account** at github.com, if you don't have one.
 2. **Make a repository.** Click **+** (top right), then **New repository**.
-   - Name: `gex-pro` (any name works, and it becomes part of the web address).
+   - Name: `intraq` (any name works, and it becomes part of the web address).
    - Visibility: **Public**. Free GitHub Pages needs a public repository.
    - Leave "Add a README" unticked, then click **Create repository**.
 3. **Upload the project.** On the new repository page, click **uploading an existing file**.
@@ -30,7 +30,7 @@ It costs nothing and does not rely on Claude or on your terminal. The job is in
 5. **First run.** Go to the **Actions** tab. If it asks, click the green button to enable workflows. Then:
    - Click **Website** on the left, then **Run workflow > Run workflow**.
    - After 1–2 minutes the run shows a green tick.
-   - Your site is at `https://<your-username>.github.io/gex-pro/`. The link also appears in the run's
+   - Your site is at `https://<your-username>.github.io/intraq/`. The link also appears in the run's
      "deploy" box, and under Settings > Pages.
 
 **If the `.github` folder didn't upload** (some browsers skip folders that start with a dot):
@@ -74,9 +74,9 @@ Upload the changed files again the same way (**Add file > Upload files**). Each 
 - **Extra safety net (optional, free; the watchdog above usually makes it unnecessary).** GitHub's scheduler
   also runs the watchdog late at times. If you want a restart on time regardless, cron-job.org can start the job:
   1. On GitHub: Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new
-     token. Repository access: only `gex-pro`. Permissions: **Actions: Read and write**. Nothing else.
+     token. Repository access: only `intraq`. Permissions: **Actions: Read and write**. Nothing else.
   2. On cron-job.org (free account): Create cronjob. URL
-     `https://api.github.com/repos/WSEVwevx/gex-pro/actions/workflows/website.yml/dispatches`, every 10 minutes.
+     `https://api.github.com/repos/WSEVwevx/intraq/actions/workflows/website.yml/dispatches`, every 10 minutes.
      Advanced: method **POST**; headers `Authorization: Bearer <your token>`, `Accept: application/vnd.github+json`;
      request body `{"ref":"main"}`.
   3. A successful call returns 204 and a new run appears on the Actions tab. Keep the token private; it can

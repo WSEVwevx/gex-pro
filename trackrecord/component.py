@@ -59,7 +59,7 @@ GIVE_UP = timedelta(days=7)          # no final bar after a week: graded as "no 
 LOOKBACK_DAYS = 10
 MINUTES_KEPT_BY_SOURCE = timedelta(days=28)    # Yahoo serves 1-minute bars for about 30 days
 BACKTEST_MAX_AGE = timedelta(hours=20)
-MIRROR_URL = "https://wsevwevx.github.io/gex-pro/data/trackrecord.json"      # the public record ($GEXPRO_TRACK_MIRROR)
+MIRROR_URL = "https://wsevwevx.github.io/intraq/data/trackrecord.json"      # the public record ($GEXPRO_TRACK_MIRROR)
 
 
 def host_off(url: str) -> Optional[str]:

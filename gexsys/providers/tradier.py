@@ -88,7 +88,7 @@ def read_key() -> Optional[str]:
     return k or None
 
 
-CLOUD_REPO = "WSEVwevx/gex-pro-data"   # the PRIVATE repo: the nightly archive and the capture while this PC is off
+CLOUD_REPO = "WSEVwevx/intraq-data"   # the PRIVATE repo: the nightly archive and the capture while this PC is off
 
 
 def cloud_capture_here() -> bool:

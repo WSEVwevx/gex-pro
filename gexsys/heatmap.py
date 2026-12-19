@@ -28,7 +28,7 @@ YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={tf}&r
 SYMBOL = {"NQ": "NQ%3DF", "ES": "ES%3DF"}
 RANGE = {"1m": "5d", "5m": "5d", "15m": "10d"}     # 1m: a full 2-session view even on Mondays
 MAX_COLUMNS = 700
-HOSTED = "https://wsevwevx.github.io/gex-pro/data/heatmap-{market}-{tf}.json"   # the public copy (no LSE data)
+HOSTED = "https://wsevwevx.github.io/intraq/data/heatmap-{market}-{tf}.json"   # the public copy (no LSE data)
 HOSTED_TTL_S = 600
 SAME_S = 60            # two sources within a minute: the same moment, the source in use wins
 GAP_S = 600            # a backup column fills in only where Tradier saved nothing within 10 minutes

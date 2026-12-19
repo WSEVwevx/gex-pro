@@ -10,11 +10,11 @@ Run all three parts, then report one table. Do not stop at the first failure; fi
 1. Local checks (about 2 minutes, run in the background):
    `python tools/check.py`
    Every line must read PASS. `--quick` skips the live parts; use it only if the user asked for a quick check.
-2. Hosted-site sweep: start the `ui-auditor` subagent on https://wsevwevx.github.io/gex-pro/ (every page, NQ and ES,
+2. Hosted-site sweep: start the `ui-auditor` subagent on https://wsevwevx.github.io/intraq/ (every page, NQ and ES,
    1366px and 375px, dark and light). If a website change is not deployed yet, also sweep the local site
    (http://127.0.0.1:8765/, `.claude/launch.json` "gexpro").
 3. Sources from GitHub's servers: the latest "Source probe" run
-   `gh run list -R WSEVwevx/gex-pro --workflow probe.yml -L 1` then `gh run view <id> -R WSEVwevx/gex-pro --log`
+   `gh run list -R WSEVwevx/intraq --workflow probe.yml -L 1` then `gh run view <id> -R WSEVwevx/intraq --log`
    and read its RESULT line. If it is older than 8 days, say so (do not start one unless the user asked).
 
 Then:

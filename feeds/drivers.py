@@ -39,7 +39,7 @@ WEIGHTS_URL = {"NQ": "https://www.slickcharts.com/nasdaq100", "ES": "https://www
 INTRADAY = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1d&interval=5m&includePrePost=true"
 DAILY = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=3mo&interval=1d"
 EARNINGS = "https://api.nasdaq.com/api/calendar/earnings?date={d}"
-HOSTED = "https://wsevwevx.github.io/gex-pro/data/screener.json"   # the hosted build's page ($GEXPRO_SCREENER_MIRROR)
+HOSTED = "https://wsevwevx.github.io/intraq/data/screener.json"   # the hosted build's page ($GEXPRO_SCREENER_MIRROR)
 EARN_DAYS = 30
 FUTURES = {"NQ": "NQ=F", "ES": "ES=F"}
 FALLBACK = Path(__file__).with_name("index_weights.json")

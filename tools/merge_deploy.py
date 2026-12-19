@@ -30,7 +30,7 @@ from typing import Callable, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gexsys import marketcal  # noqa: E402
 
-REPO = "WSEVwevx/gex-pro"
+REPO = "WSEVwevx/intraq"
 QUIET_START = (8, 30)              # ET, trading days only (rework method, section 2)
 QUIET_AFTER_CLOSE = timedelta(minutes=15)
 

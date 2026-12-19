@@ -191,11 +191,11 @@ class Upload(Base):
         with self.assertRaises(RuntimeError):
             ta.Gh(self.gh).run(["release", "list"])                        # would default to this folder's PUBLIC repo
         with self.assertRaises(RuntimeError):
-            ta.Gh(self.gh).run(["release", "list", "-R", "WSEVwevx/gex-pro"])
+            ta.Gh(self.gh).run(["release", "list", "-R", "WSEVwevx/intraq"])
         with self.assertRaises(RuntimeError):
-            ta.Gh(self.gh).run(["repo", "view", "WSEVwevx/gex-pro"])
+            ta.Gh(self.gh).run(["repo", "view", "WSEVwevx/intraq"])
         with self.assertRaises(RuntimeError):
-            ta.Gh(self.gh).run(["api", "repos/WSEVwevx/gex-pro/contents/x", "-f", f"m=repos/{ta.REPO}/"])
+            ta.Gh(self.gh).run(["api", "repos/WSEVwevx/intraq/contents/x", "-f", f"m=repos/{ta.REPO}/"])
 
     def test_nothing_uploads_unless_the_repo_is_private(self):
         save_day(self.tmp)

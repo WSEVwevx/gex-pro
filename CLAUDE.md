@@ -1,7 +1,7 @@
 # INTRAQ — rules for Claude
 
 NQ/ES options gamma-exposure system: Python engine (`gexsys`, `feeds`, `trackrecord`, `briefings`, `gexpro`), a website
-(`dashboard/`, local at http://127.0.0.1:8765 via START.bat, hosted at https://wsevwevx.github.io/gex-pro/ by
+(`dashboard/`, local at http://127.0.0.1:8765 via START.bat, hosted at https://wsevwevx.github.io/intraq/ by
 `.github/workflows/website.yml`) and a TradingView indicator (`pine/nq_es_gex_levels.pine`). How it works: `docs/`.
 Where things are: `docs/MAP.md` (read it before searching). Private notes and prompts: `notes/` (gitignored).
 
@@ -12,7 +12,7 @@ Where things are: `docs/MAP.md` (read it before searching). Private notes and pr
 - Before writing code for a new source or feature: show the source, a raw response sample, the exact math, a wireframe.
 - Exceptions the owner approved, on this PC only (never the hosted site, git, or the public repo): the LSE key
   (`~/.lse_key`) and the Tradier token (`~/.tradier_key`, read-only `/markets/` calls). Tradier responses are kept
-  for good and archived each night to the PRIVATE repo `WSEVwevx/gex-pro-data` (`gexpro/tradier_archive.py`); LSE
+  for good and archived each night to the PRIVATE repo `WSEVwevx/intraq-data` (`gexpro/tradier_archive.py`); LSE
   data never leaves this PC. The local site is the product; the public site and GitHub are the free backup.
 - While this PC is off, Tradier is captured in the PRIVATE repo only (owner, 5 and 7 Dec 2026;
   `gexpro/cloud_capture.py`): its own `TRADIER_KEY` secret, results in its releases, pulled back to this PC. Public

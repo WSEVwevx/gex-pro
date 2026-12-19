@@ -256,7 +256,7 @@ class TestEarningsReach(unittest.TestCase):
         return mock.patch.dict(os.environ, {"GEX_OFF_HOSTS": "api.nasdaq.com"})
 
     def test_switched_off_here_the_dates_come_from_the_hosted_build(self):
-        net = Net(world(**{"gex-pro/data/screener.json": hosted_page()}))
+        net = Net(world(**{"intraq/data/screener.json": hosted_page()}))
         with self.off():
             out = D.Drivers(top=3, opener=net, clock=lambda: self.NOW).get()
         self.assertFalse(any("nasdaq.com" in u for u in net.calls))                       # never asked from here
@@ -275,7 +275,7 @@ class TestEarningsReach(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp) / "c.json"
             cache.write_text(json.dumps({"earnings": {"AAPL": {"date": "2026-11-17", "when": ""}}, "earnings_at": 1793500000.0}))
-            net = Net(world(**{"gex-pro/data/screener.json": hosted_page(via="hosted")}))
+            net = Net(world(**{"intraq/data/screener.json": hosted_page(via="hosted")}))
             with self.off():
                 d = D.Drivers(cache_path=cache, top=3, opener=net, clock=lambda: self.NOW)
                 out = d.get()
@@ -287,7 +287,7 @@ class TestEarningsReach(unittest.TestCase):
 
     def test_a_page_without_a_calendar_is_refused(self):
         with self.off():
-            out = D.Drivers(top=3, opener=Net(world(**{"gex-pro/data/screener.json": hosted_page(asof=None)})), clock=lambda: self.NOW).get()
+            out = D.Drivers(top=3, opener=Net(world(**{"intraq/data/screener.json": hosted_page(asof=None)})), clock=lambda: self.NOW).get()
         self.assertIsNone(out["earnings_through"])
         self.assertIn("it carries no earnings calendar", out["earnings_error"])
 
@@ -295,13 +295,13 @@ class TestEarningsReach(unittest.TestCase):
         bad = hosted_page(stocks=[{"symbol": "NVDA", "earnings": {"date": 20270128}}, {"symbol": "AAPL", "earnings": {"date": "2027-01-28", "when": "<b>x"}},
                                   {"symbol": "ASML", "earnings": {"date": "Jan 28"}}, "junk", {"symbol": 7}])
         with self.off():
-            out = D.Drivers(top=3, opener=Net(world(**{"gex-pro/data/screener.json": bad})), clock=lambda: self.NOW).get()
+            out = D.Drivers(top=3, opener=Net(world(**{"intraq/data/screener.json": bad})), clock=lambda: self.NOW).get()
         rows = {r["symbol"]: r for r in out["stocks"]}
         self.assertEqual(rows["AAPL"]["earnings"], {"date": "2027-01-28", "when": ""})
         self.assertIsNone(rows["NVDA"]["earnings"])
         self.assertIsNone(rows["ASML"]["earnings"])
         with self.off():
-            out = D.Drivers(top=3, opener=Net(world(**{"gex-pro/data/screener.json": hosted_page(through="Jan 12")})), clock=lambda: self.NOW).get()
+            out = D.Drivers(top=3, opener=Net(world(**{"intraq/data/screener.json": hosted_page(through="Jan 12")})), clock=lambda: self.NOW).get()
         self.assertIn("it carries no earnings calendar", out["earnings_error"])
 
     def test_read_here_the_calendar_reaches_30_days(self):

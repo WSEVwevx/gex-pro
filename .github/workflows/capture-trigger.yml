@@ -4,7 +4,7 @@
 # GitHub's schedule is not reliable here (cloud.yml: 1 scheduled run of about 70), so, like cloud.yml, each run waits
 # for the next capture time (at most 55 minutes), starts it, then starts the next run. The hourly cron only restarts
 # the chain if it ever stops; overlapping chains collapse (concurrency: one running, one waiting).
-# The secret CAPTURE_DISPATCH_TOKEN is the owner's fine-grained token: Actions on WSEVwevx/gex-pro-data only.
+# The secret CAPTURE_DISPATCH_TOKEN is the owner's fine-grained token: Actions on WSEVwevx/intraq-data only.
 name: Capture trigger
 
 on:
@@ -40,7 +40,7 @@ jobs:
           sleep "$wait"
           if [ "$slot" != "-" ]; then
             # --ref: without it gh asks for the default branch, which this token may not read (every dispatch failed, 8 Dec)
-            gh workflow run capture.yml -R WSEVwevx/gex-pro-data -f slot="$slot" --ref main
+            gh workflow run capture.yml -R WSEVwevx/intraq-data -f slot="$slot" --ref main
             echo "started the private capture for $(date -u -d "@$slot" +%H:%MZ)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Start the next run

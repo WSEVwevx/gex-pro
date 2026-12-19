@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from gexsys import marketcal  # noqa: E402
 
-SITE = "https://wsevwevx.github.io/gex-pro/data/stamp.txt"
+SITE = "https://wsevwevx.github.io/intraq/data/stamp.txt"
 WORKFLOW = "website.yml"
 ISSUE_TITLE = "Hosted site stopped updating"
 STALE_TRADING, STALE_CLOSED = timedelta(minutes=30), timedelta(minutes=100)

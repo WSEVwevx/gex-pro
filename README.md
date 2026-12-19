@@ -6,7 +6,9 @@ does not predict.
 
 INTRAQ was called GEX PRO until 18 Dec 2026. Records from before then (the journal, the decisions, the study
 definitions, saved track-record files) keep the old name, and so do the internal names: the code packages
-(`gexpro`, `gexsys`), the data folder `%LOCALAPPDATA%\gexsys`, the `GEXPRO_*` settings and the GitHub repositories.
+(`gexpro`, `gexsys`), the data folder `%LOCALAPPDATA%\gexsys` and the `GEXPRO_*` settings. The GitHub repositories
+were renamed the same night: `WSEVwevx/intraq` (was `gex-pro`, so the site moved to https://wsevwevx.github.io/intraq/)
+and the private `WSEVwevx/intraq-data` (was `gex-pro-data`).
 
 ```
 provider ─► normalize ─► GEX engine ─► levels ─► futures mapping ─► { local dashboard, Pine payload, alerts }
@@ -25,7 +27,7 @@ TradingView can't call external APIs, and Pine Seeds is closed to new repositori
 the **INTRAQ** desktop shortcut (make it once with `python tools/make_shortcut.py`), or `START.bat`. It opens in its
 own window. On trading days from 05:00 ET to 30 minutes after the close it keeps running with no window open; at
 other times, closing the last window stops it about 3 minutes later. The hosted copy is at
-https://wsevwevx.github.io/gex-pro/.
+https://wsevwevx.github.io/intraq/.
 
 **On trading days, keep the PC plugged in and the lid open.** From 05:00 ET to 30 minutes after the close the app
 keeps the PC and its screen from going to sleep, so the 09:30 plan freezes and the live data keeps flowing. It cannot

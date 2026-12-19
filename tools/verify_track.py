@@ -40,7 +40,7 @@ def yahoo(sym):
 
 
 bars2 = {"SPX": yahoo("^GSPC"), "NDX": yahoo("^NDX")}
-PUBLIC = {(x["session"], x["market"]): x for x in json.loads(get("https://wsevwevx.github.io/gex-pro/data/trackrecord.json"))["sessions"]}
+PUBLIC = {(x["session"], x["market"]): x for x in json.loads(get("https://wsevwevx.github.io/intraq/data/trackrecord.json"))["sessions"]}
 for f in sorted((TRACK / "sessions").glob("*.json")):
     s = json.loads(f.read_text())
     p, o = s.get("plan"), s.get("outcome")
