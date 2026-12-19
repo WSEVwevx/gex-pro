@@ -11,10 +11,11 @@
              older than the current rules, the newest saved session replayed on today's code and recounted
              (tools/replay_recount.py, its first and last pass)
   quant      the Quant tab's panels re-derived from this PC's saved Quant files (tools/verify_quant.py)
+  heatmap    every Heatmap column this PC made checked against the snapshot it comes from (tools/verify_heatmap.py)
   ledger     every levels-ledger row this PC wrote re-counted from the snapshot it names (tools/verify_ledger.py)
   site       the hosted website's data files: present, filled in, and recent
 
---quick skips the live checks (math, smile, audit, track, site). Exits 1 if anything failed.
+--quick skips the live checks (math, smile, audit, track, heatmap, site). Exits 1 if anything failed.
 --local keeps every part off the hosts this computer never asks (LOCAL_OFF, added to GEX_OFF_HOSTS: feeds/hostswitch.py),
 as START.bat does; the hosted site and GitHub still ask them.
 """
@@ -158,6 +159,15 @@ def quant():
     return ok, out
 
 
+def heatmap():
+    """The Heatmap's columns against this PC's snapshots (tools/verify_heatmap.py). The app not running (GitHub, this
+    PC before START.bat) is a SKIP, never a pass."""
+    ok, out = run(["tools/verify_heatmap.py"], "ALL MATCH")
+    if out.strip().splitlines()[-1:] and out.strip().splitlines()[-1].startswith("SKIP"):
+        return None, out.strip().splitlines()[-1]
+    return ok, out
+
+
 def ledger():
     """The levels ledger re-counted from the snapshots its rows name (tools/verify_ledger.py), on this PC's data folder
     (the UNC path, as for tradier: this app's own folder). No ledger here (GitHub, a fresh install) is a SKIP."""
@@ -184,6 +194,7 @@ def main() -> int:
                   ("livevol", livevol),
                   ("tradier", tradier),
                   ("quant", quant),
+                  ("heatmap", heatmap),
                   ("ledger", ledger),
                   ("site", site)]
     failed, skipped = [], []

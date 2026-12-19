@@ -43,7 +43,7 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,226,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351]},
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,220,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351]},
   narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,250,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
@@ -339,12 +339,13 @@ function briefData(ms){
   return p.length > 1 && p.every(x => x && x[2] === p[0][2] && x[4] === p[0][4])
     ? `${p.map(x => `${x[1]} (${x[3]} ET)`).join(" and ")} options, ${p[0][2]}; ${p[0][4]}` : ms.map(m => m.data).filter(Boolean).join(" ");
 }
+const briefDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
 function briefScore(sc){
   const rows = (sc && sc.rows) || [], pct = v => v == null ? "-" : num(100 * v, 0) + "%";
   const tag = r => !r.n ? `<span class="trk-tag">not graded yet</span>` : !r.enough ? `<span class="trk-tag">${r.n} of ${sc.min} needed</span>`
     : r.flagged ? `<span class="trk-tag bad">below baseline: flagged</span>` : r.ci[0] > r.baseline ? `<span class="trk-tag good">beats baseline</span>` : `<span class="trk-tag">in line with baseline</span>`;
   return `<div class="b2-sc">${rows.map(r => `<div><span>${esc(r.label)}<small>${r.baseline == null ? "baseline depends on each level's distance" : `guessing scores ${pct(r.baseline)}`}</small></span><b>${pct(r.rate)}<small>${r.n ? `${r.k} of ${r.n}` : "no grades"}</small></b>${tag(r)}</div>`).join("")}</div>
-    <div class="expl">${sc && sc.briefs ? `${sc.briefs} brief${sc.briefs > 1 ? "s" : ""} graded.` : "Grading starts after the first session closes."} A brief is frozen when written, then scored against the index's session after the close. The baseline is what guessing would score. A statement type is flagged for removal once, from ${sc ? sc.min : 20} grades on, even the top of its 95% range is below its baseline.</div>`;
+    <div class="expl">${sc && sc.briefs ? `${sc.briefs} brief${sc.briefs > 1 ? "s" : ""} graded${sc.first ? `, sessions ${briefDay(sc.first)}${sc.newest !== sc.first ? ` to ${briefDay(sc.newest)}` : ""}, as of ${briefDay(sc.newest)}'s close` : ""}.` : "Grading starts after the first session closes."} A brief is frozen when written, then scored against the index's session after the close. The baseline is what guessing would score. A statement type is flagged for removal once, from ${sc ? sc.min : 20} grades on, even the top of its 95% range is below its baseline.</div>`;
 }
 function renderBriefings(){
   if(!brief) return;
@@ -369,10 +370,12 @@ function renderBriefings(){
   $("briefSides").hidden = weekly;      // no calendar or posts in a recap
   $("briefHead").classList.toggle("b2h", isBrief2(b));
   $("briefMeta").innerHTML = `<span class="chip">Written <b>${new Date(b.generated_at).toLocaleString("en-US", {...ET, weekday:"short", hour:"numeric", minute:"2-digit"})} ET</b></span>`
-    + (b.late ? `<span class="chip" title="The app wasn't running at the scheduled time, so this was written when it started"><i class="dot warn"></i>Written late</span>` : "") + nxt
+    // a NY AM brief written after the open is built from what was saved before it, and says so (briefings/morning.py rebuilt_note)
+    + (b.rebuilt ? `<span class="chip"><i class="dot warn"></i>Rebuilt after the open · not graded</span>`
+      : b.late ? `<span class="chip" title="The app wasn't running at the scheduled time, so this was written when it started"><i class="dot warn"></i>Written late</span>` : "") + nxt
     + (b.indexes || []).map(x => `<span class="chip">${esc(x.name)} <b style="color:${x.pct > 0 ? "var(--good)" : x.pct < 0 ? "var(--bad)" : "inherit"}">${signed(x.pct, 1)}%</b></span>`).join("");
   if(b.sections) $("briefLead").innerHTML = b.sections.map(x => `<div class="bsec"><div class="eyebrow">${esc(x.title)}</div><p>${esc(x.text)}</p></div>`).join("");
-  else if(isBrief2(b)) $("briefLead").textContent = "";      // the cards and the calendar say it once
+  else if(isBrief2(b)) $("briefLead").textContent = b.rebuilt ? b.rebuilt.text : "";      // the cards and the calendar say it once
   else $("briefLead").textContent = b.headline;
   $("briefNews").hidden = !(b.headlines || []).length;
   $("briefNewsList").innerHTML = (b.headlines || []).map(x => `<div class="bpost"><div class="meta"><b class="c-ink2">${esc(new Date(x.day + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", timeZone: "UTC"}))}</b>${x.source ? `<span>${esc(x.source)}</span>` : ""}${/^https:/.test(x.url || "") ? `<a href="${link(x.url)}" target="_blank" rel="noopener">open</a>` : ""}</div>${esc(x.title)}</div>`).join("");
@@ -1506,10 +1509,10 @@ const HELP = {
   bias_chart: {title: "Session path", tldr: "An illustration of how the day could unfold.",
     body: `<p>The line is the base-case path; the cone is the ±1σ expected move growing through the session. About one day in three, price leaves the cone.</p>`},
   factors: {title: "Factors", tldr: "Each ingredient of the bias, with its score and reason.", body: `<p>Positive scores lean bullish, negative bearish. "Day type" rows set the character of the session rather than the direction.</p>`},
+  briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.", isnt: "Not a forecast or advice: computed facts, frozen when written, and the NY AM brief graded after the close.",
+    body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels, the expected range, what changed since the last close, the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's) and today's US releases. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
   regime_strip: {title: "Regime by half-hour", tldr: "The gamma regime the site had at every paste time of the last 5 trading days.", isnt: "A record of what was shown, not a forecast.",
     body: `<p>One cell per paste time, read from the levels ledger, which keeps a row for each one for good: the newest calculation at or before that time, within its age limit. <b>Blue</b>: positive gamma; <b>orange</b>: negative. Darker means more net gamma than the other cells. A hatched cell had no calculation in time, and its tip says why; a cell marked as written after its slot was filled in later from the calculations already saved. Hover a cell for its time, net gamma, zero gamma and the calculation's source.</p>`},
-  briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.",
-    body: `<p><b>NY AM</b> at 9:00 AM ET: levels, regime, expected range, 0DTE levels, today's US data and market-moving posts. <b>Asia</b> at 7:00 PM ET: where we closed, what changed since the morning, the overnight Asia/Europe calendar and tomorrow's US data. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
     body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>`},
   posts: {title: "Trump posts", tldr: "Posts that have moved futures, tagged when they mention market topics.",
@@ -4244,10 +4247,13 @@ function renderCockpit(){
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
   const fr = ph.plan === "frozen" && k.S.open, P = fr ? k.S.open : k.lv, F = P.flip ?? P.ZG ?? k.lv.ZG, here = planHere(k.price, P.C1, P.P1, F);
   const p0 = x => x == null ? "-" : num(x, 0);
-  const zones = [[P.C1 != null, "above", `Above C1 ${p0(P.C1)}`, "positive-gamma extension: rallies tend to slow"],
-    [P.C1 != null && F != null && P.C1 > F, "upper", `Flip ${p0(F)} – C1 ${p0(P.C1)}`, "positive 0DTE gamma: two-way trade"],
-    [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – flip ${p0(F)}`, "negative gamma: moves can extend"],
-    [P.P1 != null, "below", `Below P1 ${p0(P.P1)}`, "hedging adds to selling"]].filter(z => z[0]);
+  // the outer zones' edges are C1 and P1, or the flip when C1 sits below it (P1 above it), as the Levels plan has them:
+  // "Below P1" with P1 above the flip overlapped the flip-C1 zone (sweep, 14 Dec 2026); zero gamma is named as itself
+  const [hiE, loE] = planEdges(P.C1, P.P1, F), fl = P.flip != null ? "Flip" : "ZG", g0 = P.flip != null ? "0DTE " : "";
+  const zones = [[P.C1 != null, "above", `Above ${hiE === P.C1 ? "C1" : fl} ${p0(hiE)}`, "positive-gamma extension: rallies tend to slow"],
+    [P.C1 != null && F != null && P.C1 > F, "upper", `${fl} ${p0(F)} – C1 ${p0(P.C1)}`, `positive ${g0}gamma: two-way trade`],
+    [P.P1 != null && F != null && P.P1 < F, "lower", `P1 ${p0(P.P1)} – ${fl} ${p0(F)}`, `negative ${g0}gamma: moves can extend`],
+    [P.P1 != null, "below", `Below ${loE === P.P1 ? "P1" : fl} ${p0(loE)}`, "hedging adds to selling"]].filter(z => z[0]);
   $("ckPlan").innerHTML = `<div class="head"><h2>${ph.old ? `Plan from ${esc(ph.old)}` : fr ? "Plan · frozen at the open" : ph.plan === "pre" ? `Plan · ${esc(ph.label.split(" · ")[1] || "")}` : "Plan"}</h2>
       <span class="sub">${esc(market)} · ${fr ? "the levels the track record grades" : "the latest reading, until the open"}</span></div>
     <div class="ck-zones">${zones.map(z => `<div class="${z[1] === here ? "here" : ""}"><b>${esc(z[2])}</b><span>${esc(z[3])}${z[1] === here ? ` · <em>price ${ph.key === "post" || ph.old ? "was" : "is"} here</em>` : ""}</span></div>`).join("") || `<div class="expl">No zones: this reading has no C1 / P1.</div>`}</div>`;

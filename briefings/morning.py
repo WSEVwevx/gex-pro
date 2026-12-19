@@ -69,12 +69,22 @@ def _day(iso_date: str) -> str:
 
 
 def _graded(record: list, before: str) -> list:
-    """Graded sessions strictly before `before` (YYYY-MM-DD): the only history a brief may use."""
-    return [r for r in record or [] if r.get("outcome") and r.get("plan") and r.get("session", "9") < before]
+    """Graded sessions strictly before `before` (YYYY-MM-DD): the only history a brief may use. A rebuilt plan (frozen
+    later from saved data) is graded apart in its record, so it is left out here too."""
+    return [r for r in record or [] if r.get("outcome") and r.get("plan") and r.get("session", "9") < before
+            and not _rebuilt(r)]
+
+
+def _rebuilt(r: dict) -> bool:
+    return bool(r.get("rebuilt") or (r.get("plan") or {}).get("rebuilt"))
+
+
+def _n(k: int, word: str) -> str:
+    return f"{k} {word}{'' if k == 1 else 's'}"
 
 
 # ---------------------------------------------------------------- block 1: regime
-def regime_block(m: dict, graded: list) -> dict:
+def regime_block(m: dict, graded: list, record_name: Optional[str] = None) -> dict:
     regime, zg, em = m.get("regime"), m.get("zero_gamma"), (m.get("em") or {}).get("daily")
     sig = None if zg is None or not em else (m["price"] - zg) / em
     line = f"{m['market']} {_f(m['price'])} is in {REGIME.get(regime, 'no clear gamma regime')}"
@@ -89,8 +99,9 @@ def regime_block(m: dict, graded: list) -> dict:
     # NQ brief's "33 sessions" reads as NQ's own (NQ had 21)
     mk = sorted({r["market"] for r in graded if r.get("market")})
     pool = f" across {' and '.join(mk)}" if len(mk) > 1 else ""
+    pool += f" in {record_name}" if record_name else ""
     if len(same) < MIN:
-        hist = f"{len(same)} {name} sessions graded{pool} so far: not enough yet ({MIN} needed)."
+        hist = f"{_n(len(same), name + ' session')} graded{pool} so far: not enough yet ({MIN} needed)."
     else:
         avg = sum(o["range_em"] for o in same) / len(same)
         hist = (f"{len(same)} {name} sessions graded{pool}: range averaged {avg:.2f}× the expected move "
@@ -136,18 +147,28 @@ def changes_block(m: dict) -> dict:
     prev = m.get("prev")
     if not prev:
         return {"since": None, "items": ["The previous close's levels are not saved here: no comparison."]}
-    items = []
+    items, same = [], []
     if prev.get("regime") and prev["regime"] != m.get("regime"):
         items.append(f"Regime: {REGIME.get(prev['regime'], prev['regime'])} → {REGIME.get(m.get('regime'), m.get('regime'))}.")
     for name, k in (("Zero gamma", "zero_gamma"), ("Call wall", "call_wall"), ("Put wall", "put_wall")):
         a, b = prev.get(k), m.get(k)
         if a is not None and b is not None and abs(b - a) >= 0.25:
             items.append(f"{name} {_f(a)} → {_f(b)} ({b - a:+,.2f}).")
+        elif a is not None and b is not None:
+            same.append(name.lower())
     a, b = prev.get("em"), (m.get("em") or {}).get("daily")
     if a and b and abs(b - a) >= 1:
         items.append(f"Expected move ±{a:,.0f} → ±{b:,.0f} pts.")
+    elif a and b:
+        same.append("the expected move")
     since = _day(prev["day"])
-    return {"since": since, "items": items or [f"No change since {since}'s close."]}
+    if not items:
+        return {"since": since, "items": [f"No change since {since}'s close."]}
+    # every market's list names the same four things: what moved, then what did not (an ES list of one line beside
+    # NQ's four read as missing data, 18 Dec 2026)
+    if same:
+        items.append(f"Unchanged: {', '.join(same[:-1]) + ' and ' + same[-1] if len(same) > 1 else same[0]}.")
+    return {"since": since, "items": items}
 
 
 # ---------------------------------------------------------------- block 5: yesterday, graded
@@ -158,6 +179,8 @@ def yesterday_block(market: str, record: list, session: str) -> Optional[dict]:
         return None
     r = rows[-1]
     day, o = _day(r["session"]), r.get("outcome")
+    if _rebuilt(r):
+        day += " (rebuilt from saved data, graded apart)"
     # the track record lists every session, planned or missed: a missed one between the last planned session and this one
     # means a week-old grade must not read as yesterday's (hosted sweep, 27 Nov 2026: "Yesterday, graded" showed Fri Nov 20)
     between = [x for x in record if x.get("market") == market and r["session"] < x.get("session", "") < session]
@@ -202,9 +225,10 @@ def event_history(graded: list, past: list) -> Optional[str]:
 
 
 # ---------------------------------------------------------------- the brief
-def market_brief(m: dict, record: list, session: str, now: datetime, kind: str = "nyam") -> dict:
+def market_brief(m: dict, record: list, session: str, now: datetime, kind: str = "nyam",
+                 record_name: Optional[str] = None) -> dict:
     graded = _graded(record, session)
-    reg = regime_block(m, graded)
+    reg = regime_block(m, graded, record_name)
     em = m.get("em") or {}
     rng = None
     if em.get("anchor") is not None and em.get("daily"):
@@ -238,11 +262,11 @@ OVERNIGHT = {"JPY", "CNY", "AUD", "NZD", "EUR", "GBP", "CHF", "All"}
 
 
 def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: Optional[list] = None, past: Optional[list] = None,
-                  events_fn=None) -> dict:
+                  events_fn=None, record_name: Optional[str] = None) -> dict:
     """kind "nyam": written before `session`'s open. kind "asia": written the evening before it."""
     now = datetime.fromisoformat(ctx["now"]).astimezone(NY)
     sid = session.isoformat()
-    markets = [market_brief(m, record or [], sid, now, kind) for m in ctx.get("markets", []) if m.get("price")]
+    markets = [market_brief(m, record or [], sid, now, kind, record_name) for m in ctx.get("markets", []) if m.get("price")]
     sess = datetime.combine(session, datetime.min.time(), NY)
     ev = lambda a, b, cur: events_fn(ctx.get("events", []), a, b, cur) if events_fn else []
     items = ev(sess, sess + timedelta(days=1), {"USD"})
@@ -263,6 +287,18 @@ def compose_brief(kind: str, ctx: dict, slot: datetime, session: date, record: O
             "generated_at": now.isoformat(), "late": (now - slot).total_seconds() > 30 * 60, "headline": head, "rule": RULE,
             "markets": markets, "calendar": cals,
             "note": "Computed from options positioning and graded sessions. Facts and their history, not predictions or advice."}
+
+
+def rebuilt_note(markets: list, now: datetime) -> dict:
+    """The label of a NY AM brief written after the open (the app was off at its time, or waited past the open for
+    levels): it is built from the calculations saved before the open, named here with their times and where they
+    were made, and it is not graded. It states what happened, not why (the cause is not known here)."""
+    src = ", ".join(f"{m['market']} {_clock(_t(m['asof']))} ET" + (" (the cloud capture)" if m.get("capture") == "cloud" else "")
+                    for m in markets if m.get("asof"))
+    return {"built_at": now.isoformat(),
+            "text": f"Rebuilt at {_clock(now.astimezone(NY))} ET, after the open: this brief was not written before the "
+                    f"open, so it is built from the calculations saved before it ({src or 'none'}), never from live data, "
+                    f"and it is not graded."}
 
 
 # ---------------------------------------------------------------- grading

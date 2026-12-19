@@ -238,7 +238,8 @@ class TestCompose(unittest.TestCase):
         m = b["markets"][0]
         self.assertEqual((b["kind"], b["version"], b["session"]), ("asia", 2, "2026-10-21"))
         self.assertEqual(m["changes"], {"since": "Tue Oct 20", "items": ["Regime: positive gamma → negative gamma.",
-                                                                         "Zero gamma 29,900.00 → 30,000.00 (+100.00)."]})
+                                                                         "Zero gamma 29,900.00 → 30,000.00 (+100.00).",
+                                                                         "Unchanged: call wall, put wall and the expected move."]})
         self.assertIn("Expected range next session 28,650.00 to 29,450.00", m["range"]["text"])
         overnight, us = b["calendar"]
         self.assertEqual([e["title"] for e in overnight["items"]], ["BOJ Policy Rate"])
@@ -300,6 +301,54 @@ class TestComponent(unittest.TestCase):
             c = BriefingsComponent(context=lambda: ctx(now), is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now)
             c.tick()
             self.assertTrue(c.payload()["latest"]["nyam"]["late"])
+
+    def test_after_the_open_a_late_brief_is_rebuilt_from_what_was_saved_before_it_and_never_graded(self):
+        # upgrade plan 3.4: this PC slept through 9:00 AM; at 1:00 PM it reads the 9:20 AM cloud capture, not live data
+        with tempfile.TemporaryDirectory() as tmp:
+            now, sealed = et(2026, 10, 20, 13, 0), et(2026, 10, 20, 9, 20)
+            pre = dict(ctx(sealed), now=now.astimezone(timezone.utc).isoformat())
+            pre["markets"][0]["capture"] = "cloud"
+            live = lambda: (_ for _ in ()).throw(AssertionError("a brief rebuilt after the open never reads live data"))
+            c = BriefingsComponent(context=live, is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now,
+                                   before_open=lambda d: pre, record=lambda: [{"session": "2026-10-20", "market": "NQ",
+                                   "plan": {}, "outcome": {"high": 29500.0, "low": 28700.0, "close": 29000.0}}])
+            c.tick()
+            b = c.payload()["latest"]["nyam"]
+            self.assertEqual(b["markets"][0]["asof"], sealed.isoformat())
+            self.assertEqual(b["rebuilt"]["text"], "Rebuilt at 1:00 PM ET, after the open: this brief was not written "
+                             "before the open, so it is built from the calculations saved before it (NQ 9:20 AM ET (the "
+                             "cloud capture)), never from live data, and it is not graded.")
+            self.assertEqual(c.grade_due(), [])                      # its session has an outcome: still never graded
+
+    def test_a_close_the_main_record_corrected_still_regrades_an_older_brief(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now = et(2026, 10, 20, 9, 0)
+            c = BriefingsComponent(context=lambda: ctx(now), is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now)
+            c.tick()
+            o = {"high": 29500.0, "low": 28700.0, "close": 29000.0}
+            c.record = lambda: [{"session": "2026-10-20", "market": "NQ", "plan": {}, "outcome": o}]
+            c.grade_due()
+            first = c._current_grades()
+            fixed = dict(o, close=29450.0)
+            c.record = lambda: []                                    # the lead record has no such session
+            c.corrections = lambda: [{"session": "2026-10-20", "market": "NQ", "correction": {"close": "official"}, "outcome": fixed}]
+            again = c._current_grades()
+            self.assertTrue(first and all(not g.get("corrected") for g in first))
+            sc = c.payload()["score"]                                # the span the score covers, with its as-of session
+            self.assertEqual((sc["briefs"], sc["first"], sc["newest"]), (1, "2026-10-20", "2026-10-20"))
+            self.assertTrue(again and all(g.get("corrected") for g in again))
+
+    def test_after_the_open_with_nothing_saved_before_it_no_brief_and_data_health_says_why(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now = et(2026, 10, 20, 13, 0)
+            pre = {"now": now.astimezone(timezone.utc).isoformat(), "markets": [], "events": [], "posts": []}
+            live = lambda: (_ for _ in ()).throw(AssertionError("never live data after the open"))
+            c = BriefingsComponent(context=live, is_trading_day=is_trading_day, store_dir=tmp, clock=lambda: now,
+                                   before_open=lambda d: pre)
+            c.tick()
+            self.assertIsNone(c.payload()["latest"]["nyam"])
+            self.assertIn("NY AM briefing for Tue 9:00 AM ET (no calculation was saved before the open, and this brief "
+                          "never uses live data)", c.sources()[0]["error"])
 
 
 if __name__ == "__main__":

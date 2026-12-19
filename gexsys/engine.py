@@ -206,8 +206,11 @@ def _contract_gamma_at(c: OptionContract, s: float, t: float, iv: float, snap: C
 
 
 def _solve_iv(c: OptionContract, s: float, t: float, snap: ChainSnapshot) -> Optional[float]:
+    """The IV of a two-sided quote's mid (bid above zero, as the Tradier provider's "two-sided"). A 0.00 bid is no
+    market: a far call quoted 0.00 / 4.00 has a 2.00 mid worth nothing, and its solve put 50-90% IVs into the smile
+    beside strikes where the vendor gave 25% (NQ 14 Dec 2026 9:30:40 AM ET: net GEX 1.09% off the recount)."""
     mid = c.mid
-    if mid is None:
+    if mid is None or not (c.bid or 0) > 0:
         return None
     q = contract_q(c, snap)
     return pricing.implied_vol(mid, s, c.strike, t, snap.rate, q, c.option_type == OptionType.CALL,

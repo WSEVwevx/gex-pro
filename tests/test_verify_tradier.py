@@ -239,7 +239,7 @@ class RulesAge(unittest.TestCase):
         self.assertNotIn("ALL MATCH", buf.getvalue())
 
     def test_the_cutoff_is_the_last_rule_change(self):
-        self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 9, 0, 44, 44, tzinfo=UTC))
+        self.assertEqual(V.RULES_SINCE, datetime(2026, 12, 18, 22, 0, 0, tzinfo=UTC))      # the smile's two-sided rule
 
     def test_a_failed_call_is_handled_as_the_app_handles_it(self):
         # 7 Dec 2026: Tradier's gateway answered 504 (an HTML page) for one chain call of two passes
