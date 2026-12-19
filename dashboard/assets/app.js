@@ -28,6 +28,9 @@ const TILE = (() => { if(!EMBED) return null; try { const h = window.parent !== 
 const asResponse = o => new Response(o.status === 204 || o.status === 304 ? null : o.text, {status: o.status, headers: {"content-type": o.type}});
 const fetchFresh = url => TILE ? TILE.fetch(url, true).then(asResponse) : fetchOwn(url);
 const fetchBuild = url => TILE ? TILE.fetch(url, false).then(asResponse) : fetch(url);
+// a tile's timers (data pulls, the clock, the page's own refresh) skip their turn while the Sandbox is not on screen:
+// its frames stay, so going back is instant, and it catches up then (tileWake)
+if(TILE){ const every = window.setInterval; window.setInterval = (f, ms, ...a) => every(() => { if(!TILE.shown || TILE.shown()) f(...a); }, ms); }
 // a failure says what failed, what is still on screen, and that the page is retrying
 const lastGood = () => data && data.now ? new Date(data.now).toLocaleTimeString("en-US", {timeZone: "America/New_York", hour: "numeric", minute: "2-digit"}) : null;
 const offline = () => (STATIC ? "Can't reach the data file. " : "Can't reach the INTRAQ service on this PC (is INTRAQ still running?). ")
@@ -1680,12 +1683,12 @@ const HELP = {
     watch: ["A tile's top bar saying offline: it shows its last data until the next pull works"]},
 };
 const PAGE_HELP = {cockpit: "cockpit", sandbox: "sandbox", levels: "regime", ladder: "livetable", heatmap: "heatmap", screener: "screener", bias: "bias", briefings: "briefings", news: "calendar", indicator: "indicator", library: "library", glossary: "glossary", track: "track", backtest: "studies", quant: "quant", health: "health", settings: "settings"};
-let exKey = null;
+let exKey = null, exTile = "";      // exTile: the Sandbox tile (market|page) that opened it, "" for this page
 // mk, from: a Sandbox tile's market and page (its "?" opens this drawer for what the tile shows)
 function openExplain(key, mk, from){
   if(EMBED){ if(TILE) TILE.explain(key, EMBED.m, EMBED.page); return; }
   const h = HELP[key]; if(!h) return;
-  exKey = key;
+  exKey = key; exTile = mk || from ? (mk || "") + "|" + (from || "") : "";
   const M = mk || market, P = from || page;
   $("exKicker").textContent = "Explain · " + (PAGES.find(p => p[0] === P) || ["", ""])[1] + (mk && from ? " · " + mk : "");
   $("exTitle").textContent = h.title;
@@ -4443,7 +4446,9 @@ const SBX_KEY = "intraq.sandbox.v1", SBX_MAX = 16, SBX_COLS = 12, SBX_ROW = 32, 
 const SBX_NOT = /^(settings|library|glossary|indicator|sandbox)\.|^cockpit\.both$/;   // the site's own controls and reading, and a card that is both markets already
 const SBX_NO_M = ["news", "briefings", "health"];                                   // pages with no market of their own
 const sbxInt = (x, lo, hi, d) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-const sbxName = n => String(n ?? "").replace(/[\u0000-\u001f<>"]/g, "").trim().slice(0, 24);
+// a layout name: printable, up to 24 characters; "__proto__" would replace the layouts object's prototype, so it is no name
+const sbxName = n => { const s = String(n ?? "").replace(/[\u0000-\u001f<>"]/g, "").trim().slice(0, 24); return s === "__proto__" ? "" : s; };
+const sbxHas = (o, k) => Object.prototype.hasOwnProperty.call(o, k);     // a layout of that name (not "toString" and the like)
 const sbxId = t => t.card + "|" + t.m;
 // a saved or pasted layout, checked: cards this site has, a market where the page has one, sizes on the grid, each
 // card and market once, at most SBX_MAX tiles. What does not pass is left out and named.
@@ -4473,8 +4478,8 @@ function sbxRead(raw, known){
   let s = null; try { s = JSON.parse(raw || "null"); } catch(e){ s = null; }
   const layouts = {}, ok = !!(s && s.v === 1 && s.layouts && typeof s.layouts === "object" && !Array.isArray(s.layouts));
   for(const n of Object.keys(SBX_TPL)) layouts[n] = sbxClean(SBX_TPL[n], known).tiles;
-  if(ok) for(const [k, L] of Object.entries(s.layouts)){ const n = sbxName(k); if(n && (n in layouts || Object.keys(layouts).length < SBX_NAMES)) layouts[n] = sbxClean(L, known).tiles; }
-  return {current: ok && typeof s.current === "string" && s.current in layouts ? s.current : "NQ + ES", layouts};
+  if(ok) for(const [k, L] of Object.entries(s.layouts)){ const n = sbxName(k); if(n && (sbxHas(layouts, n) || Object.keys(layouts).length < SBX_NAMES)) layouts[n] = sbxClean(L, known).tiles; }
+  return {current: ok && typeof s.current === "string" && sbxHas(layouts, s.current) ? s.current : "NQ + ES", layouts};
 }
 const sbxWrite = st => JSON.stringify({v: 1, current: st.current, layouts: st.layouts});
 const sbxExport = (name, tiles) => JSON.stringify({intraq: "sandbox", v: 1, name, tiles: tiles.map(({card, m, w, h}) => ({card, m, w, h}))});
@@ -4518,6 +4523,7 @@ const sbxShift = (el, x, y) => { el.style.transform = x || y ? `translate(${x}px
 function sbxOpen(){
   if(!sbx){ SBX_CARDS = sbxCards(); sbx = sbxRead(store.get(SBX_KEY, ""), new Set(SBX_CARDS.map(c => c.card))); }
   sbxDraw();
+  for(const el of sbxFrames.values()){ try { const w = el.querySelector("iframe").contentWindow; if(w && w.tileWake) w.tileWake(); } catch(e){} }
 }
 // the tiles glide to their new places (the motion tokens: none when the system asks for less motion)
 function sbxFlip(change){
@@ -4535,7 +4541,7 @@ function sbxPlace(){
 }
 function sbxDraw(){
   const tiles = sbxTiles(), grid = $("sbxGrid");
-  $("sbxLays").innerHTML = Object.keys(sbx.layouts).map(n => `<button role="tab" aria-selected="${n === sbx.current}" data-n="${esc(n)}"${n in SBX_TPL ? ' class="tpl"' : ""}>${esc(n)}<i>${sbx.layouts[n].length}</i></button>`).join("")
+  $("sbxLays").innerHTML = Object.keys(sbx.layouts).map(n => `<button role="tab" aria-selected="${n === sbx.current}" data-n="${esc(n)}"${sbxHas(SBX_TPL, n) ? ' class="tpl"' : ""}>${esc(n)}<i>${sbx.layouts[n].length}</i></button>`).join("")
     + `<button class="sbx-new" id="sbxNew" type="button" title="New layout" aria-label="New layout">+</button>`;
   [...$("sbxLays").querySelectorAll("[data-n]")].forEach(b => b.onclick = () => { if(sbx.current === b.dataset.n) return; sbx.current = b.dataset.n; sbxSave(); sbxDraw(); });
   $("sbxNew").onclick = () => sbxMenu("new");
@@ -4545,6 +4551,12 @@ function sbxDraw(){
   for(const [k, el] of sbxFrames) if(!want.has(k)){ el.remove(); sbxFrames.delete(k); }
   tiles.forEach(t => { if(!sbxFrames.has(sbxId(t))){ const el = sbxTile(t); sbxFrames.set(sbxId(t), el); grid.appendChild(el); } });
   sbxPlace();
+  // a frame kept from the last layout has its card's height already and reports again only if the card resizes: a
+  // tile of this layout still waiting to fit fits now, and once more if the new width changes its card
+  tiles.forEach(t => { const el = sbxFrames.get(sbxId(t));
+    if(!t.fit || !el._ok || !el._h) return;
+    if(el.classList.contains("fill")){ delete t.fit; sbxSave(); return; }
+    delete t.fit; el._refit = true; sbxSetH(t, sbxRows(el._h + SBX_STRIP)); });
   $("sbxEmpty").hidden = tiles.length > 0;
   grid.classList.toggle("editing", sbxEditing);
   $("sbxEdit").setAttribute("aria-pressed", String(sbxEditing));
@@ -4709,7 +4721,7 @@ function sbxAsk(o){
 function sbxNewName(v){
   const n = sbxName(v);
   if(!n) return [null, "Give it a name."];
-  if(n in sbx.layouts) return [null, `There is a layout called ${n} already.`];
+  if(sbxHas(sbx.layouts, n)) return [null, `There is a layout called ${n} already.`];
   if(Object.keys(sbx.layouts).length >= SBX_NAMES) return [null, `That is ${SBX_NAMES} layouts, the most this keeps: delete one first.`];
   return [n, ""];
 }
@@ -4719,15 +4731,15 @@ function sbxMenu(a){
   const go = n => { sbx.current = n; sbxSave(); sbxDraw(); };
   if(a === "new" || a === "dup") sbxAsk({title: a === "new" ? "New layout" : "Duplicate this layout", hint: "A name for it, up to 24 characters.", value: a === "new" ? "My layout" : sbxName(name.slice(0, 19) + " copy"),
     ok: v => { const [n, err] = sbxNewName(v); if(err) return err; sbx.layouts[n] = a === "new" ? [] : tiles.map(t => Object.assign({}, t)); go(n); }});
-  else if(a === "rename" && !(name in SBX_TPL)) sbxAsk({title: "Rename this layout", hint: "A new name, up to 24 characters.", value: name,
+  else if(a === "rename" && !sbxHas(SBX_TPL, name)) sbxAsk({title: "Rename this layout", hint: "A new name, up to 24 characters.", value: name,
     ok: v => { if(sbxName(v) === name) return; const [n, err] = sbxNewName(v); if(err) return err;
       sbx.layouts = Object.fromEntries(Object.entries(sbx.layouts).map(([k, L]) => [k === name ? n : k, L])); go(n); }});
-  else if(a === "reset" && name in SBX_TPL){ const was = tiles; sbx.layouts[name] = sbxClean(SBX_TPL[name], known).tiles; sbxSave(); sbxFlip(sbxDraw);
+  else if(a === "reset" && sbxHas(SBX_TPL, name)){ const was = tiles; sbx.layouts[name] = sbxClean(SBX_TPL[name], known).tiles; sbxSave(); sbxFlip(sbxDraw);
     sbxUndo(`Reset ${name} to the template`, () => { sbx.layouts[name] = was; go(name); }); }
-  else if(a === "delete" && !(name in SBX_TPL)){ const was = tiles, order = Object.keys(sbx.layouts);
+  else if(a === "delete" && !sbxHas(SBX_TPL, name)){ const was = tiles, order = Object.keys(sbx.layouts);
     delete sbx.layouts[name]; go("NQ + ES");
-    sbxUndo(`Deleted the layout ${name}`, () => { if(name in sbx.layouts || Object.keys(sbx.layouts).length >= SBX_NAMES) return;
-      sbx.layouts[name] = was; sbx.layouts = Object.fromEntries(order.filter(k => k in sbx.layouts).map(k => [k, sbx.layouts[k]])); go(name); }); }
+    sbxUndo(`Deleted the layout ${name}`, () => { if(sbxHas(sbx.layouts, name) || Object.keys(sbx.layouts).length >= SBX_NAMES) return;
+      sbx.layouts[name] = was; sbx.layouts = Object.fromEntries(order.filter(k => sbxHas(sbx.layouts, k)).map(k => [k, sbx.layouts[k]])); go(name); }); }
   else if(a === "export") copyText(sbxExport(name, tiles), `Copied the ${name} layout as text: Import it on the other PC or site`);
   else if(a === "import") sbxAsk({title: "Import a layout", hint: "Paste the text that Copy as text gave you. It becomes a new layout.", area: true,
     ok: v => { const r = sbxImport(v, known, Object.keys(sbx.layouts)); if(r.error) return r.error;
@@ -4739,7 +4751,7 @@ function sbxMenuShow(on){
   if(!sbx) return;
   $("sbxMenu").hidden = !on; $("sbxMore").setAttribute("aria-expanded", String(on));
   if(!on) return;
-  const tpl = sbx.current in SBX_TPL;
+  const tpl = sbxHas(SBX_TPL, sbx.current);
   $("sbxMenu").querySelectorAll("[data-a]").forEach(b => { b.hidden = (b.dataset.a === "reset" && !tpl) || ((b.dataset.a === "rename" || b.dataset.a === "delete") && tpl); });
   $("sbxMenu").querySelector("[data-a]:not([hidden])").focus();
 }
@@ -4790,8 +4802,8 @@ function sbxFetch(url, fresh){
   p.catch(() => { if(sbxShare.get(url) && sbxShare.get(url).p === p) sbxShare.delete(url); });
   return p;
 }
-if(!EMBED) window.__intraq = {v: 1, fetch: sbxFetch, report: sbxReport,
-  explain: (k, m, p) => exKey === k ? closeExplain() : openExplain(k, m, p),
+if(!EMBED) window.__intraq = {v: 1, fetch: sbxFetch, report: sbxReport, shown: () => page === "sandbox",
+  explain: (k, m, p) => exKey === k && exTile === (m || "") + "|" + (p || "") ? closeExplain() : openExplain(k, m, p),
   open: (p, m) => { if(m && m !== market) setMarket(m); setPage(p); },
   lesson: id => openLesson(id), glossary: t => openGlossary(t), key: k => onKeys(Object.assign({preventDefault(){}}, k))};
 // ---------- Sandbox: inside a tile (?embed=): the card alone
@@ -4858,6 +4870,7 @@ function refreshAll(){
   if(page === "track") loadTrack();
 }
 document.addEventListener("visibilitychange", () => { if(!document.hidden && Date.now() - lastPull > 30000) refreshAll(); });
+if(TILE) window.tileWake = () => { tickClock(); if(Date.now() - lastPull > 30000) refreshAll(); };     // the Sandbox is on screen again
 setInterval(loadQuotes, STATIC ? 5 * 60 * 1000 : 60 * 1000);   // the hosted copy refreshes with each site build
 setInterval(load, STATIC ? 60000 : 20000);
 { const draw = render; render = function(){ draw(); showChanges(); settle(); }; }      // every render: what changed, then the heights

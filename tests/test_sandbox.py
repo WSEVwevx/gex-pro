@@ -155,6 +155,18 @@ class LayoutRules(unittest.TestCase):
         self.assertEqual(len(got[3]["layouts"]), 20)                       # at most 20 layouts
         self.assertEqual(got[3]["current"], "NQ + ES")
 
+    def test_a_name_is_a_layout_of_its_own_never_an_object_key(self):
+        # "__proto__" would replace the layouts object's prototype; "toString" and "constructor" are inherited keys
+        got = self.run_js("""(() => {
+          const r = sbxRead('{"v": 1, "current": "__proto__", "layouts": {"__proto__": [{"card": "levels.plan", "m": "NQ"}], "toString": []}}', KNOWN);
+          const r2 = sbxRead('{"v": 1, "current": "constructor", "layouts": {}}', KNOWN);
+          const imp = sbxImport(JSON.stringify({intraq: "sandbox", v: 1, name: "__proto__", tiles: [{card: "levels.plan", m: "NQ", w: 6, h: 8}]}), KNOWN, []);
+          return [r.current, Object.keys(r.layouts), Object.getPrototypeOf(r.layouts) === Object.prototype, r2.current, imp.name,
+            sbxName("__proto__"), sbxHas(r.layouts, "toString"), sbxHas(r2.layouts, "toString")]; })()""")
+        self.assertEqual(got, ["NQ + ES", ["NQ", "ES", "NQ + ES", "toString"], True, "NQ + ES", "Imported", "", True, False])
+        self.assertNotRegex(RULES + JS.split("// ---------- Sandbox: the page", 1)[1].split("// ---------- Sandbox: inside a tile", 1)[0],
+                            r" in (SBX_TPL|sbx\.layouts|layouts)\b")      # every lookup by name goes through sbxHas
+
     def test_copy_as_text_and_import(self):
         got = self.run_js("""(() => { const L = [{card: "levels.plan", m: "NQ", w: 6, h: 10, fit: true}, {card: "news.calendar", m: null, w: 12, h: 9}];
           const t = sbxExport("Morning", L);
@@ -246,6 +258,37 @@ class TileGuards(unittest.TestCase):
         self.assertIn('if(/[?&]embed=/.test(location.search)) document.documentElement.classList.add("embed");', head)
         self.assertIn("html.embed .em-hide{display:none!important}", CSS)
         self.assertIn("html.embed .term{display:block!important;", CSS)
+
+    def test_a_tile_rests_while_the_sandbox_is_not_on_screen(self):
+        line = next(x for x in JS.splitlines() if x.startswith("if(TILE){ const every = window.setInterval;"))
+        self.assertLess(JS.index(line), JS.index("setInterval(tickClock, 1000)"))      # in place before the first timer
+        self.assertIn('shown: () => page === "sandbox"', JS)
+        self.assertIn("if(TILE) window.tileWake = () => { tickClock(); if(Date.now() - lastPull > 30000) refreshAll(); };", JS)
+        self.assertIn("if(w && w.tileWake) w.tileWake();", JS)                          # the Sandbox opened again: they catch up
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_tile_timer_skips_its_turn_while_hidden(self):
+        line = next(x for x in JS.splitlines() if x.startswith("if(TILE){ const every = window.setInterval;"))
+        got = node("const window = {}; let shown = true, runs = 0; const ticks = []; window.setInterval = f => { ticks.push(f); return 1; };\n"
+                   "let TILE = {shown: () => shown};\n" + line + "\n"
+                   "window.setInterval(() => runs++, 1000); ticks[0](); shown = false; ticks[0](); ticks[0](); shown = true; ticks[0]();\n"
+                   "TILE = {}; ticks[0]();\n"                                        # a page from an older build: the timers still run
+                   "console.log(JSON.stringify(runs));")
+        self.assertEqual(got, 3)
+
+    def test_a_tile_shows_one_market(self):
+        self.assertIn("html.embed :is(#trkMarket,#btMarket,#stMarket){display:none!important}", CSS)
+        for i in ("trkMarket", "btMarket", "stMarket"):
+            self.assertIn(f'id="{i}"', HTML)
+        self.assertIn('trkM = (EMBED && EMBED.m) || store.get("gex.trkm", "ALL"), btM = (EMBED && EMBED.m)', JS)
+        self.assertIn('stM = (EMBED && EMBED.m) || store.get("gex.stm")', JS)
+
+    def test_the_drawer_answers_each_tile(self):
+        self.assertIn('explain: (k, m, p) => exKey === k && exTile === (m || "") + "|" + (p || "") ? closeExplain() : openExplain(k, m, p),', JS)
+        self.assertIn('exKey = key; exTile = mk || from ? (mk || "") + "|" + (from || "") : "";', JS)
+
+    def test_a_kept_frame_fits_a_new_layouts_tile(self):
+        self.assertIn("delete t.fit; el._refit = true; sbxSetH(t, sbxRows(el._h + SBX_STRIP)); });", JS)
 
     def test_the_sandbox_page_keeps_the_number_keys(self):
         pages = re.findall(r'\["(\w+)", "[^"]+", "[A-Z]+"\]', JS.split("const PAGES = [", 1)[1].split("];", 1)[0])
