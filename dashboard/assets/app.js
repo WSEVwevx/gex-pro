@@ -599,13 +599,16 @@ async function loadMathCheck(){
 function renderMathCheck(){
   $("mcCard").hidden = STATIC;
   if(STATIC || !mc) return;
-  const checks = mc.checks || [], bad = checks.filter(c => c.verdict !== "all match").length;
+  // a skip is not a pass (amber); differences or a step that did not finish need a look (red)
+  const checks = mc.checks || [], bad = checks.filter(c => c.verdict !== "all match" && c.verdict !== "skipped").length;
+  const skip = checks.filter(c => c.verdict === "skipped").length;
   $("mcRun").disabled = !!mc.running; $("mcRun").textContent = mc.running ? "Running..." : "Run";
   $("mcSub").textContent = mc.error || (mc.running ? `running since ${ago(mc.started)}`
-    : !checks.length ? "not run yet" : `${bad ? bad + " of " + checks.length + " need a look" : "All match"} · ${ago(mc.finished)} · ${mc.seconds} s`);
+    : !checks.length ? `not run yet · runs ${mc.schedule || "after every cash close"}`
+    : `${bad ? bad + " of " + checks.length + " need a look" : "All match"}${skip ? ` · ${skip} skipped` : ""} · ${ago(mc.finished)} (${mc.trigger || "on request"}) · ${Math.round(mc.seconds)} s · runs ${mc.schedule || "after every cash close"}`);
   $("mcList").innerHTML = checks.map((c, i) => {
     const ok = c.verdict === "all match";
-    return `<div class="hl-row"><i class="dot ${ok ? "ok" : "bad"}"></i><div><b>${esc(c.name)}</b><span>${esc(c.command)}</span></div>
+    return `<div class="hl-row"><i class="dot ${ok ? "ok" : c.verdict === "skipped" ? "warn" : "bad"}"></i><div><b>${esc(c.name)}</b><span>${esc(c.command)}</span></div>
       <div><b>${esc(c.verdict)}</b><span>${esc(c.summary || "exit " + c.exit)}</span></div>
       <div class="hl-msg"><button class="btn ghost sm" type="button" data-mc="${i}">${mcOpen[i] ? "Hide" : "Show"} the output</button>${mcOpen[i] ? `<pre class="mono-sm mc-out">${esc((c.tail || []).join("\n"))}</pre>` : ""}</div></div>`;
   }).join("");
@@ -1599,9 +1602,9 @@ const HELP = {
   about: {title: "About", tldr: "Which version this is, where its data lives on this PC, and how to update.",
     body: `<p>INTRAQ never updates itself. When the About card says GitHub has newer commits, run <b>git pull</b> in the folder and start it again. Everything it keeps is in one folder on this PC (snapshots, both track records, studies, logs); <b>python -m gexpro backup</b> zips the parts worth keeping, and <b>python -m gexpro restore</b> puts them back without overwriting anything.</p><p>Not investment advice. Levels are estimates.</p>`,
     watch: ["A newer version on GitHub = git pull, then start it again"]},
-  mathcheck: {title: "Math check", tldr: "Re-derives today's levels with code that shares nothing with the engine, and says whether every number matches.", isnt: "A check of the arithmetic, not of the market: a difference is a bug to look at, not a market signal.",
-    body: `<p>Two checks run on this computer, one after the other, in about a minute: <b>Levels</b> re-derives the OCC + VIX-curve levels from the raw OCC and Yahoo answers (tools/verify_math.py), and <b>Smile path</b> re-derives the smile estimate with rows drawn from a known smile (tools/verify_smile.py synthetic; no LSE call). Both read the same raw answers as the engine, fetched once, at one frozen time.</p><p>"All match" means every number agreed within its tolerance, fixed before the first run. Only on this computer: the hosted site never runs it.</p>`,
-    watch: ["All match = every number agreed", "A difference names the number and both values (show the output)"]},
+  mathcheck: {title: "Math check", tldr: "Re-derives the numbers with code that shares nothing with the engine, after every cash close, and says whether every one matches.", isnt: "A check of the arithmetic, not of the market: a difference is a bug to look at, not a market signal.",
+    body: `<p>Ten independent recounts run on this computer, one after the other, in about six minutes: the pricing formulas, the OCC + VIX-curve levels from the raw OCC and Yahoo answers, the smile path, the live data and the TradingView paste end to end, the track record's plans and grades, the LSE stream, the newest Tradier pass, the Quant tab, every Heatmap column and every levels-ledger row. Each shares only the raw inputs with the engine (tools/check.py).</p><p>It runs by itself after every cash close (outside the session and the hour before it; again 2 hours later if a step could not finish), and when you press Run. The last result is kept across restarts. "All match" means every number agreed within its tolerance, fixed before the first run; "skipped" is not a pass (e.g. no saved data yet). Only on this computer: the hosted site never runs it.</p>`,
+    watch: ["All match = every number agreed", "Skipped (amber) is not a pass", "A difference names the number and both values (show the output)"]},
   health: {title: "Data health", tldr: "Every outside source, when it last worked and whether its last try failed.",
     body: `<p>${STATIC ? "This site uses only free sources: OCC open interest for the options chains" : "On this PC the options chains are your Tradier account's full quoted chains (read-only), checked against OCC open interest and LSE's implied vols, with the free OCC estimate as the backup"}, Yahoo Finance for prices, candles and the VIX family, ForexFactory for the calendar, Truth Social for posts, slickcharts for index weights and the CFTC for positioning. When one fails, its page keeps the <b>last good copy</b> instead of going blank, so a failure is easy to miss. This page shows each one.</p><p><b>Green</b> = working. <b>Amber</b> = late (no new data for longer than usual) or working only partly, e.g. on a backup source. <b>Red</b> = the last try failed. A red dot on <b>Data health</b> in the menu means something failed.</p>`,
     watch: ["Red options chain = levels and the TradingView paste are not updating", "The weekly CFTC report is normally up to 10 days old: that is still green"]},
