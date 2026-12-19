@@ -99,7 +99,7 @@ class TestBiasPage(unittest.TestCase):
 
     def test_one_verdict_card_and_nothing_said_twice(self):
         view = HTML.split('<div id="biasView"', 1)[1].split("<!--", 1)[0]
-        self.assertEqual(view.count('class="card'), 4)                     # verdict, chart, factors, positioning
+        self.assertEqual(view.count('class="card'), 5)                     # verdict, chart, factors, regime strip, positioning
         self.assertNotIn("b.summary", JS)                                  # the sentence that repeated the cards
         self.assertIn('$("biasSummary").textContent = "";', JS)
         self.assertIn("#biasSummary:empty{display:none}", CSS)

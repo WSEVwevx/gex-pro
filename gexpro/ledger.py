@@ -367,6 +367,45 @@ def build_row(folder: Path, market: str, source: str, slot: datetime, writer: st
     return row
 
 
+# --------------------------------------------------------------------------------------------------- the readers
+VIEW_DAYS = 5                             # the pages read the last five ledger days (trading days)
+VIEW_LEVELS = ("zero_gamma", "call_wall", "put_wall")
+
+
+def view_row(r: dict) -> dict:
+    """A row as the pages read it: the calculation only, never the paste (studies and pages read `calc`: no
+    look-ahead), with the three levels the strip names in index and futures points."""
+    c = r.get("calc")
+    out = {"slot": r.get("slot"), "state": r.get("state"), "writer": r.get("writer"), "why": r.get("why"),
+           "rebuilt": bool(r.get("rebuilt")), "calc": None}
+    if c:
+        out["calc"] = {"asof": c.get("asof"), "age_s": c.get("age_s"), "regime": c.get("regime"), "net": c.get("net"),
+                       "ref": c.get("ref"), "cloud": c.get("capture") == "cloud", "sealed": bool(c.get("cloud_seal")),
+                       "rebuilt": bool(c.get("rebuilt")),
+                       "levels": {x["name"]: {"index": x["index"], "fut": x.get("fut")}
+                                  for x in c.get("levels") or [] if x.get("name") in VIEW_LEVELS}}
+    return out
+
+
+def view_day(base: Path, key: str, d: date, now: datetime, cfg: Optional[publish.PublishConfig] = None) -> dict:
+    """Ledger day d of one folder for the pages: every slot already due (a later slot is not shown: no future), its
+    row when there is one, and why not when there is none."""
+    rows = {r.get("slot"): r for r in read_rows(day_file(base, key, d))}
+    every = slots(d, cfg)
+    out = []
+    for s in every:
+        if s + WRITE_AFTER > now:
+            break
+        iso = s.astimezone(marketcal.NY).isoformat()
+        r = rows.get(iso)
+        v = view_row(r) if r else {"slot": iso, "calc": None, "missing": True, "why": (
+            "before the ledger began (15 Dec 2026), only slots with a saved calculation have a row"
+            if d < LIVE_FROM else "not written yet")}
+        v["cash"] = in_cash_session(s)
+        out.append(v)
+    return {"day": d.isoformat(), "slots": len(every), "rows": out}
+
+
 # ------------------------------------------------------------------------------------------------- the day files
 def day_file(base: Path, key: str, d: date) -> Path:
     return base / key / f"{d.isoformat()}.jsonl"
@@ -699,8 +738,40 @@ class Ledger:
         return bool(done) and parts[1][:-9] <= done
 
     # -------------------------------------------------------------------------------- app component
+    def view(self, market: str, days: int = VIEW_DAYS, now: Optional[datetime] = None) -> dict:
+        """The last `days` ledger days of the market's shown source (role primary), oldest first, for the pages."""
+        now = now or self._now()
+        out = {"market": market, "writer": self.writer, "where": WHERE[self.writer], "now": now.isoformat(),
+               "key": None, "source": None, "days": []}
+        key = next((k for m, k, role in self.keys() if m == market and role == "primary"), None)
+        if key is None or getattr(self, "base", None) is None:
+            out["why"] = f"no levels source runs for {market} here"
+            return out
+        src = key.split("-", 1)[1]
+        out.update(key=key, source=NAMES.get(src, src))
+        d = ledger_day(now)
+        for _ in range(4 * days + 10):
+            if len(out["days"]) == days:
+                break
+            v = view_day(self.base, key, d, now, self.cfg) if marketcal.is_trading_day(d) else None
+            if v and v["rows"]:                          # a day not begun yet (Friday evening: Monday's) is not shown
+                out["days"].append(v)
+            d -= timedelta(days=1)
+        out["days"].reverse()
+        return out
+
+    def _view(self, q):
+        m = (q.get("market") or [""])[0].upper()
+        if m not in {k[0] for k in self.keys()}:
+            return 404, {"error": "unknown market"}
+        try:
+            n = max(1, min(VIEW_DAYS, int((q.get("days") or [VIEW_DAYS])[0])))
+        except ValueError:
+            n = VIEW_DAYS
+        return 200, self.view(m, n)
+
     def routes(self) -> dict:
-        return {}
+        return {"/api/ledger": self._view} if self.writer == "pc" else {}
 
     def busy(self) -> bool:
         return False
@@ -734,4 +805,8 @@ class Ledger:
         self._at(Path(state) / "snapshots", Path(state) / "ledger")
         self.started = True
         self.run_once()
+        data = Path(data)
+        data.mkdir(parents=True, exist_ok=True)
+        for m in sorted({k[0] for k in self.keys()}):         # the pages' copy: data/ledger-{M}.json
+            atomic.write_text(data / f"ledger-{m}.json", json.dumps(self.view(m)))
         return {}

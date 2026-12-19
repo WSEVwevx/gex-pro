@@ -43,8 +43,8 @@ const PER_MARKET = ["levelsView", "ladderView", "heatmapView", "cockpitView", "s
 const cardKey = c => { if(c.hasAttribute("data-reserve")) return c.id; const v = c.closest("[id$=View]"); return v ? v.id + ":" + (c.dataset.ci ?? [...v.querySelectorAll(".card")].indexOf(c)) + (PER_MARKET.includes(v.id) ? ":" + market : "") : null; };
 // a first visit has no heights of its own yet: it reserves the usual ones (measured on the live site at 1366 and
 // 375 px wide, every page re-measured 2026-11-20 after the redesign, NQ, folds closed), by page and card order. They are replaced by this device's real heights after one draw.
-const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351]},
-  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563]}};
+const DEFAULT_H = {wide: {levelsView:[207,434,102,577,571,373,373,124,124,124,1228],ladderView:[184,797,220,328,312],heatmapView:[648],cockpitView:[328,0,640,640,640,140,394,300,149],screenerView:[291,370,97,679],biasView:[200,633,220,223,238],trackView:[259,578,635,297,272,1661,279,300,266,370,365,365,320],backtestView:[255,260,528,536,291,165,301,803,520],briefingsView:[448,292,0,0],newsView:[800,988],indicatorView:[217,217,217,67,369],libraryView:[155,628,1371],glossaryView:[5493],healthView:[1515,200,224],settingsView:[150,110,110],quantView:[187,267,373,403,540,250,353,289,351]},
+  narrow: {levelsView:[186,514,94,894,618,365,365,81,116,109,1757],ladderView:[184,892,193,320,272],heatmapView:[879],cockpitView:[423,0,450,640,420,160,420,300,235],screenerView:[304,389,146,754],biasView:[332,731,393,250,368],trackView:[446,891,823,334,291,2528,440,420,420,637,384,407,359],backtestView:[510,252,566,718,385,275,312,834,600],briefingsView:[1029,303,0,0],newsView:[936,718],indicatorView:[252,251,254,95,980],libraryView:[317,1066,1726],glossaryView:[13616],healthView:[2870,303,333],settingsView:[330,110,146],quantView:[313,396,356,378,701,330,382,406,563]}};
 // each card's place in the page as written: the key for its height even after the Levels order moves it
 document.querySelectorAll("[id$=View]").forEach(v => v.querySelectorAll(".card").forEach((c, i) => { c.dataset.ci = i; }));
 function reserve(){
@@ -685,7 +685,7 @@ function render(){
   renderMaxPain(X);
   renderStats(w, s, L, X);
   renderExpiry(s);
-  if(page === "bias") renderBias(w);
+  if(page === "bias"){ renderBias(w); loadLedger(); }
   renderTicker();
   if(page === "ladder") renderLiveTable();
   if(page === "screener") renderScreener();
@@ -1077,6 +1077,72 @@ function drawBias(b, col){
   svg.onmouseleave = () => { tip.classList.remove("on"); };
 }
 
+// ---------- Regime by half-hour: the levels ledger's rows (gexpro/ledger.py view), the shown source, its last five
+// days. A cell is one paste slot, coloured by the regime of the newest calculation at or before it (the row's `calc`,
+// never the paste: no look-ahead); a slot not yet due is not drawn. Darker = more net gamma, against the largest shown.
+const lg = {m: null, d: null, at: 0, wait: null};
+const lgUrl = m => STATIC ? `data/ledger-${m}.json` : `/api/ledger?market=${encodeURIComponent(m)}`;
+const lgDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
+async function loadLedger(){
+  const m = market;
+  if(lg.m === m && lg.d && Date.now() - lg.at < 60e3) return renderLedger();
+  if(lg.m !== m && lg.wait !== m){                       // another market's cells never stay up under this one
+    $("lgSub").textContent = "";
+    $("lgBody").innerHTML = `<div class="skeleton">Loading</div>`;
+  }
+  if(lg.wait === m) return;                              // one request at a time per market
+  lg.wait = m;
+  let d;
+  try { const r = await fetchFresh(lgUrl(m)); d = r.ok ? await r.json() : {error: `the levels ledger answered HTTP ${r.status}`}; }
+  catch(e){ d = {error: "the levels ledger did not answer"}; }
+  lg.wait = null;
+  if(m !== market) return;
+  Object.assign(lg, {m, d, at: Date.now()});
+  renderLedger();
+}
+function lgTip(r, src){
+  const t = `${lgDay(r.slot.slice(0, 10))} ${etTime(r.slot)} ET`;
+  if(!r.calc) return `${t} · no levels: ${r.why || "no calculation"}`;
+  const c = r.calc, z = (c.levels || {}).zero_gamma;
+  const word = {POSITIVE: "positive gamma", NEGATIVE: "negative gamma", INDETERMINATE: "no clear regime"}[c.regime] || "regime unknown";
+  return `${t} · ${word} · net ${money(c.net)} per 1%`
+    + (z ? ` · zero gamma ${num(z.index, 0)}${z.fut != null ? ` (futures ${num(z.fut, 2)})` : ""}` : "")
+    + ` · ${src}, calculated ${etTime(c.asof)} ET` + (c.cloud ? `, from the cloud capture${c.sealed ? ", sealed by GitHub" : ""}` : "")
+    + (r.rebuilt ? " · row written after its slot, from the saved calculations" : "");
+}
+function renderLedger(){
+  const L = lg.d, body = $("lgBody");
+  if(lg.m !== market) return;
+  if(!L || L.error || !(L.days || []).length){
+    $("lgSub").textContent = "";
+    body.innerHTML = `<div class="expl">Unavailable: ${esc(L ? L.error || L.why || "no ledger day yet" : "loading")}.</div>`;
+    return;
+  }
+  const rows = L.days.flatMap(d => d.rows), got = rows.filter(r => r.calc);
+  const mx = Math.max(1, ...got.map(r => Math.abs(r.calc.net || 0)));
+  const n = Math.max(...L.days.map(d => d.slots));
+  const src = `${L.source} (${L.where})`;
+  $("lgSub").textContent = `${L.source} · ${L.where} · ${got.length} of ${rows.length} half-hours with levels · as of ${got.length ? `${lgDay(got[got.length - 1].slot.slice(0, 10))} ${etTime(got[got.length - 1].slot)} ET` : "-"}`;
+  const cell = r => {                                     // three shades: under a third, under two thirds, the rest
+    const c = r.calc, k = !c ? "none" : ({POSITIVE: "pos", NEGATIVE: "neg"})[c.regime] || "ind";
+    const f = c && k !== "ind" ? Math.abs(c.net || 0) / mx : 1, s = f < 1 / 3 ? " s1" : f < 2 / 3 ? " s2" : "";
+    return `<i class="lg-c ${k}${s}${r.cash ? " cash" : ""}" title="${esc(lgTip(r, src))}"></i>`;
+  };
+  const pad = d => `<i class="lg-c pad"></i>`.repeat(Math.max(0, n - d.rows.length));   // slots not due yet: blank
+  const full = L.days.find(d => d.slots === n && d.rows.length === n) || L.days[L.days.length - 1];
+  const marks = full.rows.map((r, i) => {
+    const h = new Date(r.slot).toLocaleTimeString("en-US", {...ET, hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+    const first = r.cash && !(full.rows[i - 1] || {}).cash, lastCash = r.cash && !(full.rows[i + 1] || {}).cash;
+    return `<span>${/^(00|06|12|18):00$/.test(h) || first || lastCash ? etTime(r.slot).replace(":00", "") : ""}</span>`;
+  }).join("");
+  body.innerHTML = `<div class="lg">`
+    + L.days.map(d => `<div class="lg-row"><span class="lg-day">${lgDay(d.day)}</span><div class="lg-cells">${d.rows.map(cell).join("")}${pad(d)}</div></div>`).join("")
+    + `<div class="lg-row lg-axis"><span class="lg-day"></span><div class="lg-cells">${marks}</div></div></div>`
+    + `<div class="lg-legend"><span><i class="lg-c pos"></i>Positive gamma</span><span><i class="lg-c neg"></i>Negative gamma</span>`
+    + (got.some(r => !({POSITIVE: 1, NEGATIVE: 1})[r.calc.regime]) ? `<span><i class="lg-c ind"></i>No clear regime</span>` : "")
+    + `<span><i class="lg-c none"></i>No levels saved (hover for why)</span><span>Underline: the cash session · darker: more net gamma</span></div>`;
+}
+
 // ---------- Bias replay: the session's levels as the site had them, minute by minute (gexsys/timeline.py).
 // Nothing after the slider's minute is drawn or used: not price, not a level, not the axis range. At the right end
 // ("Live") the chart is drawBias's own, untouched.
@@ -1453,6 +1519,8 @@ const HELP = {
   factors: {title: "Factors", tldr: "Each ingredient of the bias, with its score and reason.", body: `<p>Positive scores lean bullish, negative bearish. "Day type" rows set the character of the session rather than the direction.</p>`},
   briefings: {title: "Briefings", tldr: "A written summary before the US open and before the Asia session.", isnt: "Not a forecast or advice: computed facts, frozen when written, and the NY AM brief graded after the close.",
     body: `<p><b>NY AM</b> at 9:00 AM ET: the regime and how far price is from zero gamma, the three nearest levels, the expected range, what changed since the last close, the last session as the lead record graded it (this PC's Tradier record; on the public site the OCC estimate's) and today's US releases. <b>Asia</b> at 7:00 PM ET: the same for the next session, with the overnight Asia/Europe calendar. <b>Weekly</b> after the week's last close: how the market moved, in under 10 sentences. It also shows what was behind the move: each stock's share of the index move, sectors, earnings reactions, economic data and headlines from the biggest days. Those are measured links by weight and timing, not proof of cause.</p>`},
+  regime_strip: {title: "Regime by half-hour", tldr: "The gamma regime the site had at every paste time of the last 5 trading days.", isnt: "A record of what was shown, not a forecast.",
+    body: `<p>One cell per paste time, read from the levels ledger, which keeps a row for each one for good: the newest calculation at or before that time, within its age limit. <b>Blue</b>: positive gamma; <b>orange</b>: negative. Darker means more net gamma than the other cells. A hatched cell had no calculation in time, and its tip says why; a cell marked as written after its slot was filled in later from the calculations already saved. Hover a cell for its time, net gamma, zero gamma and the calculation's source.</p>`},
   calendar: {title: "Economic calendar", tldr: "Scheduled data releases that can override any level.",
     body: `<p>From ForexFactory. High-impact USD releases (CPI, payrolls, Fed) move NQ and ES the most. Levels often break on these releases, then rebuild as options reposition.</p>`},
   posts: {title: "Trump posts", tldr: "Posts that have moved futures, tagged when they mention market topics.",
