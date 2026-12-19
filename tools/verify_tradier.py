@@ -213,7 +213,7 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
     no_etf = failed_legs(chains, index, etf)
     for (sym, exp_s), name in sorted(chains.items()):
         if name is None or (sym == etf and no_etf) or sym not in (index, etf) \
-                or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
+                or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE + 1:     # by time below
             continue
         # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 4a)
         late = answered(folder, name)
@@ -224,6 +224,12 @@ def recount(folder: Path, market: str, asof: datetime) -> dict:
                 continue
             exp = marketcal.option_expiry_time(date.fromisoformat(o["expiration_date"]), root)
             if exp <= now or exp <= late:
+                continue
+            # the basket by the time left, as gexsys/engine.py select_basket: at most MAX_DTE days from now to the
+            # contract's own settlement time (18 Dec 2026, 3:59:30 PM ET: SPXW 1 Feb 2027 is 45 calendar days out but
+            # 45 days and 30 s away; counted by date it added a long fit, moved the short rate 4.111% -> 4.159% and the
+            # ES reference 0.03 pt, and flipped an expiring at-the-money call between solved and borrowed)
+            if (exp - now).total_seconds() > (MAX_DTE + 1e-9) * 86400.0:
                 continue
             t = max((exp - now).total_seconds() / YEAR, 60.0 / YEAR)
             call, k = o["option_type"] == "call", float(o["strike"])
@@ -397,7 +403,7 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
     no_etf = failed_legs(chains, index, etf)
     for (sym, exp_s), name in sorted(chains.items()):
         if name is None or (sym == etf and no_etf) or sym not in (index, etf) \
-                or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE:
+                or not 0 <= (date.fromisoformat(exp_s) - today).days <= MAX_DTE + 1:     # by time below
             continue
         # a chain answered at or after an expiry the pass still prices is not used (docs/METHODOLOGY.md 4a)
         late = answered(folder, name)
@@ -409,6 +415,12 @@ def recount_forward(folder: Path, market: str, asof: datetime) -> dict:
             ed = date.fromisoformat(o["expiration_date"])
             exp = marketcal.option_expiry_time(ed, root)
             if exp <= asof or exp <= late:
+                continue
+            # the basket by the time left, as gexsys/engine.py select_basket: at most MAX_DTE days from now to the
+            # contract's own settlement time (18 Dec 2026, 3:59:30 PM ET: SPXW 1 Feb 2027 is 45 calendar days out but
+            # 45 days and 30 s away; counted by date it added a long fit, moved the short rate 4.111% -> 4.159% and the
+            # ES reference 0.03 pt, and flipped an expiring at-the-money call between solved and borrowed)
+            if (exp - asof).total_seconds() > (MAX_DTE + 1e-9) * 86400.0:
                 continue
             g = o.get("greeks") or {}
             ven = _num(g.get("mid_iv")) or _num(g.get("smv_vol"))
