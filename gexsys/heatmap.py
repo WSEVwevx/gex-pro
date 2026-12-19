@@ -96,7 +96,7 @@ def clean_candles(bars: list) -> list:
 
 
 def fetch_candles(market: str, tf: str) -> list:
-    req = urllib.request.Request(YAHOO.format(sym=SYMBOL[market], tf=tf, rng=RANGE[tf]), headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
+    req = urllib.request.Request(YAHOO.format(sym=SYMBOL[market], tf=tf, rng=RANGE[tf]), headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return parse_candles(r.read())
 
@@ -192,7 +192,7 @@ def _get_hosted(url: str) -> bytes:
     why = host_off(url)
     if why:
         raise OSError(why)
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.read()
 

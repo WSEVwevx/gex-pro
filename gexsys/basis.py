@@ -74,7 +74,7 @@ def _yahoo_1m(sym: str, asof: datetime) -> dict:
         return hit[1]
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + sym.replace("^", "%5E").replace("=", "%3D")
            + f"?interval=1m&period1={p2 - 5 * 86400}&period2={p2}")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (GEX PRO)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (INTRAQ)"})
     with urllib.request.urlopen(req, timeout=15) as r:
         res = json.loads(r.read())["chart"]["result"][0]
     q = res["indicators"]["quote"][0]["close"]

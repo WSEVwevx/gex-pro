@@ -408,7 +408,7 @@ class StudiesComponent:
             x = json.loads((self.state / "studies.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             x = None
-        row = {"name": "Backtesting studies", "provider": "GEX PRO (track record, archive, Yahoo VIX / VXN)",
+        row = {"name": "Backtesting studies", "provider": "INTRAQ (track record, archive, Yahoo VIX / VXN)",
                "pages": ["Backtesting"], "fresh_h": 72,
                "detail": "recomputed when the track record, the archive or a study definition changes"}
         if not x:

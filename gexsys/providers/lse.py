@@ -214,7 +214,7 @@ class LseClient:
         for attempt in range(3):
             self.limiter.take()
             req = urllib.request.Request(url, headers={"X-API-Key": self._key, "Accept": "application/json",
-                                                       "User-Agent": "GEX PRO (local)"})
+                                                       "User-Agent": "INTRAQ (local)"})
             err: Optional[ProviderError] = None
             try:
                 with self.opener(req, timeout=self.timeout) as r:

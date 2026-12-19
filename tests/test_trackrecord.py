@@ -176,7 +176,7 @@ class TestSchedule(unittest.TestCase):
         # the hosted build starts fresh every few minutes: its start time is no reason, so it says nothing more
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true"}):
             c = self.make(tmp, datetime(2026, 10, 23, 11, 0, tzinfo=NY), lambda d: {"NQ": None})
-            self.assertEqual(c._missed_why(date(2026, 10, 23)), "no GEX PRO calculation from before this session's open was saved")
+            self.assertEqual(c._missed_why(date(2026, 10, 23)), "no INTRAQ calculation from before this session's open was saved")
 
     def test_a_frozen_day_is_not_read_again(self):
         # 8 Dec 2026: every page load re-read every pre-open snapshot of 11 days (2.3 s); a day with its plans on disk

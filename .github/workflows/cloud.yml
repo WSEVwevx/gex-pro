@@ -1,4 +1,4 @@
-# GitHub as the database once the public site is off (GEX PRO 1.0, A4). Free, runs on GitHub's computers, not yours.
+# GitHub as the database once the public site is off (INTRAQ 1.0, A4). Free, runs on GitHub's computers, not yours.
 # No Pages, no every-few-minutes chain: a few builds a trading day, each one only when marketcal says its slot is due:
 #   open     09:00-09:30 ET   the pre-open snapshot (archive "open") and the plan's inputs
 #   freeze   10:00-10:45 ET   the public plan frozen and committed to track-record (FREEZE_AFTER), long before the close

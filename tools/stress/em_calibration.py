@@ -2,7 +2,7 @@
 
   python tools/stress/em_calibration.py
 
-A  The band GEX PRO actually published (track-record branch, frozen before 09:30): close inside anchor ± 1σ?
+A  The band INTRAQ actually published (track-record branch, frozen before 09:30): close inside anchor ± 1σ?
    Exact binomial test against 68.3%, Clopper-Pearson 95% interval, split by GEX regime and weekday.
 B  The same construction over decades (trackrecord/backtest.py: previous close x vol index x sqrt(calendar days /
    365), VIX for SPX since 1990, VXN for NDX since 2009). A proxy: the 30-day vol index stands in for the band's own
@@ -117,7 +117,7 @@ def pit(rows: list[dict]) -> tuple[list[int], float]:
 def live() -> list[bool]:
     txt = subprocess.run(["git", "show", "origin/track-record:history.csv"], cwd=ROOT, capture_output=True, text=True).stdout
     rows = [r for r in csv.DictReader(io.StringIO(txt)) if r["status"] == "graded" and r["move_em"]]
-    print(f"A. The band GEX PRO published ({len(rows)} graded session-markets, {rows[0]['session']} to {rows[-1]['session']})")
+    print(f"A. The band INTRAQ published ({len(rows)} graded session-markets, {rows[0]['session']} to {rows[-1]['session']})")
     print(coverage_line("all", [abs(float(r["move_em"])) <= 1 for r in rows]))
     for key, vals in (("market", ("NQ", "ES")), ("regime", ("POSITIVE", "NEGATIVE", "INDETERMINATE"))):
         for v in vals:

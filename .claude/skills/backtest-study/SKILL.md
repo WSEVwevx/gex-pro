@@ -1,6 +1,6 @@
 ---
 name: backtest-study
-description: Run or add a GEX PRO backtest study the honest way - a versioned definition file written before any result, no look-ahead, fixed seeds, a null baseline, sample sizes, an independent recount by the verifier, and a plain verdict ("no edge found" is valid). Use for any question of the form "does X work / predict / hold".
+description: Run or add a INTRAQ backtest study the honest way - a versioned definition file written before any result, no look-ahead, fixed seeds, a null baseline, sample sizes, an independent recount by the verifier, and a plain verdict ("no edge found" is valid). Use for any question of the form "does X work / predict / hold".
 ---
 
 # /backtest-study <question>

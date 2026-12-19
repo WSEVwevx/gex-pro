@@ -21,5 +21,5 @@
 | The app stopped by itself | Outside the session hold (05:00 ET to 30 min after the close on trading days, and any time the next session opens within 20 hours: weeknights, Sunday evening) it stops 3 minutes after the last window closes, so it stops on Friday night and Saturday; the log says so at WARNING. Start it again from the shortcut. |
 | "Live option vol (LSE stream)" is down | Data health gives LSE's reason. `TOO_MANY_CONNECTIONS` or `LIMIT_REACHED`: it retries after 10 minutes by itself (close any other program using the same key). `QUOTA_EXCEEDED` or `INVALID_KEY`: no stream until the month changes or the key is fixed; vols fall back to the previous session's smile. |
 | "no 0DTE smile yet" | Today's expiry has too few trades for a fit yet (NDX trades thinly). It usually fills in within minutes of the open. |
-| `GEX PRO is ALREADY RUNNING` | A copy is already running (maybe started at sign-in). Use it; to pick up an update, close it first. |
+| `INTRAQ is ALREADY RUNNING` | A copy is already running (maybe started at sign-in). Use it; to pick up an update, close it first. |
 | Tests fail on time or DST | Make sure `tzdata` is installed and up to date (pinned version in `requirements.txt`). |

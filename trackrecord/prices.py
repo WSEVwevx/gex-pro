@@ -16,7 +16,7 @@ from datetime import date, datetime, timezone
 from typing import Optional
 
 log = logging.getLogger("trackrecord.prices")
-UA = {"User-Agent": "Mozilla/5.0 (GEX PRO track record)", "Accept": "*/*"}
+UA = {"User-Agent": "Mozilla/5.0 (INTRAQ track record)", "Accept": "*/*"}
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&period1={p1}&period2={p2}"
 DAILY = {"SPX": "^GSPC", "NDX": "^NDX"}
 VOL_INDEX = {"SPX": "VIX", "NDX": "VXN"}

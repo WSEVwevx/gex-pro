@@ -1,4 +1,4 @@
-"""Hard days (GEX PRO 1.0, the v1 plan's D2): frozen-clock parity runs on days that have not happened yet, with the
+"""Hard days (INTRAQ 1.0, the v1 plan's D2): frozen-clock parity runs on days that have not happened yet, with the
 network blocked, through tools/parity.py.
 
   python tools/stress/hard_days.py --out DIR

@@ -37,7 +37,7 @@ log = logging.getLogger("gexpro.vixspx")
 ET = ZoneInfo("America/New_York")
 CBOE_VIX = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?range=5y&interval=1d"
-UA = {"User-Agent": "Mozilla/5.0 (GEX PRO)"}
+UA = {"User-Agent": "Mozilla/5.0 (INTRAQ)"}
 YEARS = 5
 
 

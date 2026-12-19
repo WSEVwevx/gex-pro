@@ -88,14 +88,14 @@ class GitHub:
         req = urllib.request.Request(f"https://api.github.com/repos/{self.repo}{path}", method=method,
                                      data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Authorization": f"Bearer {self.token}", "Accept": "application/vnd.github+json",
-                                              "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "gex-pro-watchdog"})
+                                              "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "intraq-watchdog"})
         with urllib.request.urlopen(req, timeout=30) as r:
             raw = r.read()
             return json.loads(raw) if raw else None
 
 
 def stamp_age(now: datetime) -> timedelta:
-    req = urllib.request.Request(f"{SITE}?t={int(now.timestamp())}", headers={"User-Agent": "gex-pro-watchdog", "Cache-Control": "no-cache"})
+    req = urllib.request.Request(f"{SITE}?t={int(now.timestamp())}", headers={"User-Agent": "intraq-watchdog", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return now - _t(r.read().decode().strip())
 

@@ -55,7 +55,7 @@ class Quotes:
         self._ok = -1e18                    # the last time at least one quote came back
 
     def _one(self, sym: str) -> Optional[dict]:
-        req = urllib.request.Request(URL.format(sym=urllib.parse.quote(sym)), headers={"User-Agent": "Mozilla/5.0 (GEX PRO ticker)"})
+        req = urllib.request.Request(URL.format(sym=urllib.parse.quote(sym)), headers={"User-Agent": "Mozilla/5.0 (INTRAQ ticker)"})
         try:
             with self.opener(req, timeout=10) as r:
                 return parse(r.read())

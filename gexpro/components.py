@@ -1,4 +1,4 @@
-"""The component contract, and the list of components GEX PRO runs.
+"""The component contract, and the list of components INTRAQ runs.
 
 A component is any object with:
   name                         short id, e.g. "gex"
@@ -138,7 +138,7 @@ def ledger_component(gex, cloud: CloudCapture) -> Ledger:
     return led
 
 
-LEDGER_README = ("# The levels ledger (private)\n\nWritten by this PC's GEX PRO app (gexpro/ledger.py): one row per market "
+LEDGER_README = ("# The levels ledger (private)\n\nWritten by this PC's INTRAQ app (gexpro/ledger.py): one row per market "
                  "and paste slot from the Tradier chain, one file per finished day, written once. Never rewrite a file.\n")
 
 

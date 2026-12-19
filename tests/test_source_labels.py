@@ -114,7 +114,7 @@ class HelpTextsByPlace(unittest.TestCase):
         self.js = (ROOT / "dashboard" / "assets" / "app.js").read_text(encoding="utf-8")
 
     def test_no_unconditional_claim_that_the_levels_are_the_occ_estimate(self):
-        for stale in ("GEX PRO uses only free sources: OCC open interest",
+        for stale in ("INTRAQ uses only free sources: OCC open interest",
                       "the estimate the levels use since 19 Nov",
                       "Gamma: OCC open interest with VIX-family vols, mapped"):
             self.assertNotIn(stale, self.js)

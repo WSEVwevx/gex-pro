@@ -258,7 +258,7 @@ class TestComponent(unittest.TestCase):
             data["ctx"] = ctx(now[0])
             self.assertEqual(c.tick(), ["2026-10-20-nyam"])
             self.assertEqual(c.tick(), [])                                  # written once
-            self.assertEqual(toasts, ["GEX PRO NY AM briefing"])
+            self.assertEqual(toasts, ["INTRAQ NY AM briefing"])
             now[0] = et(2026, 10, 20, 19, 2)
             data["ctx"] = ctx(now[0], zg=30050.0)
             self.assertEqual(c.tick(), ["2026-10-20-asia"])

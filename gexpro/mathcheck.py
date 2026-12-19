@@ -9,7 +9,7 @@ Each runs in its own process, one after the other, with the same environment as 
 lines; nothing is kept after the app stops.
 
 Starting a run needs the header X-GEX-Action: 1. A page on another site cannot send it without a CORS preflight, which
-this server never answers, so only GEX PRO's own page can start one."""
+this server never answers, so only INTRAQ's own page can start one."""
 from __future__ import annotations
 
 import subprocess

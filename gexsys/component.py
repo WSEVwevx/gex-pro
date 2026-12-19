@@ -1,6 +1,6 @@
 """The GEX component: the market workers and everything the website asks them for.
 
-Same shape as every GEX PRO component (see gexpro/components.py):
+Same shape as every INTRAQ component (see gexpro/components.py):
   routes()                    /health, /api/markets, /api/all, /api/levels, /api/pine, /api/pine/all,
                               /api/indicator (the TradingView script, read from disk on every request),
   start() / stop()            one background refresh thread per market
@@ -308,7 +308,7 @@ class GexComponent:
             # the paste (every 30 min, plus 09:45): late when it is more than an hour old (two missed slots) while the futures trade
             pub = w.published or {}
             trading = marketcal.session_state(datetime.now(timezone.utc)) in ("RTH", "ETH")
-            rows.append({"name": f"{w.cfg.market} TradingView paste", "provider": "GEX PRO (every 30 min and 9:45 AM ET, from the options chain)",
+            rows.append({"name": f"{w.cfg.market} TradingView paste", "provider": "INTRAQ (every 30 min and 9:45 AM ET, from the options chain)",
                          "pages": ["Copy for TradingView", "Indicator"], "last_ok": pub.get("published_at"),
                          "error": None, "fresh_h": 1 if trading else None,
                          "note": None,
@@ -334,7 +334,7 @@ class GexComponent:
             if not os.environ.get("GITHUB_ACTIONS"):
                 # the local heatmap's fill for when this PC was off (beside Tradier too, labelled: since 8 Dec 2026)
                 h = getattr(self.heat, "hosted_status", {}).get(m) or {}
-                rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "GEX PRO hosted site", "pages": ["Heatmap"],
+                rows.append({"name": f"{m} heatmap history (hosted copy)", "provider": "INTRAQ hosted site", "pages": ["Heatmap"],
                              "last_ok": h.get("ok"), "error": h.get("error"), "fresh_h": 24,
                              "note": None if h else "checked seconds after the first levels"})
         if not os.environ.get("GITHUB_ACTIONS"):

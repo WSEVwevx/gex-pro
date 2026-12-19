@@ -28,7 +28,7 @@ MAX_DTE = 45
 STANDARD = {"SPX": {"SPX", "SPXW"}, "NDX": {"NDX", "NDXP"}, "SPY": {"SPY"}, "QQQ": {"QQQ"}}
 CURVE = {"VIX1D": 1, "VIX9D": 9, "VIX": 30, "VIX3M": 93}
 YSYM = {"NDX": "^NDX", "SPX": "^GSPC", "QQQ": "QQQ", "SPY": "SPY"}
-UA = {"User-Agent": "Mozilla/5.0 (GEX PRO verify)"}
+UA = {"User-Agent": "Mozilla/5.0 (INTRAQ verify)"}
 
 
 def get(url):

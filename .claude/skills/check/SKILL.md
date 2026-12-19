@@ -1,6 +1,6 @@
 ---
 name: check
-description: The full GEX PRO check - tools/check.py (tests, lint, pricing, independent math, live audit, track record, hosted data), the hosted-site sweep (ui-auditor), and the Source probe result from GitHub. Run only when the owner asks for it.
+description: The full INTRAQ check - tools/check.py (tests, lint, pricing, independent math, live audit, track record, hosted data), the hosted-site sweep (ui-auditor), and the Source probe result from GitHub. Run only when the owner asks for it.
 ---
 
 # /check

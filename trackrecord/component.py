@@ -1,6 +1,6 @@
 """The track record component.
 
-Same shape as every GEX PRO component (see gexpro/components.py):
+Same shape as every INTRAQ component (see gexpro/components.py):
   routes()                    /api/trackrecord: every graded session, summary statistics, the historical backtest
   start() / stop()            a background check every 10 minutes that freezes and grades sessions
   build_static(data, state)   trackrecord.json for the hosted site (sessions kept in $GEXPRO_TRACK_DIR,
@@ -181,7 +181,7 @@ class TrackRecordComponent:
     def _missed_why(self, d: date) -> str:
         """Why session d has no plan. Defect 17 (1 Dec): every missed day said the same, while the usual cause (the app
         not running before the open: the PC off, asleep or signed out) is known to the app itself."""
-        why = "no GEX PRO calculation from before this session's open was saved"
+        why = "no INTRAQ calculation from before this session's open was saved"
         if os.environ.get("GITHUB_ACTIONS"):          # each hosted build starts fresh: its start time says nothing
             return why
         up = self.up_since.astimezone(NY)
@@ -272,7 +272,7 @@ class TrackRecordComponent:
             why = host_off(u)
             if why:
                 raise OSError(why)
-            req = urllib.request.Request(u, headers={"User-Agent": "GEX PRO track record"})
+            req = urllib.request.Request(u, headers={"User-Agent": "INTRAQ track record"})
             with urllib.request.urlopen(req, timeout=25) as r:
                 return r.read()
         try:

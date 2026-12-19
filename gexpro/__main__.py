@@ -1,4 +1,4 @@
-"""GEX PRO command line.
+"""INTRAQ command line.
 
   python -m gexpro serve --auto                       local website + background work (START.bat)
   python -m gexpro serve --config a.json --config b.json [--port 8765]

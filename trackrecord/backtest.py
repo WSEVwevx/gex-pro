@@ -1,12 +1,12 @@
 """Historical backtest of the expected-move method, from implied-vol indexes (decades of free data).
 
-The live track record can only start on the day GEX PRO began saving its levels, because free
+The live track record can only start on the day INTRAQ began saving its levels, because free
 historical option open interest does not exist. Implied volatility history does: VIX (S&P 500, since
-1990) and VXN (Nasdaq-100, since 2009) are the 30-day implied vols of the same index options GEX PRO
-reads. So the expected-move band is tested on every day since then, with the same convention GEX PRO
+1990) and VXN (Nasdaq-100, since 2009) are the 30-day implied vols of the same index options INTRAQ
+reads. So the expected-move band is tested on every day since then, with the same convention INTRAQ
 uses: em = previous close x IV x sqrt(calendar days to the session's close / 365).
 
-This is a PROXY: GEX PRO's own band uses each day's nearest-expiration IV, which is usually higher
+This is a PROXY: INTRAQ's own band uses each day's nearest-expiration IV, which is usually higher
 than the 30-day VIX on calm days and lower around events. Labelled as such on the page.
 """
 from __future__ import annotations

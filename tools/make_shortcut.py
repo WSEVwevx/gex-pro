@@ -1,6 +1,6 @@
-"""Makes the GEX PRO desktop shortcut (Windows): the icon from the site's app icons, the target `pythonw -m gexpro.window`.
+"""Makes the INTRAQ desktop shortcut (Windows): the icon from the site's app icons, the target `pythonw -m gexpro.window`.
 
-    python tools/make_shortcut.py            (writes %LOCALAPPDATA%\\gexsys\\gexpro.ico and Desktop\\GEX PRO.lnk)
+    python tools/make_shortcut.py            (writes %LOCALAPPDATA%\\gexsys\\gexpro.ico and Desktop\\INTRAQ.lnk)
     python tools/make_shortcut.py --ico-only
 
 Nothing starts with Windows (the owner's choice); the shortcut only opens the app when clicked."""
@@ -40,10 +40,10 @@ def pythonw() -> str:
     return str(w if w.exists() else p)
 
 
-SHORTCUT_PS = ("$lnk=Join-Path ([Environment]::GetFolderPath('Desktop')) 'GEX PRO.lnk';"
+SHORTCUT_PS = ("$lnk=Join-Path ([Environment]::GetFolderPath('Desktop')) 'INTRAQ.lnk';"
                "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk);"
                "$s.TargetPath=$env:GX_PY;$s.Arguments='-m gexpro.window';$s.WorkingDirectory=$env:GX_ROOT;"
-               "$s.IconLocation=$env:GX_ICO;$s.Description='GEX PRO';$s.Save();$lnk")
+               "$s.IconLocation=$env:GX_ICO;$s.Description='INTRAQ';$s.Save();$lnk")
 
 
 def main() -> int:

@@ -200,7 +200,7 @@ class StayUp(unittest.TestCase):
 
 class FakeOther(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b"<html>not GEX PRO</html>"
+        body = b"<html>not INTRAQ</html>"
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -245,7 +245,7 @@ class Launcher(unittest.TestCase):
 
     def test_main_starts_waits_and_opens(self):
         # no real port is asked: ours() is mocked for the wait too (on 2026-11-29 the wait's default bound the real
-        # one, so this passed only on a PC with GEX PRO running and timed out on GitHub's runner)
+        # one, so this passed only on a PC with INTRAQ running and timed out on GitHub's runner)
         proc = mock.Mock()
         proc.poll.return_value = None
         answers = iter([False, False, True])
@@ -304,7 +304,7 @@ class Icon(unittest.TestCase):
         # OneDrive moves the Desktop: the first run on the owner's PC failed on Path.home() / "Desktop" (2026-11-29)
         src = (ROOT / "tools/make_shortcut.py").read_text(encoding="utf-8")
         self.assertIn("[Environment]::GetFolderPath('Desktop')", src)
-        self.assertNotIn('"Desktop" / "GEX PRO.lnk"', src)
+        self.assertNotIn('"Desktop" / "INTRAQ.lnk"', src)
         with self.assertRaises(ValueError):
             ms.png_size(b"GIF89a" + b"\0" * 30)
 

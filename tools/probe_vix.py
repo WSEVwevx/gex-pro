@@ -8,7 +8,7 @@ import urllib.request
 if os.environ.get("GITHUB_ACTIONS") != "true":
     sys.exit("probe_vix runs on GitHub only (the owner's PC never requests cboe.com)")
 
-UA = {"User-Agent": "Mozilla/5.0 (GEX PRO)"}
+UA = {"User-Agent": "Mozilla/5.0 (INTRAQ)"}
 CANDIDATES = [
     ("Cboe VIX history", "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"),
     ("FRED VIXCLS", "https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS"),

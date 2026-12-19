@@ -55,13 +55,13 @@ def info(path: Path = PINE, with_changes: bool = True) -> dict:
     m = re.search(r'indicator\("([^"]+)"', code)
     v = re.search(r"//@version=(\d+)", code)
     return {
-        "name": m.group(1) if m else "GEX PRO",
+        "name": m.group(1) if m else "INTRAQ",
         "pine_version": int(v.group(1)) if v else None,
         "version": hashlib.sha256(code.encode("utf-8")).hexdigest()[:10],
         "updated": updated,
         "lines": code.count("\n") + 1,
         "inputs": len(re.findall(r"\binput\.\w+\(", code)),
-        "filename": "GEX_PRO.pine",
+        "filename": "INTRAQ.pine",
         "code": code,
         "changes": changes,
     }

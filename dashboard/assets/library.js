@@ -1,4 +1,4 @@
-// GEX PRO Library: a course on options, dealer hedging, gamma exposure and the GEX PRO levels.
+// INTRAQ Library: a course on options, dealer hedging, gamma exposure and the INTRAQ levels.
 // Content only (the page that shows it is in app.js). Lessons: {id, chapter, title, minutes, oneLiner,
 // body (HTML; {{d:name}} inserts a diagram), points (key points), example, gex: [page, label], quiz: {q, choices, answer, why}}.
 window.GEX_LIBRARY = (() => {
@@ -7,8 +7,8 @@ window.GEX_LIBRARY = (() => {
     ["dealers", "2. Dealers and the Greeks"],
     ["gex", "3. Gamma exposure (GEX)"],
     ["vol", "4. Volatility"],
-    ["levels", "5. The GEX PRO levels"],
-    ["use", "6. Using GEX PRO"],
+    ["levels", "5. The INTRAQ levels"],
+    ["use", "6. Using INTRAQ"],
   ];
 
   // ---------- small diagrams (SVG strings, theme colours via CSS variables)
@@ -109,9 +109,9 @@ window.GEX_LIBRARY = (() => {
     L({id: "index-etf-futures", chapter: "basics", title: "Index, ETF and futures: SPX, SPY, ES and NDX, QQQ, NQ", minutes: 3,
       oneLiner: "Three ways to trade the same market, at different sizes, whose option levels can be translated into one another.",
       body: `<p>The S&P 500 trades as <b>SPX</b> (the cash index, through its options), <b>SPY</b> (an ETF priced at about one tenth of SPX) and <b>ES</b> (futures). The Nasdaq-100 trades as <b>NDX</b>, <b>QQQ</b> (about 1/41 of NDX) and <b>NQ</b> futures.</p>
-        <p>Futures usually trade slightly above the index because of <b>carry</b>: the interest earned on cash minus the dividends the index pays, until the futures expire. GEX PRO measures the gap and converts every level into a futures price, so the levels line up with your NQ or ES chart. On TradingView the indicator does this with the live ratio between your chart and the index.</p>
-        <p>GEX PRO combines <b>SPX + SPY</b> options for ES and <b>NDX + QQQ</b> options for NQ. ETF options are scaled to index size: about 10 SPY contracts carry the exposure of one SPX contract.</p>`,
-      points: ["SPY ≈ SPX ÷ 10; QQQ ≈ NDX ÷ 41.", "Futures trade at a small premium to the index (carry).", "Every level on GEX PRO is shown in futures prices."],
+        <p>Futures usually trade slightly above the index because of <b>carry</b>: the interest earned on cash minus the dividends the index pays, until the futures expire. INTRAQ measures the gap and converts every level into a futures price, so the levels line up with your NQ or ES chart. On TradingView the indicator does this with the live ratio between your chart and the index.</p>
+        <p>INTRAQ combines <b>SPX + SPY</b> options for ES and <b>NDX + QQQ</b> options for NQ. ETF options are scaled to index size: about 10 SPY contracts carry the exposure of one SPX contract.</p>`,
+      points: ["SPY ≈ SPX ÷ 10; QQQ ≈ NDX ÷ 41.", "Futures trade at a small premium to the index (carry).", "Every level on INTRAQ is shown in futures prices."],
       example: `SPX 6,000 → SPY about 600 → ES about 6,025 when carry is about 25 points. A put wall at SPX 5,950 appears on the ES chart near 5,975.`,
       gex: ["levels", "The reference price card shows the index price and its futures equivalent"],
       quiz: {q: "Why does an ES level sit slightly above the matching SPX level?", choices: ["Rounding", "Futures carry: interest minus dividends", "ES is a different market"], answer: 1, why: "Futures price in the cost of carry until expiration, so they trade at a small premium to the index."}}),
@@ -171,7 +171,7 @@ window.GEX_LIBRARY = (() => {
       quiz: {q: "Net GEX is strongly positive. Which session is more likely?", choices: ["A wide trend day", "A narrower, mean-reverting day", "GEX says nothing about it"], answer: 1, why: "With positive GEX, dealer hedging leans against moves, which tends to narrow the range."}}),
     L({id: "zero-gamma", chapter: "gex", title: "Zero gamma (the gamma flip)", minutes: 3,
       oneLiner: "The price at which total dealer gamma changes sign.",
-      body: `<p>Gamma exposure changes as price moves. GEX PRO re-prices every option across a range of hypothetical prices and finds where the total crosses <b>zero</b>. That price is <b>zero gamma</b>, also called the gamma flip.</p>{{d:flip}}
+      body: `<p>Gamma exposure changes as price moves. INTRAQ re-prices every option across a range of hypothetical prices and finds where the total crosses <b>zero</b>. That price is <b>zero gamma</b>, also called the gamma flip.</p>{{d:flip}}
         <p><b>Above</b> zero gamma, dealer hedging tends to dampen moves. <b>Below</b> it, hedging tends to amplify them. Close to zero gamma there is little hedging support in either direction, and trading is often choppy until price moves away from it.</p>
         <p>The <b>σ figure</b> next to it gives the distance in expected moves. Under 0.3σ, a small move can change the regime.</p>`,
       points: ["Zero gamma is a modeled estimate, not an exchange-published level.", "Above it: dampening. Below it: amplifying.", "Near it: the regime can change quickly."],
@@ -189,7 +189,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "zero-dte", chapter: "gex", title: "0DTE options", minutes: 3,
       oneLiner: "Options that expire today: very large gamma close to price, gone at the close.",
       body: `<p>SPX, SPY, NDX and QQQ list options that expire <b>every trading day</b>. Those expiring today are <b>0DTE</b> (zero days to expiration).</p>
-        <p>Because gamma concentrates near the money as expiration approaches, 0DTE options carry very large gamma <b>within a narrow range around price</b>. They can dominate intraday hedging, and their influence ends at the close, when they expire. This is why intraday levels can shift between the morning and the afternoon, and why GEX PRO ranks today's expiry separately.</p>`,
+        <p>Because gamma concentrates near the money as expiration approaches, 0DTE options carry very large gamma <b>within a narrow range around price</b>. They can dominate intraday hedging, and their influence ends at the close, when they expire. This is why intraday levels can shift between the morning and the afternoon, and why INTRAQ ranks today's expiry separately.</p>`,
       points: ["0DTE gamma is large but concentrated close to price.", "It disappears at the close.", "Intraday levels are driven mainly by the first expiry."],
       example: `Early in the afternoon, an at-the-money 0DTE call can go from several dollars to nothing on a 0.5% move. Dealers hedging thousands of contracts have to adjust quickly.`,
       gex: ["levels", "Filter the Levels page by 0DTE"],
@@ -207,7 +207,7 @@ window.GEX_LIBRARY = (() => {
       body: `<p>Option prices contain the market's estimate of future movement: <b>implied volatility (IV)</b>, quoted as an annual percentage. Higher IV means larger expected moves and more expensive options.</p>
         <p>The <b>expected move</b> is IV converted into price: the range that price stays within about <b>68% of the time</b> (one standard deviation, 1σ). A useful rule of thumb: IV ÷ 16 is roughly the one-day move in percent, because 16 ≈ √252 trading days.</p>
         <p>Options usually price a little more movement than then happens: a daily band built from the VIX held 78% of S&amp;P 500 closes from 1990 to 2026, not 68%.</p>
-        <p>GEX PRO calculates it precisely from the at-the-money IV of the expiration that closes the session, using the exact time remaining in calendar days (a year of 365), so its daily band is a little narrower than the ÷16 rule of thumb.</p>`,
+        <p>INTRAQ calculates it precisely from the at-the-money IV of the expiration that closes the session, using the exact time remaining in calendar days (a year of 365), so its daily band is a little narrower than the ÷16 rule of thumb.</p>`,
       points: ["IV is quoted per year; divide by 16 for a rough daily %.", "±1σ contains price about 68% of the time, ±2σ about 95%.", "Higher IV = wider expected ranges."],
       example: `ES at 7,600 with IV of 16%: 16 ÷ 16 = 1% per day, about ±76 points. On roughly two sessions in three, ES closes within that range.`,
       gex: ["levels", "The expected move is on the Levels page"],
@@ -225,7 +225,7 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "Implied volatility across expirations: usually rising with time, inverted when near-term risk is in demand.",
       body: `{{d:term}}<p>Longer-dated options usually carry <b>higher IV</b> than near-dated ones, because more can happen over more time: an <b>upward-sloping</b> curve, typical of calm markets.</p>
         <p>When near-term IV rises <b>above</b> longer-term IV, the curve is <b>inverted</b>: traders are paying up for protection now. Inversion together with negative gamma often comes before large moves.</p>
-        <p>A bump at a single date usually marks a scheduled event such as CPI, a Fed decision or major earnings. On GEX PRO, the gap between the D, W and M IV bands gives a quick view of the curve.</p>`,
+        <p>A bump at a single date usually marks a scheduled event such as CPI, a Fed decision or major earnings. On INTRAQ, the gap between the D, W and M IV bands gives a quick view of the curve.</p>`,
       points: ["Normal: upward-sloping. Stress: inverted.", "Single-date bumps mark scheduled events.", "Compare the D, W and M band IVs for a quick read."],
       example: `ATM IV of 14% for next week and 17% for next month is normal. If next week rises to 22% while next month stays at 17%, the curve is inverted.`,
       quiz: {q: "Near-term IV is above longer-term IV. The curve is...", choices: ["Normal", "Inverted", "Flat"], answer: 1, why: "An inverted curve has the front higher than the back, usually because of near-term risk."}}),
@@ -233,11 +233,11 @@ window.GEX_LIBRARY = (() => {
       oneLiner: "Downside puts usually trade at higher implied volatility than upside calls; the difference is the skew.",
       body: `{{d:skew}}<p>Investors pay for crash protection, so out-of-the-money <b>puts</b> trade at higher IV than equally distant <b>calls</b>. A common measure is <b>25-delta put IV minus 25-delta call IV</b>, in volatility points.</p>
         <p><b>Rising skew</b> means demand for protection is increasing. <b>Falling skew</b> suggests complacency, or a rally in which protection is being sold.</p>
-        <p>GEX PRO does not plot skew directly; it matters here because it explains why put-side gamma and put walls are often larger than their call-side counterparts.</p>`,
+        <p>INTRAQ does not plot skew directly; it matters here because it explains why put-side gamma and put walls are often larger than their call-side counterparts.</p>`,
       points: ["Equity index skew is normally put-rich.", "Rising skew = more demand for protection.", "Skew explains why put walls are often heavy."],
       example: `25-delta put IV of 20% and 25-delta call IV of 15% gives a skew of 5 points. If it climbs to 8 while the index is flat, protection is being bought.`,
       quiz: {q: "Skew rises while price is flat. What might it mean?", choices: ["Traders are buying downside protection", "Calls are becoming expensive", "Nothing"], answer: 0, why: "Higher skew means puts are becoming relatively more expensive: rising demand for protection."}}),
-    // ---------------------------------------------------------------- 5. the GEX PRO levels
+    // ---------------------------------------------------------------- 5. the INTRAQ levels
     L({id: "ranked-levels", chapter: "levels", title: "Ranked levels: C, P and Ab", minutes: 4,
       oneLiner: "The strongest positive-gamma, negative-gamma and total-gamma strikes near price, numbered by strength.",
       body: `<p>Beyond the single call and put walls, the indicator ranks the strikes that matter most near price:</p>
@@ -264,7 +264,7 @@ window.GEX_LIBRARY = (() => {
       example: `C1 and Ab2 at 29,800 with the flip at 29,470: 29,800 is a boundary between the Positive Gamma Zone below it and the Positive Gamma Extension Zone above it, with two-level confluence.`,
       gex: ["indicator", "Hover any tag on the chart for its zone"],
       quiz: {q: "A tag shows •••. What does it mean?", choices: ["Three levels converge there", "The level is three days old", "Three trades occurred there"], answer: 0, why: "The dots count the levels at or near that price; three is strong confluence."}}),
-    // ---------------------------------------------------------------- 6. using GEX PRO
+    // ---------------------------------------------------------------- 6. using INTRAQ
     L({id: "indicator-setup", chapter: "use", title: "Setting up the TradingView indicator", minutes: 3,
       oneLiner: "Install the script once, then paste fresh levels from the website when you want an update.",
       body: `<ol><li>On the <b>Indicator</b> page, click <b>Copy code</b>. In TradingView open the Pine Editor, paste, and click Save, then add it to an NQ or ES chart.</li><li>On the website click <b>Copy for TradingView</b>. In the indicator's settings, open <b>Levels payload</b>, select all, paste, and click OK. One paste serves both NQ and ES charts.</li><li>A new paste is published every 30 minutes, plus 9:45 AM ET. TradingView scripts cannot download data, so the levels change only when you paste again.</li></ol>
@@ -291,7 +291,7 @@ window.GEX_LIBRARY = (() => {
       example: `NVDA at 12.4% of the Nasdaq-100 falls 0.6% with NQ at 29,100: 0.124 × 0.006 × 29,100 ≈ −22 NQ points.`,
       gex: ["screener", "Open the Screener"],
       quiz: {q: "A stock is 5% of the index and rises 2%, with the future at 30,000. Roughly how many points does it add?", choices: ["3", "30", "300"], answer: 1, why: "0.05 × 0.02 × 30,000 = 30 points."}}),
-    L({id: "daily-routine", chapter: "use", title: "A trading day with GEX PRO", minutes: 4,
+    L({id: "daily-routine", chapter: "use", title: "A trading day with INTRAQ", minutes: 4,
       oneLiner: "Know the regime, the levels and the range before the open, then manage the session around them.",
       body: `<ol><li><b>Before the open</b>: read the <b>NY AM briefing</b>. Note the regime, the gamma flip, C1 and P1, and the day's IV band. Check the calendar for data releases and the Screener for earnings and pre-market moves in the largest stocks.</li>
         <li><b>Update the chart</b>: paste the latest levels into the indicator.</li>
@@ -306,7 +306,7 @@ window.GEX_LIBRARY = (() => {
     L({id: "limits", chapter: "use", title: "What GEX cannot tell you", minutes: 3,
       oneLiner: "GEX models hedging pressure: valuable context, never a guarantee.",
       body: `<ul><li><b>The sign is assumed.</b> Dealer positioning is not published; GEX assumes dealers are long calls and short puts.</li><li><b>Open interest is a day old.</b> Positions opened today are not included until tomorrow.</li><li><b>The free data is end of day.</b> Open interest is from the last close and the implied vol is one per expiry from the VIX family; the TradingView indicator keeps the lines aligned with live prices.</li><li><b>News outweighs levels.</b> A surprise data release or headline can move through any level.</li><li><b>Levels are zones.</b> Expect probes and overshoots around them.</li></ul>
-        <p>Use GEX PRO to understand the backdrop, where hedging is likely to help or hinder a move, and combine it with your own risk management. Nothing here is investment advice.</p>`,
+        <p>Use INTRAQ to understand the backdrop, where hedging is likely to help or hinder a move, and combine it with your own risk management. Nothing here is investment advice.</p>`,
       points: ["Positioning is an assumption.", "Open interest is from yesterday's close.", "News can override any level."],
       example: `A put wall held for three sessions, then a hotter-than-expected inflation report sent ES straight through it. The level was real; the news was larger.`,
       quiz: {q: "Which part of GEX is an assumption rather than data?", choices: ["Open interest", "Which side dealers are on (the sign)", "The strike prices"], answer: 1, why: "Open interest and strikes are reported; dealer positioning is a modeling convention."}}),
@@ -396,8 +396,8 @@ window.GEX_LIBRARY = (() => {
     ["Leveraged funds", "Hedge funds and similar traders in the CFTC's weekly report. Often short index futures as part of hedged trades, so read their position against its own history.", "dealers", "Dealers & positioning", "Bias page"],
     ["Asset managers", "Pensions, mutual funds and insurers in the CFTC's weekly report. Usually long index futures.", "dealers", "Dealers & positioning", "Bias page"],
     ["3-year rank", "The share of the last 3 years' weekly reports with a lower net position. 90% means longer than 90% of the time. It shows how crowded a position is, not when it will turn.", "dealers", "Dealers & positioning", "Bias page"],
-    ["Market breadth", "How many stocks rose compared with how many fell. An index can fall while most of its stocks rise if a few giants drop.", "index-drivers", "Using GEX PRO", "Weekly recap"],
-    ["Plain levels", "Price levels with no options meaning, tested the same way as the walls over years of real sessions. A wall has to beat them to show an edge.", "daily-routine", "Using GEX PRO", "Track record page"],
+    ["Market breadth", "How many stocks rose compared with how many fell. An index can fall while most of its stocks rise if a few giants drop.", "index-drivers", "Using INTRAQ", "Weekly recap"],
+    ["Plain levels", "Price levels with no options meaning, tested the same way as the walls over years of real sessions. A wall has to beat them to show an edge.", "daily-routine", "Using INTRAQ", "Track record page"],
     ["Track record", "Each session's plan, frozen before the 9:30 AM open, graded after the close. Kept forever in a public history.", "daily-routine", "Site & indicator", "Track record page"],
   ];
 

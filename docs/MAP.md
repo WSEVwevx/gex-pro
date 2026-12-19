@@ -4,6 +4,9 @@ Read this before searching. `tests/test_map.py` keeps it true: every path writte
 module in the five packages is listed, every quoted app.js section marker is present, and every `/api/` route is
 listed. Names, not line numbers: grep the name, then read with an offset.
 
+The product is INTRAQ (called GEX PRO until 18 Dec 2026). The package `gexpro`, the data folder `gexsys`, the `GEXPRO_*`
+settings and the repositories keep their names; history files (journal, decisions, study definitions) keep the old one.
+
 ## Packages (who may import whom: `tests/test_architecture.py`)
 | Package | Owns | Imports |
 |---|---|---|

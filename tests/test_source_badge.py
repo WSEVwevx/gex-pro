@@ -1,4 +1,4 @@
-"""Which math is on screen (GEX PRO 1.0, L2): one source badge beside the key number, and a banner that names the smile
+"""Which math is on screen (INTRAQ 1.0, L2): one source badge beside the key number, and a banner that names the smile
 when the smile made the numbers (before 2026-11-29 it said "no skew" either way). The page's own functions, run in node."""
 import json
 import re

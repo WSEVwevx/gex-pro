@@ -722,7 +722,7 @@ class Ledger:
             if source == "TRADIER" and self.backup is not None and self.backup.state.get("error"):
                 err = "; ".join(x for x in (err, f"private copy: {self.backup.state['error']}") if x)
             out.append({"name": f"Levels ledger: {NAMES.get(source, source)} ({WHERE[self.writer]})",
-                        "provider": "GEX PRO's own calculations (gexpro/ledger.py)", "pages": ["Data health"],
+                        "provider": "INTRAQ's own calculations (gexpro/ledger.py)", "pages": ["Data health"],
                         "last_ok": self.state.get("last_ok"), "error": err or None, "note": note, "fresh_h": 1,
                         "detail": detail})
         return out

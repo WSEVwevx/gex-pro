@@ -1,9 +1,9 @@
-"""GEX PRO as a desktop app: one window, no console; the service stops when the window is closed, except near the
+"""INTRAQ as a desktop app: one window, no console; the service stops when the window is closed, except near the
 session (05:00 ET to 30 min after the close), when the 09:30 plan and the live stream need it.
 
     pythonw -m gexpro.window              (the shortcut: python tools/make_shortcut.py)
 
-  1. If GEX PRO already answers on the port, just open another window onto it.
+  1. If INTRAQ already answers on the port, just open another window onto it.
   2. If another program holds the port, say so in a message box and stop.
   3. Otherwise start the service hidden (`serve --auto --window`, the same as START.bat plus the idle stop), with its
      log in %LOCALAPPDATA%\\gexsys\\logs\\window.log, wait for it, and open the window.
@@ -35,7 +35,7 @@ def local_dir() -> Path:
 
 
 def ours(url: str = URL, timeout: float = 2.0) -> bool:
-    """True when GEX PRO answers at url (its /api/markets is a JSON list or object of markets)."""
+    """True when INTRAQ answers at url (its /api/markets is a JSON list or object of markets)."""
     try:
         with urllib.request.urlopen(f"{url}/api/markets", timeout=timeout) as r:
             json.loads(r.read())
@@ -99,7 +99,7 @@ def open_window(url: str = URL) -> None:
 def message(text: str) -> None:
     try:
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, text, "GEX PRO", 0x30)
+        ctypes.windll.user32.MessageBoxW(None, text, "INTRAQ", 0x30)
     except (ImportError, AttributeError, OSError):
         print(text, file=sys.stderr)
 
@@ -121,12 +121,12 @@ def main() -> int:
         open_window()
         return 0
     if port_busy():
-        message(f"Another program is using port {PORT}, so GEX PRO cannot start.\n"
+        message(f"Another program is using port {PORT}, so INTRAQ cannot start.\n"
                 "Close it (or a START.bat window that has stopped) and try again.")
         return 1
     proc = start_service()
     if not wait_for(proc):
-        message("GEX PRO did not start. Its log: " + str(local_dir() / "logs" / "window.log"))
+        message("INTRAQ did not start. Its log: " + str(local_dir() / "logs" / "window.log"))
         return 1
     open_window()
     return 0

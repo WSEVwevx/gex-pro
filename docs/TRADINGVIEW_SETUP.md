@@ -11,7 +11,7 @@
 2. Open **Pine Editor**, choose **New → Indicator**, and replace the contents with
    `pine/nq_es_gex_levels.pine`.
 3. **Save**, then **Add to chart**.
-4. On the GEX PRO website (hosted, or START.bat's http://127.0.0.1:8765) click **Copy for TradingView**. One
+4. On the INTRAQ website (hosted, or START.bat's http://127.0.0.1:8765) click **Copy for TradingView**. One
    paste serves both NQ and ES charts: the indicator picks its own market. A new paste is published every
    hour while the futures trade.
 5. In the indicator settings, paste the whole `GEX1;...` text into **Levels payload**.

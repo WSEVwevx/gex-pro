@@ -1,4 +1,4 @@
-"""Every GEX PRO check in one run: python tools/check.py  (from the project folder; about 2 minutes)
+"""Every INTRAQ check in one run: python tools/check.py  (from the project folder; about 2 minutes)
 
   tests      the unit and integration tests
   lint       pyflakes (unused names, undefined names) and vulture (dead code)
@@ -73,7 +73,7 @@ def site() -> tuple[bool, str]:
     lines, ok = [], True
 
     def get(name):
-        with urllib.request.urlopen(urllib.request.Request(f"{SITE}{name}?t={int(time.time())}", headers={"User-Agent": "Mozilla/5.0 (GEX PRO check)"}), timeout=30) as r:
+        with urllib.request.urlopen(urllib.request.Request(f"{SITE}{name}?t={int(time.time())}", headers={"User-Agent": "Mozilla/5.0 (INTRAQ check)"}), timeout=30) as r:
             return json.loads(r.read())
 
     try:
@@ -85,7 +85,7 @@ def site() -> tuple[bool, str]:
         ok &= good
         lines.append(f"{'OK  ' if good else 'FAIL'} site rebuilt {built_min:.0f} min ago (futures {'open' if open_ else 'closed'})")
         # Pine strings hold at most 4,096 characters, and the NQ + ES paste is one string
-        with urllib.request.urlopen(urllib.request.Request(f"{SITE}pine-published.txt?t={int(time.time())}", headers={"User-Agent": "Mozilla/5.0 (GEX PRO check)"}), timeout=30) as r:
+        with urllib.request.urlopen(urllib.request.Request(f"{SITE}pine-published.txt?t={int(time.time())}", headers={"User-Agent": "Mozilla/5.0 (INTRAQ check)"}), timeout=30) as r:
             paste = r.read().decode("utf-8")
         good = 0 < len(paste) <= 3800
         ok &= good

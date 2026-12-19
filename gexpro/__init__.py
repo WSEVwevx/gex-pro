@@ -1,4 +1,4 @@
-"""GEX PRO app shell: plugs the feature packages into one website.
+"""INTRAQ app shell: plugs the feature packages into one website.
 
   python -m gexpro serve --auto                     the local website + background work (START.bat)
   python -m gexpro build-site --out _site --state .state   the hosted copy (GitHub workflow)

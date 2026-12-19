@@ -1,6 +1,6 @@
 ---
 name: new-tab
-description: Add a new page (tab) to the GEX PRO website the house way - source proof first, then data in the Python engine, the page in dashboard/, a Data health row, tests, the size map, and a sweep. Use whenever the user asks for a new tab, page or section built on new data.
+description: Add a new page (tab) to the INTRAQ website the house way - source proof first, then data in the Python engine, the page in dashboard/, a Data health row, tests, the size map, and a sweep. Use whenever the user asks for a new tab, page or section built on new data.
 ---
 
 # /new-tab <what it shows>

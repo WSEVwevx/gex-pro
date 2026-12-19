@@ -1,4 +1,4 @@
-# GEX PRO vision
+# INTRAQ vision
 
 Written 2026-11-19. Change only with a dated reason at the bottom.
 

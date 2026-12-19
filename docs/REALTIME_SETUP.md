@@ -36,9 +36,9 @@ close, Sunday evening, holiday-evening reopens and holiday mornings (Thanksgivin
 until 1 pm ET) included; none during the 5-6 pm daily break, on weekends, after an early close's 1:15 pm halt,
 or on New Year's Day, Good Friday and Christmas:
 
-1. A **Windows notification** appears ("GEX PRO levels updated").
+1. A **Windows notification** appears ("INTRAQ levels updated").
 2. On the website, click **Copy for TradingView**. One paste holds NQ and ES.
-3. In TradingView, open the **GEX PRO** indicator settings, click into **Levels payload**, press
+3. In TradingView, open the **INTRAQ** indicator settings, click into **Levels payload**, press
    Ctrl+A, then Ctrl+V, then click OK.
 
 Use the same paste on your ES chart. Each chart draws only its own market's levels.

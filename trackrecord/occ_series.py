@@ -165,7 +165,7 @@ class OccPublicRecord(OccTrackRecord):
         why = [f"backfill: {self.seed_error}"] if getattr(self, "seed_error", None) else []
         why += [f"{len(waiting)} session(s) past the close still waiting for a final price"] if waiting else []
         # 120 h: the longest gap between two gradings is the Christmas weekend (24 Dec 13:00 close to 28 Dec 16:00)
-        return [{"name": "OCC estimate record", "provider": "GEX PRO on GitHub (track-record branch, occ/)",
+        return [{"name": "OCC estimate record", "provider": "INTRAQ on GitHub (track-record branch, occ/)",
                  "pages": ["Track record"], "last_ok": max(graded, default=None), "fresh_h": 120,
                  "error": "; ".join(why) or None,
                  "detail": f"{len(graded)} graded since {FIRST_PUBLIC}; newest plan {newest or 'none yet'}"}]

@@ -117,7 +117,7 @@ class NothingAfterTheSlider(unittest.TestCase):
     def fetch_js(self, answer):
         """ckRpWant against a stand-in fetch: what the replay keeps, and whether a second render asks again."""
         js = ("let STATIC = false, market = \"NQ\", ckReplay = 1200, ckDrag = false, page = \"x\", calls = 0;\n"
-              "const offline = () => \"Can't reach the GEX service\";\n"
+              "const offline = () => \"Can't reach the INTRAQ service\";\n"
               f"const fetch = async () => {{ calls++; {answer} }};\n" + piece("let ckRpLv = null, ckRpTimer = 0;", "\n}") + "\n"
               "(async () => { ckRpWant(1200); await new Promise(r => setTimeout(r, 30)); const first = {...ckRpLv};"
               " ckRpWant(1200); await new Promise(r => setTimeout(r, 30));"
@@ -135,7 +135,7 @@ class NothingAfterTheSlider(unittest.TestCase):
         self.assertGreater(err["first"]["retry"], 0)
         self.assertEqual(err["calls"], 1)                    # not asked again at once (no request loop); after 15 s
         off = self.fetch_js('throw new Error("down");')
-        self.assertEqual(off["first"]["unavailable"], "Can't reach the GEX service")
+        self.assertEqual(off["first"]["unavailable"], "Can't reach the INTRAQ service")
 
     def test_the_curtain_is_opaque_and_the_hover_stops_at_the_slider(self):
         curtain = piece("class ReplayCurtain {", "\n}\n")
