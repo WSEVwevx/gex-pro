@@ -110,8 +110,10 @@ def default_components(gex_configs) -> list:
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
     quant = quant_component(gex, st.state)            # the Quant tab: local app only (it reads Tradier data, which stays here)
-    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, MathCheckComponent(),
-            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant])]
+    # the math check: every independent recount after each cash close (owner, 18 Dec 2026: at least once a week)
+    math = MathCheckComponent(base=tradier_root(gex.configs))
+    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, math,
+            AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant, math])]
 
 
 def ledger_component(gex, cloud: CloudCapture) -> Ledger:

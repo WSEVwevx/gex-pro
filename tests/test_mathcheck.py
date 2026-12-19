@@ -9,7 +9,10 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from datetime import datetime, timedelta, timezone
+
 from gexpro import mathcheck as M, server
+from gexsys import marketcal
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,28 +23,54 @@ def wait(c, timeout=5):
         time.sleep(0.01)
 
 
+def report(step, word="PASS", last="ALL MATCH", code=None):
+    """What `python tools/check.py --only=<step>` prints, and its exit code (1 when a step failed)."""
+    final = "ALL CHECKS PASS" + (f" (skipped, not passed: {step})" if word == "SKIP" else "") if word != "FAIL" else f"FAILED: {step}"
+    return (1 if word == "FAIL" else 0) if code is None else code, f"\n=== {step}: {word} (3s)\nx\n{last}\n\n{final}\n"
+
+
+def step_of(args):
+    return next(a.split("=", 1)[1] for a in args if a.startswith("--only="))
+
+
+ET = marketcal.NY
+
+
+def et(*a):
+    return datetime(*a, tzinfo=ET).astimezone(timezone.utc)
+
+
 class Check(unittest.TestCase):
-    def test_the_summary_line(self):
-        self.assertEqual(M.summary_line("a\nALL MATCH\n\n"), "ALL MATCH")
-        self.assertEqual(M.summary_line("x\n3 DIFFERENCES\n"), "3 DIFFERENCES")
-        self.assertEqual(M.summary_line("Traceback\nValueError: x\n"), "")
+    def test_the_verdict_is_check_pys_own(self):
+        self.assertEqual(M.verdict("math", *report("math")), ("all match", "ALL MATCH"))
+        self.assertEqual(M.verdict("ledger", *report("ledger", "FAIL", "2 MISMATCH")), ("differences", "2 MISMATCH"))
+        self.assertEqual(M.verdict("livevol", *report("livevol", "SKIP", "SKIP no saved stream minutes")),
+                         ("skipped", "SKIP no saved stream minutes"))
+        self.assertEqual(M.verdict("math", 1, "Traceback\nValueError: x\n"), ("did not finish", "ValueError: x"))
+        self.assertEqual(M.verdict("math", -1, ""), ("did not finish", "exit -1"))
+
+    def test_a_pass_needs_exit_zero(self):
+        self.assertEqual(M.verdict("math", 1, "\n=== math: PASS (1s)\nALL MATCH\n")[0], "did not finish")
 
     def test_verdicts(self):
-        outs = {"tools/verify_math.py": (0, "...\nALL MATCH\n"), "tools/verify_smile.py": (2, "...\n2 DIFFERENCES\n")}
-        c = M.MathCheckComponent(run=lambda args: outs[args[0]])
+        outs = {"math": report("math"), "smile": report("smile", "FAIL", "2 DIFFERENCES"), "livevol": report("livevol", "SKIP", "SKIP none")}
+        c = M.MathCheckComponent(run=lambda args: outs.get(step_of(args), report(step_of(args))))
         self.assertTrue(c.start_run())
         wait(c)
-        v = [(x["name"], x["verdict"], x["summary"]) for x in c.state["checks"]]
-        self.assertEqual(v, [("Levels (OCC + VIX curve)", "all match", "ALL MATCH"),
-                             ("Smile path (synthetic LSE rows)", "2 differences", "2 DIFFERENCES")])
+        v = {x["step"]: x["verdict"] for x in c.state["checks"]}
+        self.assertEqual((v["math"], v["smile"], v["livevol"], v["ledger"]), ("all match", "differences", "skipped", "all match"))
         self.assertIsNotNone(c.state["finished"])
         self.assertFalse(c.state["running"])
 
-    def test_exit_zero_without_all_match_is_not_a_pass(self):
-        c = M.MathCheckComponent(run=lambda args: (0, "nothing printed"))
-        c.start_run()
-        wait(c)
-        self.assertEqual({x["verdict"] for x in c.state["checks"]}, {"did not finish"})
+    def test_every_recount_step_of_check_py_and_local_only(self):
+        src = (ROOT / "tools/check.py").read_text(encoding="utf-8")
+        for _, step in M.CHECKS:
+            self.assertIn(f'("{step}", ', src)
+        self.assertEqual([s for _, s in M.CHECKS], ["pricing", "math", "smile", "audit", "track", "livevol", "tradier", "quant", "heatmap", "ledger"])
+        seen = []
+        c = M.MathCheckComponent(run=lambda args: (seen.append(args), report(step_of(args)))[1])
+        c.start_run(); wait(c)
+        self.assertTrue(all(a[:2] == ["tools/check.py", "--local"] for a in seen))      # never Cboe or Nasdaq
 
     def test_a_check_that_cannot_start_is_a_result(self):
         def boom(args):
@@ -56,33 +85,127 @@ class Check(unittest.TestCase):
 
     def test_one_run_at_a_time(self):
         gate = threading.Event()
-        c = M.MathCheckComponent(run=lambda args: (gate.wait(5), (0, "ALL MATCH"))[1])
+        c = M.MathCheckComponent(run=lambda args: (gate.wait(5), report(step_of(args)))[1])
         self.assertTrue(c.start_run())
         self.assertFalse(c.start_run())
+        self.assertTrue(c.busy())                        # the window's idle stop waits for it
         gate.set()
         wait(c)
+        self.assertFalse(c.busy())
         self.assertTrue(c.start_run())
         wait(c)
 
     def test_the_tail_is_bounded(self):
-        c = M.MathCheckComponent(run=lambda args: (0, "\n".join(map(str, range(500))) + "\nALL MATCH"))
+        c = M.MathCheckComponent(run=lambda args: (0, "\n".join(map(str, range(500))) + report(step_of(args))[1]))
         c.start_run()
         wait(c)
         self.assertEqual(len(c.state["checks"][0]["tail"]), M.TAIL)
 
-    def test_the_checks_are_the_independent_tools_and_spend_no_lse_call(self):
-        self.assertEqual([a for _, a in M.CHECKS], [["tools/verify_math.py"], ["tools/verify_smile.py", "synthetic"]])
-        for _, a in M.CHECKS:
-            self.assertTrue((ROOT / a[0]).is_file())
+
+class Due(unittest.TestCase):
+    """Once after each cash close (+30 min), outside the session and the hour before it; again 2 h after a step that
+    did not finish. Fri 18 Dec 2026 closes 16:00 ET; Thu 24 Dec 2026 is an early close (13:00 ET)."""
+    def run_at(self, t, v="all match"):
+        return {"finished": t.isoformat(), "checks": [{"verdict": v}]}
+
+    def test_after_the_close(self):
+        self.assertFalse(M.due(et(2026, 12, 18, 16, 20), self.run_at(et(2026, 12, 17, 17, 0))))   # not yet 16:30
+        self.assertTrue(M.due(et(2026, 12, 18, 16, 30), self.run_at(et(2026, 12, 17, 17, 0))))
+        self.assertFalse(M.due(et(2026, 12, 18, 18, 0), self.run_at(et(2026, 12, 18, 16, 35))))   # done for this close
+        self.assertTrue(M.due(et(2026, 12, 18, 16, 30), None))                                   # never run
+
+    def test_weekend_and_a_missed_evening(self):
+        self.assertFalse(M.due(et(2026, 12, 19, 12, 0), self.run_at(et(2026, 12, 18, 17, 0))))   # Friday's run covers Sat
+        self.assertTrue(M.due(et(2026, 12, 19, 12, 0), self.run_at(et(2026, 12, 17, 17, 0))))    # PC off Friday evening
+
+    def test_never_in_the_session_or_the_hour_before(self):
+        old = self.run_at(et(2026, 12, 10, 17, 0))
+        self.assertFalse(M.due(et(2026, 12, 21, 10, 0), old))          # RTH
+        self.assertFalse(M.due(et(2026, 12, 21, 8, 45), old))          # the hour before the open
+        self.assertTrue(M.due(et(2026, 12, 21, 8, 15), old))           # before that hour: catches up
+
+    def test_early_close(self):
+        self.assertTrue(M.due(et(2026, 12, 24, 13, 30), self.run_at(et(2026, 12, 23, 17, 0))))
+
+    def test_a_step_that_did_not_finish_is_tried_again_later(self):
+        r = self.run_at(et(2026, 12, 18, 16, 35), "did not finish")
+        self.assertFalse(M.due(et(2026, 12, 18, 18, 0), r))
+        self.assertTrue(M.due(et(2026, 12, 18, 18, 35), r))
+
+
+class Kept(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, self.dir, True)
+
+    def test_a_restart_shows_the_last_run(self):
+        c = M.MathCheckComponent(run=lambda args: report(step_of(args)), base=self.dir)
+        c.start_run("after the close"); wait(c)
+        d = M.MathCheckComponent(run=lambda args: report(step_of(args)), base=self.dir)
+        self.assertEqual(d.state["finished"], c.state["finished"])
+        self.assertEqual(d.state["trigger"], "after the close")
+        self.assertEqual(len(d.state["checks"]), len(M.CHECKS))
+        self.assertFalse(d.state["running"])
+        self.assertEqual(len(d.history), 1)
+
+    def test_an_unreadable_file_is_a_fresh_start(self):
+        (self.dir / "mathcheck.json").write_text("{not json", encoding="utf-8")
+        self.assertEqual(M.MathCheckComponent(base=self.dir).state["checks"], [])
+
+    def test_the_data_health_row(self):
+        now = [et(2026, 12, 18, 17, 0)]
+        outs = {"ledger": report("ledger", "FAIL", "1 MISMATCH")}
+        c = M.MathCheckComponent(run=lambda args: outs.get(step_of(args), report(step_of(args))), base=self.dir, clock=lambda: now[0])
+        self.assertEqual(c.sources()[0]["detail"].split("; ")[-1], "not run yet")
+        c.start_run(); wait(c)
+        row = c.sources()[0]
+        self.assertIn("ledger", row["error"])
+        self.assertIsNone(row["last_ok"])                     # no clean run yet
+        self.assertEqual(row["fresh_h"], 8 * 24)
+        outs.clear(); now[0] = et(2026, 12, 21, 17, 0)
+        c.start_run(); wait(c)
+        row = c.sources()[0]
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["last_ok"], now[0].isoformat())
+
+    def test_the_tick_starts_the_after_the_close_run(self):
+        now = [et(2026, 12, 18, 11, 0)]
+        c = M.MathCheckComponent(run=lambda args: report(step_of(args)), base=self.dir, clock=lambda: now[0])
+        self.assertFalse(c.tick())                            # in the session
+        now[0] = et(2026, 12, 18, 16, 31)
+        self.assertTrue(c.tick()); wait(c)
+        self.assertEqual(c.state["trigger"], "after the close")
+        self.assertFalse(c.tick())                            # once per close
 
     def test_local_only(self):
-        c = M.MathCheckComponent()
-        self.assertEqual((c.build_static(None, None), c.sources()), ({}, []))
+        import os
+        old = os.environ.get("GITHUB_ACTIONS")
+        os.environ["GITHUB_ACTIONS"] = "true"
+        try:
+            c = M.MathCheckComponent(base=self.dir)
+        finally:
+            if old is None:
+                del os.environ["GITHUB_ACTIONS"]
+            else:
+                os.environ["GITHUB_ACTIONS"] = old
+        self.assertEqual((c.build_static(None, None), c.sources(), c.path), ({}, [], None))
+        c.start()                                              # no schedule thread, no file
+
+
+class Help(unittest.TestCase):
+    def test_the_help_states_the_constants(self):
+        js = (ROOT / "dashboard/assets/app.js").read_text(encoding="utf-8")
+        h = js[js.index("  mathcheck: {title"):js.index("\n  health: {title")]
+        words = {10: "Ten"}
+        self.assertIn(words[len(M.CHECKS)] + " independent recounts", h)
+        self.assertIn(f"again {M.RETRY.seconds // 3600} hours later", h)
+        self.assertEqual(M.BEFORE_OPEN, timedelta(hours=1)); self.assertIn("the hour before it", h)
 
 
 class Actions(unittest.TestCase):
     def setUp(self):
-        self.c = M.MathCheckComponent(run=lambda args: (0, "ALL MATCH"))
+        self.c = M.MathCheckComponent(run=lambda args: report(step_of(args)))
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler([self.c]))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self.addCleanup(httpd.server_close)

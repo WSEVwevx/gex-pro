@@ -16,6 +16,7 @@
   site       the hosted website's data files: present, filled in, and recent
 
 --quick skips the live checks (math, smile, audit, track, heatmap, site). Exits 1 if anything failed.
+--only=a,b runs only the named steps (the app's math check runs each recount step this way: gexpro/mathcheck.py).
 --local keeps every part off the hosts this computer never asks (LOCAL_OFF, added to GEX_OFF_HOSTS: feeds/hostswitch.py),
 as START.bat does; the hosted site and GitHub still ask them.
 """
@@ -197,6 +198,13 @@ def main() -> int:
                   ("heatmap", heatmap),
                   ("ledger", ledger),
                   ("site", site)]
+    only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)
+    if only:
+        unknown = [n for n in only if n not in {name for name, _ in steps}]
+        if unknown:
+            print("FAILED: no such step: " + ", ".join(unknown) + (" (--quick drops the live steps)" if quick else ""))
+            return 1
+        steps = [s for s in steps if s[0] in only]
     failed, skipped = [], []
     for name, fn in steps:
         t = time.time()
