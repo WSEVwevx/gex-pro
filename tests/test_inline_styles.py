@@ -12,9 +12,9 @@ CSS = (ROOT / "dashboard" / "assets" / "terminal.css").read_text(encoding="utf-8
 class InlineStyles(unittest.TestCase):
     def test_the_count_does_not_grow(self):
         lines = [l for l in JS.splitlines() if re.search(r"style=|\.style\b", l)]
-        # 58: the page bar's measured height (7 Dec 2026); +3: the Cockpit replay's frozen heights, measured px (18 Dec 2026);
+        # 58: the page bar's measured height (7 Dec 2026); +4: the Cockpit replay's frozen heights, measured px (18-19 Dec 2026);
         # +2: the Sandbox tiles' spans and order from the saved layout, and the dragged tile's offset (19 Dec 2026)
-        self.assertLessEqual(len(lines), 63, "a new inline style: use a class in terminal.css unless the value is data")
+        self.assertLessEqual(len(lines), 64, "a new inline style: use a class in terminal.css unless the value is data")
 
     def test_no_static_colour_or_display_toggle(self):
         self.assertNotRegex(JS, r'style="color:var\(--[a-z0-9]+\)"')         # a fixed colour is a class

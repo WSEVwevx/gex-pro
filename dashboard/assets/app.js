@@ -3964,13 +3964,14 @@ function ckState(){
   const held = ckReplay != null && !exact ? ckRpHeld(ckRpSeen, ckReplay, market, Date.now()) : null;
   if(held) ckRpLv = held;
   const rpHeld = !!held, rpOk = rpHeld || (exact && ckRpLv.levels && ckRpLv.space === "futures");
+  const rpOld = rpOk ? ckRpOld(Date.parse(ckRpLv.asof), ckReplay * 1000) : "";
   const lv = rpOk ? {regime: ckRpLv.regime, ...ckRpLv.levels} : ckReplay != null && H ? ckSavedLevels(H.columns[H.columns.length - 1], H.factor, H.offset) : S && S.levels || {}, zg = lv.ZG ?? (ckReplay != null ? null : pickP(M && M.zero_gamma));
   const why = !w ? "no calculation for " + market : !r ? (w.health && w.health.last_error ? "the options source failed: see Data health" : "the first calculation has not finished")
     : s.status === "UNAVAILABLE" ? "the last calculation was unavailable: see Data health" : "";
   // the newest price there is: the 1-minute candle's close, or the quote tape's futures last when that is newer
   const q = quotes && (quotes.quotes || []).find(x => x.symbol === market + "=F" && !x.stale && x.price != null), qT = q ? Date.parse(q.time) : 0;
   const useQ = q && ckReplay == null && (!c || qT > (c[0] + 60) * 1000);
-  return {w, s, M, S, lv, sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
+  return {w, s, M, S, lv, sigma: rpOk && ckRpLv.sigma != null ? ckRpLv.sigma : sigma, zg, why, rpOk, rpHeld, rpOld, price: useQ ? q.price : c ? c[4] : null, priceT: useQ ? qT : c ? (c[0] + 60) * 1000 : null, priceSrc: useQ ? "quote, delayed" : "1-minute candle, delayed",
     ph: ckPhase(Date.now(), data && data.calendar, s && s.asof)};
 }
 function ckLevels(lv){ return [["CW", lv.CW], ["C1", lv.C1], ["C2", lv.C2], ["ZG", lv.ZG], ["0DTE flip", lv.flip], ["Ab1", lv.Ab1], ["P1", lv.P1], ["P2", lv.P2], ["PW", lv.PW]]; }
@@ -3986,6 +3987,13 @@ let ckRpLv = null, ckRpTimer = 0;
 const ckRpSeen = new Map(), CK_RP_KEEP_MS = 10 * 60 * 1000, CK_RP_MAX = 600;
 // the answer to show while minute t (unix s) loads: of those had for market mk, with futures levels, the newest snapshot
 // saved by t (never a snapshot saved after t: no look-ahead); null when there is none
+// a replay snapshot older, at the slider's minute, than the loosest limit any writer of levels has then (the cloud
+// captures': every 15 minutes in the session; the answer does not say who saved it): "5 h 29 min old: over its
+// 35-minute limit overnight", else "". The PC asleep or a pass that saved nothing leaves such a hole
+function ckRpOld(asofMs, tMs, d = data){
+  const F = d && d.freshness, lv = F && F.levels && (F.levels.cloud || F.levels.pc);
+  return lv ? overAge(asofMs, "levels", tMs, {...d, freshness: {...F, levels: {pc: lv, hosted: lv}}}) : "";
+}
 function ckRpHeld(seen, t, mk, now){
   let best = null;
   for(const a of seen.values()){
@@ -4054,7 +4062,13 @@ function ckVixGauge(){                                   // the hosted site only
     note: `VIX ${num(st.vix_last, 2)} · n ${vixCk.n} days`}, dayName(st.vix_last_date));
 }
 // the session ribbon: events, first touches and zero-gamma crossings from the session start to now; drag to replay
-let ckReplay = null, ckMode = "";
+let ckReplay = null, ckMode = "", ckRpEnd = null;
+// where the ribbon and the replay slider end (unix s): now while the futures trade; while they are shut (CLOSED or
+// HOLIDAY, marketcal's states) the newest 1-minute bar's end, so the range stops growing after the halt. Over a weekend
+// it grew to "now", and the thumb of a replay crept left (owner, 19 Dec 2026)
+function ckRibEnd(nowS, state, lastBarS){
+  return (state === "CLOSED" || state === "HOLIDAY") && lastBarS != null ? Math.min(nowS, lastBarS + 60) : nowS;
+}
 function ckRibbon(from, to, now, events, touches, openIso, line){       // to: the cash close when it is ahead, so coming releases show
   if(from == null || !(to > from)) return `<div class="expl">Ribbon unavailable: no session start in the loaded candles.</div>`;
   const W = 1000, X = t => ((t - from) / (to - from) * W).toFixed(1), o = openIso ? Date.parse(openIso) / 1000 : null;
@@ -4257,14 +4271,18 @@ function ckCurtainAt(t){
 let ckFrozen = false;
 function ckFreeze(on){
   // the browser's own scroll anchoring is off meanwhile: it moved the page after this correction (11 px at a time)
-  const v = $("cockpitView"), g = $("ckGau"), sc = v.closest("main");
-  if(on && !ckFrozen){ ckFrozen = true; v.style.minHeight = v.offsetHeight + "px"; if(g) g.style.minHeight = g.offsetHeight + "px"; if(sc) sc.classList.add("ck-noanchor"); }
-  else if(!on && ckFrozen){ ckFrozen = false; v.style.minHeight = ""; if(g) g.style.minHeight = ""; if(sc) sc.classList.remove("ck-noanchor"); }
+  // held: the page, the gauges and the block above the slider (ladder, chart, gauges)
+  const v = $("cockpitView"), sc = v.closest("main"), held = [v, $("ckGau"), v.querySelector(".ck-main")].filter(Boolean);
+  if(on && !ckFrozen){ ckFrozen = true; held.forEach(e => e.style.minHeight = e.offsetHeight + "px"); if(sc) sc.classList.add("ck-noanchor"); }
+  else if(!on && ckFrozen){ ckFrozen = false; held.forEach(e => e.style.minHeight = ""); if(sc) sc.classList.remove("ck-noanchor"); }
 }
 function renderCockpit(){
   const rp = $("ckRp"), keep = rp && (ckReplay != null || document.activeElement === rp), y0 = keep ? rp.getBoundingClientRect().top : 0;
   ckFreeze(ckReplay != null);
   ckRender();
+  // while frozen the block above the slider only grows: the scroll follows a growth, but nothing can follow a shrink at
+  // the page's top (900 px wide it went 1416 to 1306 px in a replay: owner, 19 Dec 2026), so it keeps its tallest height
+  const m = ckFrozen && $("cockpitView").querySelector(".ck-main"); if(m) m.style.minHeight = m.offsetHeight + "px";
   const rp2 = $("ckRp"), sc = rp2 && rp2.closest("main");
   if(keep && rp2 && sc){
     const d = rp2.getBoundingClientRect().top - y0; if(Math.abs(d) >= 0.5) sc.scrollTop += d;
@@ -4328,7 +4346,8 @@ function ckRender(){
     return gap + `<div class="ck-row ${r.state}${grew ? " moved" : ""}"${grew ? ` title="gamma here grew since the previous snapshot"` : ""}><span class="ck-n">${esc(r.name)}</span><span class="ck-mid2"><svg class="ck-bar" viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="${wd.toFixed(1)}" height="4" rx="2" class="${g >= 0 ? "pos" : "neg"}"/></svg>
       <span class="ck-d">${r.broke != null ? `broke ${esc(tmET(Date.parse(ph.open) + r.broke * 60000))} ET · ` : ""}${ckSg(r.pts, 0)} pts · ${ckSg(r.sig, 2)}σ</span>${ckBandLine(bands, r, k.sigma)}</span><b class="ck-p">${num(r.p, 0)}</b></div>`;
   }).join("") || `<div class="expl">No levels in this reading.</div>`;
-  $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000)} min before`
+  $("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);
+  $("ckLadSub").textContent = ckReplay != null ? `replay at ${tmET(ckReplay * 1000)} ET · ${k.rpOk ? `${k.rpHeld ? "loading; meanwhile the " : ""}levels of the snapshot saved ${asof} ET, ${k.rpOld ? k.rpOld + "; nothing was saved in between" : Math.round((ckReplay * 1000 - Date.parse(ckRpLv.asof)) / 60000) + " min before"}`
       : STATIC ? "zero gamma and the walls only: the public site keeps no other levels for past times"
       : ckRpLv && ckRpLv.t === ckReplay && ckRpLv.market === market && ckRpLv.unavailable ? "levels unavailable: " + ckRpLv.unavailable : "loading the levels saved by then"}` : `${ph.key === "pre" ? "pre-open · " : ""}levels as of ${asof} ET${ph.old ? " (" + ph.old + ")" : ""} · ${tNote}, delayed bars`;
   // the plan: frozen at the open (the one the track record grades), else the pre-open reading
@@ -4350,7 +4369,10 @@ function ckRender(){
     : ckGauges(k.s, sz).map(g => ckGaugeHtml(g, asof)).join("") + ckVixGauge();
   let fullFrom = null;                                     // the ribbon spans the whole session so far, even during a replay
   if(ckHm && ckHm._key === market && ckHm.candles.length){ if(!ckHm._starts) hmPrep(ckHm); fullFrom = ckHm._times[ckHm._starts[ckHm._starts.length - 1]]; }
-  if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(fullFrom, Math.max(Date.now() / 1000, ph.close ? Date.parse(ph.close) / 1000 : 0), Date.now() / 1000, (news && news.events || []).filter(e => e.country === "USD" && e.impact === "High"), touches, ph.open, line);
+  // the ribbon and the slider end at ckRibEnd; during a replay at the end they had when it started, so the thumb stays put
+  const end = ckReplay != null && ckRpEnd != null ? ckRpEnd
+    : (ckRpEnd = ckRibEnd(Date.now() / 1000, stateAt(Date.now()), ckHm && ckHm._key === market && ckHm.candles.length ? ckHm.candles[ckHm.candles.length - 1][0] : null));
+  if(document.activeElement !== $("ckRp")) $("ckRib").innerHTML = ckRibbon(fullFrom, Math.max(end, ph.close ? Date.parse(ph.close) / 1000 : 0), end, (news && news.events || []).filter(e => e.country === "USD" && e.impact === "High"), touches, ph.open, line);
   ckWire();
   const chg = ckReplay != null && k.S ? {changes: (k.S.changes || []).filter(c => Date.parse(c.t) / 1000 <= ckReplay)} : k.S;
   $("ckChg").innerHTML = ckChanges(chg);

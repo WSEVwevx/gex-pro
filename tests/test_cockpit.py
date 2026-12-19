@@ -236,7 +236,9 @@ class RibbonDrag(unittest.TestCase):
         self.assertIn("ckReplay != null || document.activeElement === rp", rc)
         fz = piece("function ckFreeze(")
         self.assertIn('sc.classList.add("ck-noanchor")', fz)                  # no browser anchoring on top of it
-        self.assertIn('v.style.minHeight = ""', fz)                           # released back at live
+        self.assertIn('held.forEach(e => e.style.minHeight = "")', fz)        # released back at live
+        self.assertIn('v.querySelector(".ck-main")', fz)                      # the block above the slider is held too
+        self.assertIn('const m = ckFrozen && $("cockpitView").querySelector(".ck-main"); if(m) m.style.minHeight = m.offsetHeight + "px";', rc)
 
 
 def run_held(expr):
@@ -268,6 +270,70 @@ class HeldLevels(unittest.TestCase):
                       ("NQ", self.T - 120, "futures", "2026-12-18T15:57:00Z", 0))
         self.assertIsNone(run_held(f"ckRpHeld({s}, {self.T}, 'NQ', 600001)"))     # the one NQ futures answer is too old
         self.assertEqual(run_held(f"ckRpHeld({s}, {self.T}, 'NQ', 1000).asof"), "2026-12-18T15:57:00Z")
+
+
+def run_closed(expr, now_utc):
+    """ckRibEnd and ckRpOld in node, with the real calendar (gexsys.component._calendar at now_utc) and age limits."""
+    from datetime import datetime
+    from gexsys import freshness
+    from gexsys.component import _calendar
+    data = {"calendar": _calendar(datetime.fromisoformat(now_utc)), "freshness": freshness.page()}
+    js = "\n".join([next(l for l in JS.splitlines() if l.startswith("const dur =")), "const STATIC = false;",
+                    next(l for l in JS.splitlines() if l.startswith("const STATE_WORD =")),
+                    piece("function stateAt("), piece("function stateSpan("), piece("function ageLimit("),
+                    piece("function overAge("), piece("function ckRibEnd("), piece("function ckRpOld("),
+                    f"const data = {json.dumps(data)};", f"console.log(JSON.stringify({expr}));"])
+    return json.loads(subprocess.run(["node"], input=js, capture_output=True, encoding="utf-8", check=True).stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class ClosedMarket(unittest.TestCase):
+    """Owner, 19 Dec 2026: the slider kept sliding with the market closed; are the replay's levels those of its time?"""
+    SAT = "2026-12-19T06:00:00+00:00"                                   # Sat 1:00 AM ET: the futures shut since Fri 5 PM
+    BAR = 1797631140                                                    # Fri 18 Dec 2026 4:59 PM ET, the last 1-minute bar
+
+    def test_the_end_stops_at_the_last_bar_while_shut(self):
+        now = 1797660000                                                # Sat 19 Dec 1:00 AM ET
+        self.assertEqual(run_closed(f"ckRibEnd({now}, 'CLOSED', {self.BAR})", self.SAT), self.BAR + 60)      # Fri 5:00 PM
+        self.assertEqual(run_closed(f"ckRibEnd({now + 86400}, 'CLOSED', {self.BAR})", self.SAT), self.BAR + 60)  # a day on: the same
+        self.assertEqual(run_closed(f"ckRibEnd({now}, 'HOLIDAY', {self.BAR})", self.SAT), self.BAR + 60)
+        self.assertEqual(run_closed(f"ckRibEnd({now}, 'ETH', {self.BAR})", self.SAT), now)                   # trading: now
+        self.assertEqual(run_closed(f"ckRibEnd({now}, 'RTH', {self.BAR})", self.SAT), now)
+        self.assertEqual(run_closed(f"ckRibEnd({now}, 'CLOSED', null)", self.SAT), now)                      # no bars: now
+        self.assertEqual(run_closed(f"ckRibEnd({self.BAR + 30}, 'CLOSED', {self.BAR})", self.SAT), self.BAR + 30)  # never past now
+
+    def test_a_replay_keeps_its_range(self):
+        rc = piece("function ckRender(")
+        self.assertIn("ckReplay != null && ckRpEnd != null ? ckRpEnd", rc)
+        self.assertIn("stateAt(Date.now())", rc)
+        self.assertNotIn("ckRibbon(fullFrom, Math.max(Date.now() / 1000", rc)
+
+    def ms(self, iso):
+        from datetime import datetime
+        return int(datetime.fromisoformat(iso).timestamp() * 1000)
+
+    def old(self, asof, t, now=SAT):
+        return run_closed(f"ckRpOld({self.ms(asof)}, {self.ms(t)})", now)
+
+    def test_a_hole_in_the_saved_levels_is_marked(self):
+        # the PC asleep: nothing saved from Fri 12:31 AM to the cloud's 9:20 AM capture (ledger 18 Dec 2026)
+        got = self.old("2026-12-18T00:31:00-05:00", "2026-12-18T06:00:00-05:00")
+        self.assertEqual(got, "5h 29m old: over its 35-minute limit overnight")
+        self.assertIn("over its 35-minute limit overnight", self.old("2026-12-17T18:00:00-05:00", "2026-12-17T22:00:00-05:00"))
+        # still judged by Friday's states on Sunday afternoon (the calendar reaches 4 days back)
+        self.assertIn("over its 35-minute limit overnight", self.old("2026-12-18T00:31:00-05:00", "2026-12-18T06:00:00-05:00",
+                                                                     "2026-12-20T20:00:00+00:00"))
+
+    def test_the_cloud_cadence_is_not_a_hole(self):
+        self.assertEqual(self.old("2026-12-18T10:15:00-05:00", "2026-12-18T10:30:00-05:00"), "")   # 15 min: the cloud's step
+        self.assertEqual(self.old("2026-12-18T09:20:00-05:00", "2026-12-18T09:35:00-05:00"), "")   # the 9:20 seal after the open
+        self.assertEqual(self.old("2026-12-18T14:43:00-05:00", "2026-12-18T14:45:00-05:00"), "")
+        self.assertIn("16-minute limit in the cash session", self.old("2026-12-18T10:15:00-05:00", "2026-12-18T10:40:00-05:00"))
+
+    def test_the_ladder_says_so(self):
+        rc = piece("function ckRender(")
+        self.assertIn('k.rpOld + "; nothing was saved in between"', rc)
+        self.assertIn('$("ckLadSub").classList.toggle("c-warn", ckReplay != null && !!k.rpOld);', rc)
 
 
 if __name__ == "__main__":
