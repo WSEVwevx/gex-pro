@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -152,6 +152,28 @@ class Recount(Base):
         r = next(x for x in self.rows() if (x.get("map") or {}).get("kind", "").startswith("frozen"))
         r["map"]["file"] = "NQ-TRADIER/20261216/000000_000000.json"
         self.assertTrue(any("mapping frozen" in p for p in self.check([r])))
+
+    def plan(self, **kw):
+        """A Tradier record session file whose plan froze the 9:30 row's calculation, as trackrecord/score.make_plan."""
+        r = next(x for x in self.rows() if x["slot"] == et(D, 9, 30).isoformat())
+        lv = {x["name"]: x["index"] for x in r["calc"]["levels"]}
+        p = {"asof": r["calc"]["asof"], "regime": r["calc"]["regime"], "net": round(r["calc"]["net"]),
+             "ref": round(r["calc"]["ref"], 2), "zg": round(lv["zero_gamma"], 2), "cw": round(lv["call_wall"], 2),
+             "pw": round(lv["put_wall"], 2)}
+        p.update(kw)
+        f = self.root / "trackrecord-tradier" / "sessions" / f"{D}_NQ.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"session": D.isoformat(), "market": "NQ", "status": "graded", "plan": p}), encoding="utf-8")
+        return V.check_plans(self.root, self.base)
+
+    def test_the_track_records_plan_is_the_rows_calculation(self):
+        self.assertEqual(self.plan(), ([], 1, 1, []))
+        self.assertIn("zg", self.plan(zg=1.0)[0][0])
+        self.assertIn("regime", self.plan(regime="POSITIVE")[0][0])
+        older = self.plan(asof=et(D, 8, 30, 40).astimezone(timezone.utc).isoformat())
+        self.assertEqual((older[0], older[2], len(older[3])), ([], 0, 1))         # listed, not failed
+        late = self.plan(asof=et(D, 9, 31).astimezone(timezone.utc).isoformat())[0]
+        self.assertTrue(any("not before the open" in x for x in late))
 
     def test_skip_without_a_ledger_and_fail_on_a_mismatch(self):
         with tempfile.TemporaryDirectory() as t:

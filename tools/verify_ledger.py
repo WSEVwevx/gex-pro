@@ -13,6 +13,11 @@ against the snapshot file it names (calc.file), read here with plain json and no
     no stale pick;
   - in the cash session the mapping is the one frozen with the plan: the newest usable snapshot with a futures map
     timed before that day's 9:30 open, within 30 hours.
+And the Track record's frozen plans (trackrecord-tradier/sessions, this PC's record): each plan's calculation is timed
+before the open, and where the ledger's row at the open holds the same calculation (the same asof), the plan's regime
+is the row's, its net within 0.5 (plans keep whole dollars) and its zero gamma, walls and price within 0.006 point
+(plans keep 2 decimals, rows 4). A plan that froze an older calculation than the row's (a pass between the 9:20 capture
+and the open) is listed, not failed: the plan freezes what it had at its own time.
 Tolerances were fixed before the first run (18 Dec 2026). Taken from the ledger as rules, not formulas: the age
 table (ledger.age_limit) and the calendar (gexsys/marketcal). Rows without a calculation are counted, not checked.
 A file the row names that is not on this PC (a cloud row whose capture was never pulled) is counted apart.
@@ -33,6 +38,8 @@ from gexsys import marketcal               # noqa: E402
 
 CORE = ("zero_gamma", "call_wall", "put_wall", "max_positive", "max_negative", "abs_gamma")
 TOL_INDEX, TOL_FUT = 1e-4, 0.01
+TOL_PLAN, TOL_PLAN_NET = 0.006, 0.5
+PLAN_LEVELS = (("zg", "zero_gamma"), ("cw", "call_wall"), ("pw", "put_wall"))
 FROZEN_WINDOW = timedelta(hours=30)
 
 
@@ -150,6 +157,44 @@ def check_row(r: dict, snaps: Path, cache: dict) -> tuple[list[str], str]:
     return bad, "checked"
 
 
+def check_plans(root: Path, base: Path) -> tuple[list[str], int, int, list[str]]:
+    """(problems, sessions with a ledger row at the open, of them the same calculation, older-calculation notes)."""
+    bad, notes, n, same = [], [], 0, 0
+    for f in sorted((root / "trackrecord-tradier" / "sessions").glob("*_*.json")):
+        s = load(f)
+        p = (s or {}).get("plan") or {}
+        if not p.get("asof"):
+            continue
+        d, m = date.fromisoformat(s["session"]), s["market"]
+        where = f"plan {s['session']} {m}"
+        o = marketcal.rth_open_dt(d)
+        pa = datetime.fromisoformat(p["asof"])
+        if pa >= o:
+            bad.append(f"{where}: its calculation {pa.isoformat()} is not before the open")
+        day = base / f"{m}-TRADIER" / f"{d.isoformat()}.jsonl"
+        rows = [json.loads(x) for x in day.read_text(encoding="utf-8").splitlines() if x.strip()] if day.is_file() else []
+        r = next((x for x in rows if datetime.fromisoformat(x["slot"]) == o), None)
+        if not r or not r.get("calc"):
+            continue
+        n += 1
+        c = r["calc"]
+        ra = datetime.fromisoformat(c["asof"])
+        if ra != pa:
+            (notes if ra > pa else bad).append(f"{where}: the plan froze {pa.isoformat()}, the row at the open holds {ra.isoformat()}")
+            continue
+        same += 1
+        lv = {x["name"]: x["index"] for x in c.get("levels") or []}
+        if p.get("regime") != c.get("regime"):
+            bad.append(f"{where}: regime {p.get('regime')!r} but the row has {c.get('regime')!r}")
+        if p.get("net") is None or c.get("net") is None or abs(p["net"] - c["net"]) > TOL_PLAN_NET:
+            bad.append(f"{where}: net {p.get('net')} but the row has {c.get('net')}")
+        for k, name in PLAN_LEVELS + (("ref", None),):
+            v = c.get("ref") if name is None else lv.get(name)
+            if (p.get(k) is None) != (v is None) or (v is not None and abs(p[k] - v) > TOL_PLAN):
+                bad.append(f"{where}: {k} {p.get(k)} but the row has {v}")
+    return bad, n, same, notes
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     default = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "gexsys"
@@ -175,6 +220,11 @@ def main(argv=None) -> int:
             cache = {k: v for k, v in cache.items() if not isinstance(k, Path)}   # one day's snapshots at a time
     print(f"ledger rows: {counts['checked']} checked against their snapshots, {counts['empty']} without a "
           f"calculation, {counts['absent']} naming a file not on this PC")
+    pb, n, same, notes = check_plans(a.root, base)
+    bad += pb
+    print(f"Track record plans (Tradier): {n} with a ledger row at the open, {same} the same calculation")
+    for x in notes:
+        print("OLDER", x)
     for x in bad[:40]:
         print("MISMATCH", x)
     print("ALL MATCH" if not bad else f"{len(bad)} MISMATCH(ES)")
