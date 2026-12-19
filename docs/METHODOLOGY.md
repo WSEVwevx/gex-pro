@@ -127,7 +127,8 @@ the futures' price". Tests: `tests/test_overnight_move.py` recounts each gamma w
 * Rate and dividend yield: `GEX_RISK_FREE_RATE` (default 4%) and `GEX_DIV_YIELD_<SOURCE>` (defaults
   SPX 1.3%, NDX 0.7%, SPY 1.3%, QQQ 0.6%) are used whenever gamma is recomputed.
 * IV order: the vendor's IV (Tradier: ORATS' mid_iv, else smv_vol; any vendor IV is used only when
-  0 < IV ≤ 500%, since chains carry 1000% placeholders); else solved from the bid/ask mid (at the quote's own time); else a
+  0 < IV ≤ 500%, since chains carry 1000% placeholders); else solved from the bid/ask mid of a two-sided quote
+  (bid above zero: a 0.00 bid is no market; 18 Dec 2026) at the quote's own time; else a
   borrowed IV (counted in the warnings). The borrowed IV, fixed 7 Dec 2026 so that it never depends
   on the order of the feed:
   - the smile: every basket contract's own IV (the two steps above), grouped by (root, expiration);

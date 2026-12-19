@@ -26,13 +26,13 @@ from gexsys.component import GexComponent
 from trackrecord.component import TrackRecordComponent
 from trackrecord.occ_series import OccMirror, OccPublicRecord
 from trackrecord.smile_series import SmileTrackRecord
-from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord
+from trackrecord.tradier_series import HOLD, OCC_GRADE_URL, TradierTrackRecord, rebuilt as tradier_rebuilt
 
 from .about import AboutComponent
 from .archive import ArchiveComponent
 from .catchup import CatchUpComponent
 from . import occ_seed
-from .context import estimates_only, pre_open, snapshot, week_data
+from .context import estimates_only, pre_open, snapshot, snapshot_before_open, week_data
 from .health import HealthComponent
 from .quant import QuantComponent
 from .mathcheck import MathCheckComponent
@@ -57,14 +57,21 @@ class Component(Protocol):
 
 def default_components(gex_configs) -> list:
     """Order matters for the hosted build: the track record and the briefings read what gex just built, the
-    briefings read the track record (the brief's history and grades, from the folder that build points it at), and
-    the Data health check runs last so it sees every source as this build left it."""
+    briefings read the lead record (the brief's history and grades, brief_record: on the hosted site the OCC estimate's,
+    from the folder its build points it at, so they come after it), and the Data health check runs last so it sees
+    every source as this build left it."""
     gex, feeds = GexComponent(gex_configs), FeedsComponent()
     close = lambda d: datetime.combine(d, marketcal.rth_close(d), marketcal.NY)       # early closes included
     briefings = BriefingsComponent(context=lambda: snapshot(gex, feeds), is_trading_day=marketcal.is_trading_day,
                                    session_close=close,
                                    notify=publish.notify_desktop, week_data=lambda end: week_data(feeds, end),
-                                   record=lambda: track.sessions())      # graded sessions: the brief's history and its grades
+                                   # the lead record's graded sessions: the brief's history and its grades (brief_record)
+                                   record=lambda: brief_sessions(brief_record(trad, occ, track)[0], trad),
+                                   record_name=lambda: brief_record(trad, occ, track)[1],
+                                   # a close the main record corrected still regrades the older briefs graded on it
+                                   corrections=lambda: track.sessions(),
+                                   # after the open, a late NY AM brief reads only what was saved before it
+                                   before_open=lambda d: snapshot_before_open(gex, feeds, d))
     track = TrackRecordComponent(pre_open=lambda d: pre_open(gex, d), is_trading_day=marketcal.is_trading_day,
                                  session_close=close,
                                  proof_url=PROOF_URL,   # the local copy mirrors the hosted record: same proof
@@ -103,7 +110,7 @@ def default_components(gex_configs) -> list:
     # the VIX vs S&P 500 chart: the hosted site only (owner, 8 Dec 2026); the local app never has it (gexpro/vixspx.py)
     vix = [VixSpxComponent()] if os.environ.get("GITHUB_ACTIONS") == "true" else []
     quant = quant_component(gex, st.state)            # the Quant tab: local app only (it reads Tradier data, which stays here)
-    return [gex, feeds, catch, track, briefings, arc, st, *smile, *occ, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, MathCheckComponent(),
+    return [gex, feeds, catch, track, arc, st, *smile, *occ, briefings, tarc, tape, cloud, *trad, *led, *flowst, *vix, quant, MathCheckComponent(),
             AboutComponent(), HealthComponent([gex, feeds, briefings, track, arc, st, catch, *occ, tarc, tape, cloud, *trad[:1], *led, *flowst, *vix, quant])]
 
 
@@ -149,6 +156,27 @@ def tradier_record(gex, cloud: CloudCapture, track) -> list:
         missed_why=lambda d, m: tradier_missed(raw, d, m),
         defer=lambda d: tradier_defer(cloud, d))
     return [rec, backup]
+
+
+def brief_record(trad: list, occ: list, track):
+    """(record, its name) the briefs read: the lead record (owner, STOP 1, 14 Dec 2026), as the Track record page leads:
+    this PC's Tradier record where it runs, else the OCC estimate's public record (the hosted site, or this PC's copy),
+    else the main record. The main record stopped on 20 Nov 2026, so the briefs' history and their grades stood still
+    with it (18 Dec 2026: "4 briefs graded" since 20 Nov, the last session graded shown as Fri Nov 20)."""
+    if trad:
+        return trad[0], "this PC's Tradier record"
+    if occ:
+        return occ[0], "the OCC estimate's record"
+    return track, "the main record"
+
+
+def brief_sessions(rec, trad: list) -> list:
+    """The lead record's sessions for the briefs, each plan the Tradier record grades apart marked "rebuilt" by that
+    record's own rule (tradier_series.rebuilt: labelled, or frozen late without a timely cloud seal)."""
+    rows = rec.sessions()
+    if trad and rec is trad[0]:
+        rows = [dict(s, rebuilt=True) if s.get("plan") and tradier_rebuilt(s) else s for s in rows]
+    return rows
 
 
 def tradier_defer(cloud: CloudCapture, d: date, now: datetime | None = None) -> bool:
