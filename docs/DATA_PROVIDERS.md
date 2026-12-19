@@ -16,7 +16,7 @@ On this PC, with the owner's Tradier brokerage token (`%USERPROFILE%\.tradier_ke
 quoted chain; the OCC estimate above runs beside it as a comparison and the backup. Read-only `GET /v1/markets/...`
 calls only; never an order or account endpoint; the token is never logged, printed, committed or put in a URL.
 Tradier data never reaches the public site, the archive or git (raw responses go only to the private repo
-`gex-pro-data`, `gexpro/tradier_archive.py`).
+`intraq-data`, `gexpro/tradier_archive.py`).
 
 | Endpoint | Used for | How often |
 |---|---|---|

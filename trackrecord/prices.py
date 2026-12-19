@@ -76,7 +76,7 @@ def yahoo_daily(sym: str, days: int = 45) -> dict[str, dict]:
         return {}
 
 
-PUBLIC_MINUTES = "https://raw.githubusercontent.com/WSEVwevx/gex-pro/track-record/minutes/{name}"
+PUBLIC_MINUTES = "https://raw.githubusercontent.com/WSEVwevx/intraq/track-record/minutes/{name}"
 
 
 def minutes(session: dict, recent: bool = True, end: int = 390) -> Optional[dict]:

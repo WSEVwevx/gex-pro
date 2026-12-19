@@ -43,7 +43,7 @@ def local_env(env: dict) -> dict:
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ["gexsys", "feeds", "briefings", "trackrecord", "gexpro"]
-SITE = "https://wsevwevx.github.io/gex-pro/data/"
+SITE = "https://wsevwevx.github.io/intraq/data/"
 
 
 def run(args: list[str], ok_text: str | None = None) -> tuple[bool, str]:

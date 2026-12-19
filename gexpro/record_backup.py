@@ -1,5 +1,5 @@
 """The Tradier record's copy in the PRIVATE repo (fix 1, notes/prompts/fix-1245.md): branch track-record-tradier of
-WSEVwevx/gex-pro-data, written through GitHub's contents API (`gh api`, through tradier_archive.Gh, which refuses any
+WSEVwevx/intraq-data, written through GitHub's contents API (`gh api`, through tradier_archive.Gh, which refuses any
 other repo). The record is Tradier-derived, so it never goes to the public repo.
 
 Why a branch: the record then survives this PC, and its git history lets tools/stress/lookahead_audit.py check that no

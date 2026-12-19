@@ -76,7 +76,7 @@ class Merge(unittest.TestCase):
             H.hosted_columns("NQ", "5m", get=lambda url: hosted_file([], market="ES"))
         urls = []
         H.hosted_columns("ES", "15m", get=lambda url: urls.append(url) or hosted_file([], market="ES"))
-        self.assertEqual(urls, ["https://wsevwevx.github.io/gex-pro/data/heatmap-ES-15m.json"])
+        self.assertEqual(urls, ["https://wsevwevx.github.io/intraq/data/heatmap-ES-15m.json"])
 
 
 class Build(unittest.TestCase):

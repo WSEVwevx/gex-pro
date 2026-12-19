@@ -63,13 +63,13 @@ class GitHubFence(unittest.TestCase):
     def test_only_the_private_repos_capture_job(self):
         with self.env(GITHUB_ACTIONS="true"):
             self.assertIsNotNone(tradier.why_not_here())
-        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro", GEX_TRADIER_CLOUD="1"):
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/intraq", GEX_TRADIER_CLOUD="1"):
             self.assertIsNotNone(tradier.why_not_here())                 # the public repo: never
-        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro-data"):
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/intraq-data"):
             self.assertIsNotNone(tradier.why_not_here())                 # not asked for
-        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro-data", GEX_TRADIER_CLOUD="1"):
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/intraq-data", GEX_TRADIER_CLOUD="1"):
             self.assertIsNone(tradier.why_not_here())
-        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/gex-pro-data", GEX_TRADIER_CLOUD="1", GEX_NO_LSE="1"):
+        with self.env(GITHUB_ACTIONS="true", GITHUB_REPOSITORY="WSEVwevx/intraq-data", GEX_TRADIER_CLOUD="1", GEX_NO_LSE="1"):
             self.assertIsNotNone(tradier.why_not_here())                 # never the hosted build or the archive
         self.assertEqual(tradier.CLOUD_REPO, cc.REPO)
 
@@ -237,7 +237,7 @@ class Heartbeat(unittest.TestCase):
             c = cc.CloudCapture(Path(tmp), workers=lambda: ws, gh=gh)
             self.assertTrue(c.heartbeat(now))
             # in the session: the Tradier tier (60 s) + one renewal (3 min) + 3 minutes after the last good pass
-            self.assertEqual(gh.calls[-1], ["variable", "set", "PC_ACTIVE_UNTIL", "-R", "WSEVwevx/gex-pro-data",
+            self.assertEqual(gh.calls[-1], ["variable", "set", "PC_ACTIVE_UNTIL", "-R", "WSEVwevx/intraq-data",
                                             "--body", str(int(ok.timestamp()) + 420)])
             ws["NQ"] = self.worker(now + timedelta(minutes=1))
             self.assertFalse(c.heartbeat(now + timedelta(minutes=2)))          # at most every 3 minutes
@@ -322,7 +322,7 @@ class Pace(unittest.TestCase):
             seen["threads"].add(threading.current_thread().name)
             return {"summary": {"asof": now.isoformat(), "status": "OK", "warnings": []}}
 
-        env = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "WSEVwevx/gex-pro-data", "GEX_TRADIER_CLOUD": "1"}
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "WSEVwevx/intraq-data", "GEX_TRADIER_CLOUD": "1"}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env), \
                 mock.patch.object(tradier, "TradierProvider", P), mock.patch("gexsys.pipeline.run_once", run_once):
             os.environ.pop("GEX_NO_LSE", None)
@@ -476,7 +476,7 @@ class Workflows(unittest.TestCase):
 
     def test_the_public_chain_only_dispatches_the_private_capture(self):
         t = self.TRIGGER
-        self.assertIn("gh workflow run capture.yml -R WSEVwevx/gex-pro-data -f slot=", t)
+        self.assertIn("gh workflow run capture.yml -R WSEVwevx/intraq-data -f slot=", t)
         # the dispatch token cannot read the private repo's default branch (8 Dec: 27 of 44 runs failed on it)
         self.assertIn('-f slot="$slot" --ref main', t)
         self.assertIn("GH_TOKEN: ${{ secrets.CAPTURE_DISPATCH_TOKEN }}", t)
@@ -510,10 +510,10 @@ class WhyFailing(unittest.TestCase):
             got = c.why_failing(now, key_changed=datetime(2026, 12, 11, 22, 1, tzinfo=timezone.utc))
             self.assertEqual(got, "this PC's Tradier key works, and the private repo's TRADIER_KEY secret (set Mon, Dec 7 "
                              "5:42 PM ET) is older than this PC's key (changed Fri, Dec 11 5:01 PM ET): the cloud still has "
-                             "the old key; the owner updates the secret in WSEVwevx/gex-pro-data's settings")
+                             "the old key; the owner updates the secret in WSEVwevx/intraq-data's settings")
             # a newer secret, or this PC's pass not working: the run log is the place to look
             got = c.why_failing(now, key_changed=datetime(2026, 12, 6, tzinfo=timezone.utc))
-            self.assertEqual(got, "the reason is in the run log of WSEVwevx/gex-pro-data's capture.yml; a refused "
+            self.assertEqual(got, "the reason is in the run log of WSEVwevx/intraq-data's capture.yml; a refused "
                              "Tradier key fails this PC too, and this PC's key works now")
             c.tradier_ok_at = lambda: None
             self.assertTrue(c.why_failing(now, key_changed=datetime(2026, 12, 11, tzinfo=timezone.utc))

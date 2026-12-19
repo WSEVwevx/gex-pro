@@ -9,7 +9,7 @@ complete ET day of %LOCALAPPDATA%/gexsys/tradier_raw/{NDX|SPX}/{YYYYMMDD}/ that 
   V20      every chain response parses to the same contracts from the compact file as from the verbatim one
   upload   both files as release assets of the PRIVATE repo REPO, release "YYYY-MM" (at most 1,000 assets a
            release, each under 2 GiB: about 4 a day). Every gh call names the repo (-R / repos/REPO): without it gh
-           would use this folder's repo, the PUBLIC gex-pro. Nothing uploads unless the repo says PRIVATE.
+           would use this folder's repo, the PUBLIC intraq. Nothing uploads unless the repo says PRIVATE.
   V19      download each asset back and compare its SHA-256
   manifest manifest/YYYY-MM.json in the private repo's git: name, bytes, SHA-256, responses, code commit
 An asset already there is verified, never replaced. A bad or unreadable response is kept, flagged in the manifest and
@@ -41,7 +41,7 @@ from gexsys.providers import tradier, tradier_raw
 
 log = logging.getLogger("gexpro.tradier_archive")
 
-REPO = "WSEVwevx/gex-pro-data"
+REPO = "WSEVwevx/intraq-data"
 QUIET_FROM = dtime(8, 30)            # ET: no uploads and no tape from here to the close + 15 min on a trading day
 FLOOR_GB = 50.0                # V21: under this, Data health turns red; nothing is ever deleted for space
 EVERY_S = 1800

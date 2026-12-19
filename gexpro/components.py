@@ -238,7 +238,7 @@ def quant_component(gex, state=None) -> QuantComponent:
                           quiet=quiet_hours, local=os.environ.get("GITHUB_ACTIONS") != "true", state=state)
 
 
-PROOF_URL = "https://github.com/WSEVwevx/gex-pro/commits/track-record"   # every plan and grade, committed as it happens
+PROOF_URL = "https://github.com/WSEVwevx/intraq/commits/track-record"   # every plan and grade, committed as it happens
 
 
 def occ_series_on() -> bool:

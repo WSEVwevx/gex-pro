@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from typing import Callable, Optional
 
 log = logging.getLogger("gexsys.hosted")
-ROOT = "https://wsevwevx.github.io/gex-pro/data/"
+ROOT = "https://wsevwevx.github.io/intraq/data/"
 TTL_S = 600
 
 

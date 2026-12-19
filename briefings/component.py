@@ -30,7 +30,7 @@ from .weekly import VERSION as WEEKLY_VERSION, recap
 log = logging.getLogger("briefings")
 KEEP = 40                 # daily briefings kept; weekly recaps are kept for good
 WEEK_RETRY_S = 1800       # a recap waiting on prices tries again this often
-MIRROR_URL = "https://wsevwevx.github.io/gex-pro/data/briefings.json"      # the public copy ($GEXPRO_BRIEFINGS_MIRROR)
+MIRROR_URL = "https://wsevwevx.github.io/intraq/data/briefings.json"      # the public copy ($GEXPRO_BRIEFINGS_MIRROR)
 
 
 def _default_dir() -> Path:

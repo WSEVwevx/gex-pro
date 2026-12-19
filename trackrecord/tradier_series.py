@@ -35,7 +35,7 @@ from .smile_series import LIVE_WINDOW, late
 SINCE = "2026-12-07"                    # the first session with Tradier on this PC (it came on Saturday 5 Dec)
 HOLD = timedelta(minutes=80)            # the freeze waits for the cloud pull until open + 80 min, inside the live window
 DEFINITION = Path(__file__).resolve().parents[1] / "studies" / "tradier_vs_occ_v1.json"
-OCC_GRADE_URL = "https://github.com/WSEVwevx/gex-pro/blob/track-record/occ/sessions/{session}_{market}.json"
+OCC_GRADE_URL = "https://github.com/WSEVwevx/intraq/blob/track-record/occ/sessions/{session}_{market}.json"
 
 
 def _default_dir() -> Path:

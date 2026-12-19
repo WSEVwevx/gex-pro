@@ -44,7 +44,7 @@ class Copy(unittest.TestCase):
     def test_the_urls_are_the_hosted_data_files(self):
         urls = []
         hosted.HostedCopy(get=lambda u: urls.append(u) or b"{}").json("archive.json")
-        self.assertEqual(urls, ["https://wsevwevx.github.io/gex-pro/data/archive.json"])
+        self.assertEqual(urls, ["https://wsevwevx.github.io/intraq/data/archive.json"])
 
 
 class Bias(unittest.TestCase):
@@ -92,7 +92,7 @@ class Track(unittest.TestCase):
     def test_the_local_record_links_the_same_proof(self):
         with mock.patch.dict(os.environ, {"GEX_LSE": "", "GITHUB_ACTIONS": ""}):
             tr = next(c for c in components.default_components([]) if c.name == "trackrecord")
-        self.assertEqual(tr.proof_url, "https://github.com/WSEVwevx/gex-pro/commits/track-record")
+        self.assertEqual(tr.proof_url, "https://github.com/WSEVwevx/intraq/commits/track-record")
 
 
 class Health(unittest.TestCase):
@@ -105,10 +105,10 @@ class Health(unittest.TestCase):
 class Offline(unittest.TestCase):
     def test_tests_never_reach_the_hosted_site(self):
         with self.assertRaisesRegex(OSError, "tests never touch the network"):
-            hosted._get("https://wsevwevx.github.io/gex-pro/data/archive.json")
+            hosted._get("https://wsevwevx.github.io/intraq/data/archive.json")
         from gexsys import heatmap
         with self.assertRaisesRegex(OSError, "tests never touch the network"):
-            heatmap._get_hosted("https://wsevwevx.github.io/gex-pro/data/heatmap-NQ-5m.json")
+            heatmap._get_hosted("https://wsevwevx.github.io/intraq/data/heatmap-NQ-5m.json")
 
 
 if __name__ == "__main__":

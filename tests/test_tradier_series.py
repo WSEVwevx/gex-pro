@@ -198,7 +198,7 @@ class FakeApi:
 
     def run(self, args):
         self.calls.append(args)
-        assert args[0] == "api" and args[3].startswith("repos/WSEVwevx/gex-pro-data/"), args
+        assert args[0] == "api" and args[3].startswith("repos/WSEVwevx/intraq-data/"), args
         method, path = args[2], args[3].split("/", 3)[3]
         body = json.loads(Path(args[args.index("--input") + 1]).read_text()) if "--input" in args else None
         if path == f"git/ref/heads/{BRANCH}":
